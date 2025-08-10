@@ -55,7 +55,7 @@
         </div>
 
         <div class="add-form">
-            <h3>Add Exercise</h3>
+            <h3>Add Global Exercise</h3>
             <div class="form-row">
                 <label>Exercise:</label>
                 <input type="text" id="exercise-name" placeholder="Bench Press" />
@@ -146,6 +146,15 @@
                     // Convert base64 back to Uint8Array
                     const binaryData = Uint8Array.from(atob(savedData), c => c.charCodeAt(0));
                     doc = Automerge.load(binaryData);
+                    
+                    // Ensure exercises object exists (backward compatibility)
+                    if (!doc.exercises) {
+                        doc = Automerge.change(doc, d => {
+                            d.exercises = {};
+                        });
+                        saveDocument(); // Save the updated structure
+                    }
+                    
                     console.log('Loaded existing document with', Object.keys(doc.sessions || {}).length, 'sessions');
                 } catch (error) {
                     console.warn('Failed to load saved document:', error);
@@ -160,6 +169,7 @@
             let newDoc = Automerge.init();
             newDoc = Automerge.change(newDoc, d => {
                 d.sessions = {};
+                d.exercises = {}; // Global exercise list
             });
             return newDoc;
         }
@@ -259,20 +269,13 @@
         }
 
         function addExercise() {
-            if (!currentSessionId) {
-                alert("Start a session first!");
-                return;
-            }
-            
             const name = document.getElementById('exercise-name').value.trim();
             if (!name) return;
             
-            const exerciseId = generateId();
+            // Add to global exercises list (object keys automatically deduplicate)
             doc = Automerge.change(doc, d => {
-                d.sessions[currentSessionId].exercises[exerciseId] = {
-                    name: name,
-                    sets: []
-                };
+                if (!d.exercises) d.exercises = {};
+                d.exercises[name] = {}; // Just use the name as key, empty object as value
             });
             
             document.getElementById('exercise-name').value = '';
@@ -287,8 +290,8 @@
                 return;
             }
             
-            const exerciseId = document.getElementById('set-exercise').value;
-            if (!exerciseId) return;
+            const exerciseName = document.getElementById('set-exercise').value;
+            if (!exerciseName) return;
             
             const weight = parseFloat(document.getElementById('set-weight').value) || undefined;
             const reps = parseInt(document.getElementById('set-reps').value) || undefined;
@@ -311,7 +314,17 @@
             if (notes) setData.notes = notes;
             
             doc = Automerge.change(doc, d => {
-                d.sessions[currentSessionId].exercises[exerciseId].sets.push(setData);
+                // Initialize session exercises if it doesn't exist
+                if (!d.sessions[currentSessionId].exercises) {
+                    d.sessions[currentSessionId].exercises = {};
+                }
+                
+                // Initialize this exercise's sets array if it doesn't exist
+                if (!d.sessions[currentSessionId].exercises[exerciseName]) {
+                    d.sessions[currentSessionId].exercises[exerciseName] = { sets: [] };
+                }
+                
+                d.sessions[currentSessionId].exercises[exerciseName].sets.push(setData);
             });
             
             // Clear form
@@ -347,16 +360,17 @@
                 document.getElementById('participants').textContent = '-';
             }
             
-            // Update exercise select dropdown
+            // Update exercise select dropdown from global exercises
             const exerciseSelect = document.getElementById('set-exercise');
             exerciseSelect.innerHTML = '<option value="">Select exercise...</option>';
             
-            if (currentSessionId && doc.sessions[currentSessionId]) {
-                const exercises = doc.sessions[currentSessionId].exercises;
-                Object.entries(exercises).forEach(([id, exercise]) => {
+            // Get global exercises and sort alphabetically
+            if (doc.exercises) {
+                const exerciseNames = Object.keys(doc.exercises).sort();
+                exerciseNames.forEach(exerciseName => {
                     const option = document.createElement('option');
-                    option.value = id;
-                    option.textContent = exercise.name;
+                    option.value = exerciseName;
+                    option.textContent = exerciseName;
                     exerciseSelect.appendChild(option);
                 });
             }
@@ -365,33 +379,33 @@
             const container = document.getElementById('exercises-container');
             container.innerHTML = '';
             
-            if (currentSessionId && doc.sessions[currentSessionId]) {
+            if (currentSessionId && doc.sessions[currentSessionId] && doc.sessions[currentSessionId].exercises) {
                 const exercises = doc.sessions[currentSessionId].exercises;
-                Object.entries(exercises).forEach(([exerciseId, exercise]) => {
+                Object.entries(exercises).forEach(([exerciseName, exerciseData]) => {
                     const exerciseDiv = document.createElement('div');
                     exerciseDiv.className = 'exercise';
                     
-                    let html = `<h3>${exercise.name}</h3>`;
+                    let html = `<h3>${exerciseName}</h3>`;
                     
-                    exercise.sets.forEach((set, index) => {
-                        const setInfo = [];
-                        if (set.weight) setInfo.push(`${set.weight}lbs`);
-                        if (set.reps) setInfo.push(`${set.reps} reps`);
-                        if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
-                        
-                        html += `
-                            <div class="set">
-                                <span>Set ${index + 1}: ${setInfo.join(' × ')}</span>
-                                <span>${set.logged_by} @ ${new Date(set.timestamp).toLocaleTimeString()}</span>
-                            </div>
-                        `;
-                        
-                        if (set.notes) {
-                            html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
-                        }
-                    });
-                    
-                    if (exercise.sets.length === 0) {
+                    if (exerciseData.sets && exerciseData.sets.length > 0) {
+                        exerciseData.sets.forEach((set, index) => {
+                            const setInfo = [];
+                            if (set.weight) setInfo.push(`${set.weight}lbs`);
+                            if (set.reps) setInfo.push(`${set.reps} reps`);
+                            if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
+                            
+                            html += `
+                                <div class="set">
+                                    <span>Set ${index + 1}: ${setInfo.join(' × ')}</span>
+                                    <span>${set.logged_by} @ ${new Date(set.timestamp).toLocaleTimeString()}</span>
+                                </div>
+                            `;
+                            
+                            if (set.notes) {
+                                html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
+                            }
+                        });
+                    } else {
                         html += '<div style="color: #999;">No sets logged yet</div>';
                     }
                     
