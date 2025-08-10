@@ -52,6 +52,7 @@
             <div>Date: <span id="session-date">-</span></div>
             <div>Participants: <span id="participants">-</span></div>
             <button onclick="startNewSession()">Start New Session</button>
+            <button id="resume-session-btn" onclick="resumeLastSession()" style="display: none;">Resume Last Session</button>
         </div>
 
         <div class="add-form">
@@ -246,6 +247,77 @@
                 render();
             }
         }
+        
+        function updateSessionInfo() {
+            if (currentSessionId && doc.sessions[currentSessionId]) {
+                const session = doc.sessions[currentSessionId];
+                document.getElementById('session-date').textContent = 
+                    new Date(session.date).toLocaleString();
+                document.getElementById('participants').textContent = 
+                    session.participants.join(', ');
+            } else {
+                document.getElementById('session-date').textContent = '-';
+                document.getElementById('participants').textContent = '-';
+            }
+        }
+        
+        function updateResumeButton() {
+            const resumeBtn = document.getElementById('resume-session-btn');
+            
+            // Only show resume button if no current session
+            if (currentSessionId) {
+                resumeBtn.style.display = 'none';
+                return;
+            }
+            
+            // Find the most recent session
+            const lastSession = getLastSession();
+            if (lastSession) {
+                resumeBtn.style.display = 'inline-block';
+                resumeBtn.textContent = `Resume Last Session (started ${new Date(lastSession.date).toLocaleString()})`;
+            } else {
+                resumeBtn.style.display = 'none';
+            }
+        }
+        
+        function getLastSession() {
+            if (!doc.sessions) return null;
+            
+            let lastSession = null;
+            let lastDate = null;
+            
+            Object.entries(doc.sessions).forEach(([sessionId, session]) => {
+                const sessionDate = new Date(session.date);
+                if (!lastDate || sessionDate > lastDate) {
+                    lastDate = sessionDate;
+                    lastSession = { id: sessionId, ...session };
+                }
+            });
+            
+            return lastSession;
+        }
+        
+        
+        function resumeLastSession() {
+            const lastSession = getLastSession();
+            if (lastSession) {
+                currentSessionId = lastSession.id;
+                
+                // Add current user to participants if not already there
+                doc = Automerge.change(doc, d => {
+                    const participants = d.sessions[currentSessionId].participants;
+                    if (!participants.includes(currentUser)) {
+                        participants.push(currentUser);
+                    }
+                });
+                
+                saveDocument();
+                broadcastDocumentChange();
+                render();
+                
+                console.log('Resumed session:', currentSessionId);
+            }
+        }
 
         function generateId() {
             return Math.random().toString(36).substr(2, 9);
@@ -266,6 +338,8 @@
             saveDocument();
             broadcastDocumentChange();
             render();
+            
+            console.log('Started new session:', sessionId);
         }
 
         function addExercise() {
@@ -348,17 +422,9 @@
             const heads = Automerge.getHeads(doc);
             document.getElementById('doc-url').textContent = `Changes: ${heads.length}`;
             
-            // Update session info
-            if (currentSessionId && doc.sessions[currentSessionId]) {
-                const session = doc.sessions[currentSessionId];
-                document.getElementById('session-date').textContent = 
-                    new Date(session.date).toLocaleString();
-                document.getElementById('participants').textContent = 
-                    session.participants.join(', ');
-            } else {
-                document.getElementById('session-date').textContent = '-';
-                document.getElementById('participants').textContent = '-';
-            }
+            // Update session info and resume button
+            updateSessionInfo();
+            updateResumeButton();
             
             // Update exercise select dropdown from global exercises
             const exerciseSelect = document.getElementById('set-exercise');
@@ -446,6 +512,7 @@
         window.showDebugInfo = showDebugInfo;
         window.clearData = clearData;
         window.changeUsername = changeUsername;
+        window.resumeLastSession = resumeLastSession;
         
         // Initial render
         render();
