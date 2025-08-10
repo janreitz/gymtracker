@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gym Tracker</title>
+    <script type="module">
+        // Import Automerge using ES modules with manual WASM initialization
+        import * as Automerge from "https://esm.sh/@automerge/automerge@3.1.1/slim";
+        
+        // Initialize WebAssembly
+        await Automerge.initializeWasm(
+            fetch("https://esm.sh/@automerge/automerge@3.1.1/dist/automerge.wasm")
+        );
+        
+        // Make Automerge available globally for the rest of the script
+        window.Automerge = Automerge;
+        
+        // Signal that Automerge is ready
+        window.automergeReady = true;
+        document.dispatchEvent(new Event('automergeReady'));
+    </script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <h1>Gym Tracker</h1>
+    
+    <div id="loading-screen">
+        <h2>Loading...</h2>
+        <p>Initializing Automerge CRDT...</p>
+    </div>
+    
+    <div id="app-content" style="display: none;">
+        <div class="session-header">
+            <h2>Current Session</h2>
+            <div>Date: <span id="session-date">-</span></div>
+            <div>Participants: <span id="participants">-</span></div>
+            <button onclick="startNewSession()">Start New Session</button>
+        </div>
+
+        <div class="add-form">
+            <h3>Add Exercise</h3>
+            <div class="form-row">
+                <label>Exercise:</label>
+                <input type="text" id="exercise-name" placeholder="Bench Press" />
+                <button onclick="addExercise()">Add Exercise</button>
+            </div>
+        </div>
+
+        <div id="exercises-container">
+            <!-- Exercises will be rendered here -->
+        </div>
+
+        <div class="add-form">
+            <h3>Log Set</h3>
+            <div class="form-row">
+                <label>Exercise:</label>
+                <select id="set-exercise">
+                    <option value="">Select exercise...</option>
+                </select>
+            </div>
+            <div class="form-row">
+                <label>Weight:</label>
+                <input type="number" id="set-weight" placeholder="185" step="0.5" />
+            </div>
+            <div class="form-row">
+                <label>Reps:</label>
+                <input type="number" id="set-reps" placeholder="8" />
+            </div>
+            <div class="form-row">
+                <label>Duration (sec):</label>
+                <input type="number" id="set-duration" placeholder="30" />
+            </div>
+            <div class="form-row">
+                <label>Notes:</label>
+                <input type="text" id="set-notes" placeholder="Optional notes..." />
+            </div>
+            <div class="form-row">
+                <button onclick="logSet()">Log Set</button>
+            </div>
+        </div>
+
+        <div class="debug">
+            <h3>Debug Info</h3>
+            <button onclick="showDebugInfo()">Show Current Document</button>
+            <button onclick="clearData()">Clear All Data</button>
+            <pre id="debug-output"></pre>
+        </div>
+    </div>
+
+    <script>
+        // Global state
+        let doc, currentSessionId, currentUser;
+        
+        // Wait for Automerge to be ready before initializing the app
+        document.addEventListener('automergeReady', initializeApp);
+        
+        function initializeApp() {
+            // Initialize global state
+            doc = Automerge.init();
+            currentSessionId = null;
+            currentUser = "user1"; // For now, hardcoded
+
+            // Initialize empty document structure
+            doc = Automerge.change(doc, d => {
+                d.sessions = {};
+            });
+            
+            // Show the app
+            document.getElementById('loading-screen').style.display = 'none';
+            document.getElementById('app-content').style.display = 'block';
+            
+            // Initial render
+            render();
+        }
+
+        function generateId() {
+            return Math.random().toString(36).substr(2, 9);
+        }
+
+        function startNewSession() {
+            const sessionId = generateId();
+            currentSessionId = sessionId;
+            
+            doc = Automerge.change(doc, d => {
+                d.sessions[sessionId] = {
+                    date: new Date().toISOString(),
+                    participants: [currentUser],
+                    exercises: {}
+                };
+            });
+            
+            render();
+        }
+
+        function addExercise() {
+            if (!currentSessionId) {
+                alert("Start a session first!");
+                return;
+            }
+            
+            const name = document.getElementById('exercise-name').value.trim();
+            if (!name) return;
+            
+            const exerciseId = generateId();
+            doc = Automerge.change(doc, d => {
+                d.sessions[currentSessionId].exercises[exerciseId] = {
+                    name: name,
+                    sets: []
+                };
+            });
+            
+            document.getElementById('exercise-name').value = '';
+            render();
+        }
+
+        function logSet() {
+            if (!currentSessionId) {
+                alert("Start a session first!");
+                return;
+            }
+            
+            const exerciseId = document.getElementById('set-exercise').value;
+            if (!exerciseId) return;
+            
+            const weight = parseFloat(document.getElementById('set-weight').value) || undefined;
+            const reps = parseInt(document.getElementById('set-reps').value) || undefined;
+            const duration = parseInt(document.getElementById('set-duration').value) || undefined;
+            const notes = document.getElementById('set-notes').value.trim() || undefined;
+            
+            if (!weight && !reps && !duration) {
+                alert("Enter at least weight, reps, or duration!");
+                return;
+            }
+            
+            const setData = {
+                timestamp: new Date().toISOString(),
+                logged_by: currentUser
+            };
+            
+            if (weight) setData.weight = weight;
+            if (reps) setData.reps = reps;
+            if (duration) setData.duration_seconds = duration;
+            if (notes) setData.notes = notes;
+            
+            doc = Automerge.change(doc, d => {
+                d.sessions[currentSessionId].exercises[exerciseId].sets.push(setData);
+            });
+            
+            // Clear form
+            document.getElementById('set-weight').value = '';
+            document.getElementById('set-reps').value = '';
+            document.getElementById('set-duration').value = '';
+            document.getElementById('set-notes').value = '';
+            
+            render();
+        }
+
+        function render() {
+            // Update session info
+            if (currentSessionId && doc.sessions[currentSessionId]) {
+                const session = doc.sessions[currentSessionId];
+                document.getElementById('session-date').textContent = 
+                    new Date(session.date).toLocaleString();
+                document.getElementById('participants').textContent = 
+                    session.participants.join(', ');
+            }
+            
+            // Update exercise select dropdown
+            const exerciseSelect = document.getElementById('set-exercise');
+            exerciseSelect.innerHTML = '<option value="">Select exercise...</option>';
+            
+            if (currentSessionId && doc.sessions[currentSessionId]) {
+                const exercises = doc.sessions[currentSessionId].exercises;
+                Object.entries(exercises).forEach(([id, exercise]) => {
+                    const option = document.createElement('option');
+                    option.value = id;
+                    option.textContent = exercise.name;
+                    exerciseSelect.appendChild(option);
+                });
+            }
+            
+            // Render exercises and sets
+            const container = document.getElementById('exercises-container');
+            container.innerHTML = '';
+            
+            if (currentSessionId && doc.sessions[currentSessionId]) {
+                const exercises = doc.sessions[currentSessionId].exercises;
+                Object.entries(exercises).forEach(([exerciseId, exercise]) => {
+                    const exerciseDiv = document.createElement('div');
+                    exerciseDiv.className = 'exercise';
+                    
+                    let html = `<h3>${exercise.name}</h3>`;
+                    
+                    exercise.sets.forEach((set, index) => {
+                        const setInfo = [];
+                        if (set.weight) setInfo.push(`${set.weight}lbs`);
+                        if (set.reps) setInfo.push(`${set.reps} reps`);
+                        if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
+                        
+                        html += `
+                            <div class="set">
+                                <span>Set ${index + 1}: ${setInfo.join(' × ')}</span>
+                                <span>${set.logged_by} @ ${new Date(set.timestamp).toLocaleTimeString()}</span>
+                            </div>
+                        `;
+                        
+                        if (set.notes) {
+                            html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
+                        }
+                    });
+                    
+                    if (exercise.sets.length === 0) {
+                        html += '<div style="color: #999;">No sets logged yet</div>';
+                    }
+                    
+                    exerciseDiv.innerHTML = html;
+                    container.appendChild(exerciseDiv);
+                });
+            }
+        }
+
+        function showDebugInfo() {
+            document.getElementById('debug-output').textContent = 
+                JSON.stringify(doc, null, 2);
+        }
+
+        function clearData() {
+            if (confirm("Clear all data?")) {
+                doc = Automerge.init();
+                doc = Automerge.change(doc, d => {
+                    d.sessions = {};
+                });
+                currentSessionId = null;
+                render();
+            }
+        }
+
+        // Make functions globally available for onclick handlers
+        window.startNewSession = startNewSession;
+        window.addExercise = addExercise;
+        window.logSet = logSet;
+        window.showDebugInfo = showDebugInfo;
+        window.clearData = clearData;
+        
+        // Initial render
+        render();
+    </script>
+</body>
+</html>
