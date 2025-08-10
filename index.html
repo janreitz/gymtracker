@@ -5,22 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gym Tracker</title>
     <script type="module">
-        // Import Automerge using ES modules with manual WASM initialization
-        import * as Automerge from "https://esm.sh/@automerge/automerge@3.1.1/slim";
+        // Import Automerge Repo components
+        const { Repo } = await import('https://esm.sh/@automerge/automerge-repo@2.0.0');
+        const { BroadcastChannelNetworkAdapter } = await import('https://esm.sh/@automerge/automerge-repo-network-broadcastchannel@2.0.0');
+        const { IndexedDBStorageAdapter } = await import('https://esm.sh/@automerge/automerge-repo-storage-indexeddb@2.0.0');
         
-        // Initialize WebAssembly
-        await Automerge.initializeWasm(
-            fetch("https://esm.sh/@automerge/automerge@3.1.1/dist/automerge.wasm")
-        );
+        // Create repo with automatic sync and storage
+        const repo = new Repo({
+            storage: new IndexedDBStorageAdapter("gymtracker"),
+            network: [new BroadcastChannelNetworkAdapter()]
+        });
         
-        // Make Automerge available globally for the rest of the script
-        window.Automerge = Automerge;
+        // Make available globally
+        window.repo = repo;
         
-        // Create BroadcastChannel for cross-tab sync
-        const channel = new BroadcastChannel('gymtracker-sync');
-        window.syncChannel = channel;
+        console.log('Automerge Repo initialized successfully');
         
-        // Signal that Automerge is ready
+        // Signal that everything is ready
         window.automergeReady = true;
         document.dispatchEvent(new Event('automergeReady'));
     </script>
@@ -110,22 +111,20 @@
 
     <script>
         // Global state
-        let mainDoc, currentSessionDoc, currentSessionId, currentUser;
-        const MAIN_DOC_KEY = 'gymtracker-main-document';
-        const CURRENT_SESSION_ID_KEY = 'gymtracker-current-session-id';
-        const documents = new Map(); // Store all documents by ID
+        let mainDocHandle, currentSessionHandle, currentSessionId, currentUser;
+        const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
+        const CURRENT_SESSION_URL_KEY = 'gymtracker-current-session-url';
         
         // Wait for Automerge to be ready before initializing the app
         document.addEventListener('automergeReady', initializeApp);
         
-        function initializeApp() {
+        async function initializeApp() {
             try {
-                // Load main document and current session
-                loadMainDocument();
-                loadCurrentSession();
+                // Load or create main document
+                await loadOrCreateMainDocument();
                 
-                // Set up cross-tab synchronization
-                setupSync();
+                // Load current session if exists
+                await loadCurrentSession();
                 
                 // Load username
                 currentUser = localStorage.getItem('gymtracker-username');
@@ -143,164 +142,59 @@
             }
         }
         
-        function loadMainDocument() {
-            // Try to load existing main document
-            const savedData = localStorage.getItem(MAIN_DOC_KEY);
-            if (savedData) {
-                try {
-                    const binaryData = Uint8Array.from(atob(savedData), c => c.charCodeAt(0));
-                    mainDoc = Automerge.load(binaryData);
-                    
-                    // Ensure new structure exists (backward compatibility)
-                    if (!mainDoc.completedSessions) {
-                        mainDoc = Automerge.change(mainDoc, d => {
-                            if (!d.exercises) d.exercises = {};
-                            d.completedSessions = {};
-                            // Migrate old sessions if they exist
-                            if (d.sessions) {
-                                d.completedSessions = d.sessions;
-                                delete d.sessions;
-                            }
-                        });
-                        saveMainDocument();
-                    }
-                    
-                    console.log('Loaded main document with', Object.keys(mainDoc.completedSessions || {}).length, 'completed sessions');
-                } catch (error) {
-                    console.warn('Failed to load main document:', error);
-                    mainDoc = createMainDocument();
-                }
-            } else {
-                mainDoc = createMainDocument();
-            }
-        }
         
-        function loadCurrentSession() {
-            // Try to load current session if one exists
-            currentSessionId = localStorage.getItem(CURRENT_SESSION_ID_KEY);
-            if (currentSessionId) {
-                const sessionKey = `gymtracker-session-${currentSessionId}`;
-                const savedData = localStorage.getItem(sessionKey);
-                if (savedData) {
-                    try {
-                        const binaryData = Uint8Array.from(atob(savedData), c => c.charCodeAt(0));
-                        currentSessionDoc = Automerge.load(binaryData);
-                        documents.set(currentSessionId, currentSessionDoc);
-                        console.log('Loaded current session:', currentSessionId);
-                    } catch (error) {
-                        console.warn('Failed to load session:', error);
-                        currentSessionId = null;
-                        currentSessionDoc = null;
-                        localStorage.removeItem(CURRENT_SESSION_ID_KEY);
-                    }
-                } else {
-                    currentSessionId = null;
-                    currentSessionDoc = null;
-                }
-            }
-        }
-        
-        function createMainDocument() {
-            let newDoc = Automerge.init();
-            newDoc = Automerge.change(newDoc, d => {
-                d.exercises = {}; // Global exercise list
-                d.completedSessions = {}; // Completed session history
-            });
-            return newDoc;
-        }
-        
-        function createSessionDocument() {
-            let newDoc = Automerge.init();
-            newDoc = Automerge.change(newDoc, d => {
-                d.sessionId = generateId();
-                d.date = new Date().toISOString();
-                d.participants = [currentUser];
-                d.exercises = {};
-                d.status = 'active';
-            });
-            return newDoc;
-        }
-        
-        function saveMainDocument() {
-            try {
-                const binaryData = Automerge.save(mainDoc);
-                const base64Data = btoa(String.fromCharCode(...binaryData));
-                localStorage.setItem(MAIN_DOC_KEY, base64Data);
-                console.log('Main document saved');
-            } catch (error) {
-                console.error('Failed to save main document:', error);
-            }
-        }
-        
-        function saveSessionDocument() {
-            if (!currentSessionDoc || !currentSessionId) return;
+        async function loadOrCreateMainDocument() {
+            // Check for existing main document URL
+            const existingUrl = localStorage.getItem(MAIN_DOC_URL_KEY);
             
-            try {
-                const sessionKey = `gymtracker-session-${currentSessionId}`;
-                const binaryData = Automerge.save(currentSessionDoc);
-                const base64Data = btoa(String.fromCharCode(...binaryData));
-                localStorage.setItem(sessionKey, base64Data);
-                console.log('Session document saved:', currentSessionId);
-            } catch (error) {
-                console.error('Failed to save session document:', error);
+            if (existingUrl) {
+                // Load existing document
+                mainDocHandle = repo.find(existingUrl);
+                await mainDocHandle.doc(); // Wait for document to load
+                console.log('Loaded existing main document:', existingUrl);
+            } else {
+                // Create new main document
+                mainDocHandle = repo.create({
+                    exercises: {},
+                    completedSessions: {}
+                });
+                localStorage.setItem(MAIN_DOC_URL_KEY, mainDocHandle.url);
+                console.log('Created new main document:', mainDocHandle.url);
             }
-        }
-        
-        function setupSync() {
-            // Listen for sync messages from other tabs
-            syncChannel.addEventListener('message', (event) => {
-                if (event.data.type === 'document-update') {
-                    try {
-                        const { docType, sessionId, document } = event.data;
-                        const receivedDoc = Automerge.load(new Uint8Array(document));
-                        
-                        if (docType === 'main') {
-                            const mergedDoc = Automerge.merge(mainDoc, receivedDoc);
-                            if (!Automerge.equals(mainDoc, mergedDoc)) {
-                                mainDoc = mergedDoc;
-                                saveMainDocument();
-                                render();
-                                console.log('Merged main document changes from another tab');
-                            }
-                        } else if (docType === 'session' && sessionId === currentSessionId) {
-                            const mergedDoc = Automerge.merge(currentSessionDoc, receivedDoc);
-                            if (!Automerge.equals(currentSessionDoc, mergedDoc)) {
-                                currentSessionDoc = mergedDoc;
-                                documents.set(sessionId, currentSessionDoc);
-                                saveSessionDocument();
-                                render();
-                                console.log('Merged session document changes from another tab');
-                            }
-                        }
-                    } catch (error) {
-                        console.error('Failed to merge document changes:', error);
-                    }
-                }
+            
+            // Listen for changes
+            mainDocHandle.on('change', ({ doc }) => {
+                console.log('Main document changed, re-rendering');
+                render();
             });
         }
         
-        function broadcastDocumentChange(docType, sessionId = null) {
-            try {
-                let doc, data;
-                
-                if (docType === 'main') {
-                    doc = mainDoc;
-                    data = { type: 'document-update', docType: 'main' };
-                } else if (docType === 'session' && currentSessionDoc) {
-                    doc = currentSessionDoc;
-                    data = { type: 'document-update', docType: 'session', sessionId };
-                } else {
-                    return;
+        async function loadCurrentSession() {
+            const sessionUrl = localStorage.getItem(CURRENT_SESSION_URL_KEY);
+            if (sessionUrl) {
+                try {
+                    currentSessionHandle = repo.find(sessionUrl);
+                    const doc = await currentSessionHandle.doc();
+                    currentSessionId = doc.sessionId;
+                    
+                    // Listen for changes
+                    currentSessionHandle.on('change', ({ doc }) => {
+                        console.log('Session document changed, re-rendering');
+                        render();
+                    });
+                    
+                    console.log('Loaded current session:', currentSessionId);
+                } catch (error) {
+                    console.warn('Failed to load session:', error);
+                    localStorage.removeItem(CURRENT_SESSION_URL_KEY);
+                    currentSessionHandle = null;
+                    currentSessionId = null;
                 }
-                
-                const binaryData = Automerge.save(doc);
-                data.document = Array.from(binaryData);
-                
-                syncChannel.postMessage(data);
-            } catch (error) {
-                console.error('Failed to broadcast document change:', error);
             }
         }
+        
+        
+        
         
         function setUsername() {
             const username = document.getElementById('username-input').value.trim();
@@ -328,24 +222,25 @@
             }
         }
         
-        function updateSessionInfo() {
-            if (currentSessionDoc && currentSessionId) {
+        async function updateSessionInfo() {
+            if (currentSessionHandle && currentSessionId) {
+                const sessionDoc = await currentSessionHandle.doc();
                 document.getElementById('session-date').textContent = 
-                    new Date(currentSessionDoc.date).toLocaleString();
+                    new Date(sessionDoc.date).toLocaleString();
                 document.getElementById('participants').textContent = 
-                    currentSessionDoc.participants.join(', ');
+                    sessionDoc.participants.join(', ');
             } else {
                 document.getElementById('session-date').textContent = '-';
                 document.getElementById('participants').textContent = '-';
             }
         }
         
-        function updateButtons() {
+        async function updateButtons() {
             const resumeBtn = document.getElementById('resume-session-btn');
             const completeBtn = document.getElementById('complete-session-btn');
             const copyUrlBtn = document.getElementById('copy-session-url');
             
-            if (currentSessionDoc && currentSessionId) {
+            if (currentSessionHandle && currentSessionId) {
                 // Active session - show complete and copy URL buttons
                 resumeBtn.style.display = 'none';
                 completeBtn.style.display = 'inline-block';
@@ -355,7 +250,7 @@
                 completeBtn.style.display = 'none';
                 copyUrlBtn.style.display = 'none';
                 
-                const lastSession = getLastCompletedSession();
+                const lastSession = await getLastCompletedSession();
                 if (lastSession) {
                     resumeBtn.style.display = 'inline-block';
                     resumeBtn.textContent = `View Last Session (${new Date(lastSession.date).toLocaleDateString()})`;
@@ -365,7 +260,8 @@
             }
         }
         
-        function getLastCompletedSession() {
+        async function getLastCompletedSession() {
+            const mainDoc = await mainDocHandle.doc();
             if (!mainDoc.completedSessions) return null;
             
             let lastSession = null;
@@ -384,53 +280,46 @@
         
         
         function resumeLastSession() {
-            // For now, just resume the current session if it exists
-            // Later we can enhance this to let user pick from recent sessions
-            if (currentSessionDoc && currentSessionId) {
+            // For now, just show current session info if it exists
+            if (currentSessionHandle && currentSessionId) {
                 render();
                 console.log('Already have active session:', currentSessionId);
             }
         }
         
-        function completeSession() {
-            if (!currentSessionDoc || !currentSessionId) return;
+        async function completeSession() {
+            if (!currentSessionHandle || !currentSessionId) return;
+            
+            // Get current session data
+            const sessionDoc = await currentSessionHandle.doc();
             
             // Copy session data to main document
-            mainDoc = Automerge.change(mainDoc, d => {
+            mainDocHandle.change(d => {
                 d.completedSessions[currentSessionId] = {
-                    sessionId: currentSessionDoc.sessionId,
-                    date: currentSessionDoc.date,
-                    participants: [...currentSessionDoc.participants],
-                    exercises: JSON.parse(JSON.stringify(currentSessionDoc.exercises)),
+                    sessionId: sessionDoc.sessionId,
+                    date: sessionDoc.date,
+                    participants: [...sessionDoc.participants],
+                    exercises: JSON.parse(JSON.stringify(sessionDoc.exercises)),
                     status: 'completed',
                     completedAt: new Date().toISOString()
                 };
             });
             
-            // Clean up current session
-            const sessionKey = `gymtracker-session-${currentSessionId}`;
-            localStorage.removeItem(sessionKey);
-            localStorage.removeItem(CURRENT_SESSION_ID_KEY);
-            documents.delete(currentSessionId);
-            
-            currentSessionDoc = null;
+            // Clean up current session references
+            localStorage.removeItem(CURRENT_SESSION_URL_KEY);
+            currentSessionHandle = null;
             currentSessionId = null;
             
-            // Save main document
-            saveMainDocument();
-            broadcastDocumentChange('main');
             render();
-            
             console.log('Session completed and archived');
         }
         
         function getSessionShareUrl() {
-            if (!currentSessionId) return null;
+            if (!currentSessionHandle) return null;
             
-            // For now, just return the session ID - in a real app this would be a proper URL
-            // that others could use to join the session
+            // Return the Automerge document URL - this is what enables sharing!
             const baseUrl = window.location.origin + window.location.pathname;
-            return `${baseUrl}?session=${currentSessionId}`;
+            return `${baseUrl}?session=${encodeURIComponent(currentSessionHandle.url)}`;
         }
         
         function copySessionUrl() {
@@ -450,19 +339,31 @@
         }
 
         function startNewSession() {
+            // Generate session ID
+            const sessionId = generateId();
+            
             // Create new session document
-            currentSessionDoc = createSessionDocument();
-            currentSessionId = currentSessionDoc.sessionId;
+            currentSessionHandle = repo.create({
+                sessionId: sessionId,
+                date: new Date().toISOString(),
+                participants: [currentUser],
+                exercises: {},
+                status: 'active'
+            });
             
-            // Store in documents map and localStorage
-            documents.set(currentSessionId, currentSessionDoc);
-            localStorage.setItem(CURRENT_SESSION_ID_KEY, currentSessionId);
+            currentSessionId = sessionId;
             
-            saveSessionDocument();
-            broadcastDocumentChange('session', currentSessionId);
+            // Store session URL
+            localStorage.setItem(CURRENT_SESSION_URL_KEY, currentSessionHandle.url);
+            
+            // Listen for changes
+            currentSessionHandle.on('change', ({ doc }) => {
+                console.log('Session document changed, re-rendering');
+                render();
+            });
+            
             render();
-            
-            console.log('Started new session:', currentSessionId);
+            console.log('Started new session:', sessionId);
         }
 
         function addExercise() {
@@ -470,18 +371,16 @@
             if (!name) return;
             
             // Add to global exercises list in main document
-            mainDoc = Automerge.change(mainDoc, d => {
+            mainDocHandle.change(d => {
                 d.exercises[name] = {};
             });
             
             document.getElementById('exercise-name').value = '';
-            saveMainDocument();
-            broadcastDocumentChange('main');
-            render();
+            // No need to manually save or broadcast - Repo handles it automatically!
         }
 
         function logSet() {
-            if (!currentSessionDoc) {
+            if (!currentSessionHandle) {
                 alert("Start a session first!");
                 return;
             }
@@ -509,52 +408,44 @@
             if (duration) setData.duration_seconds = duration;
             if (notes) setData.notes = notes;
             
-            currentSessionDoc = Automerge.change(currentSessionDoc, d => {
-                // Initialize this exercise's sets array if it doesn't exist
+            // Update session document - Repo handles save/sync automatically
+            currentSessionHandle.change(d => {
                 if (!d.exercises[exerciseName]) {
                     d.exercises[exerciseName] = { sets: [] };
                 }
-                
                 d.exercises[exerciseName].sets.push(setData);
             });
-            
-            // Update documents map
-            documents.set(currentSessionId, currentSessionDoc);
             
             // Clear form
             document.getElementById('set-weight').value = '';
             document.getElementById('set-reps').value = '';
             document.getElementById('set-duration').value = '';
             document.getElementById('set-notes').value = '';
-            
-            saveSessionDocument();
-            broadcastDocumentChange('session', currentSessionId);
-            render();
         }
 
-        function render() {
-            if (!mainDoc) return;
+        async function render() {
+            if (!mainDocHandle) return;
             
             // Update user info
             document.getElementById('current-user').textContent = currentUser || 'Not set';
             
             // Update document info - show session URL if active session
-            if (currentSessionDoc && currentSessionId) {
+            if (currentSessionHandle && currentSessionId) {
                 document.getElementById('doc-url').textContent = `Session: ${currentSessionId}`;
             } else {
-                const heads = Automerge.getHeads(mainDoc);
-                document.getElementById('doc-url').textContent = `Main doc changes: ${heads.length}`;
+                document.getElementById('doc-url').textContent = `Main document loaded`;
             }
             
             // Update session info and buttons
-            updateSessionInfo();
-            updateButtons();
+            await updateSessionInfo();
+            await updateButtons();
             
             // Update exercise select dropdown from global exercises
             const exerciseSelect = document.getElementById('set-exercise');
             exerciseSelect.innerHTML = '<option value="">Select exercise...</option>';
             
             // Get global exercises and sort alphabetically
+            const mainDoc = await mainDocHandle.doc();
             if (mainDoc.exercises) {
                 const exerciseNames = Object.keys(mainDoc.exercises).sort();
                 exerciseNames.forEach(exerciseName => {
@@ -569,55 +460,58 @@
             const container = document.getElementById('exercises-container');
             container.innerHTML = '';
             
-            if (currentSessionDoc && currentSessionDoc.exercises) {
-                const exercises = currentSessionDoc.exercises;
-                Object.entries(exercises).forEach(([exerciseName, exerciseData]) => {
-                    const exerciseDiv = document.createElement('div');
-                    exerciseDiv.className = 'exercise';
-                    
-                    let html = `<h3>${exerciseName}</h3>`;
-                    
-                    if (exerciseData.sets && exerciseData.sets.length > 0) {
-                        exerciseData.sets.forEach((set, index) => {
-                            const setInfo = [];
-                            if (set.weight) setInfo.push(`${set.weight}lbs`);
-                            if (set.reps) setInfo.push(`${set.reps} reps`);
-                            if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
-                            
-                            html += `
-                                <div class="set">
-                                    <span>Set ${index + 1}: ${setInfo.join(' × ')}</span>
-                                    <span>${set.logged_by} @ ${new Date(set.timestamp).toLocaleTimeString()}</span>
-                                </div>
-                            `;
-                            
-                            if (set.notes) {
-                                html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
-                            }
-                        });
-                    } else {
-                        html += '<div style="color: #999;">No sets logged yet</div>';
-                    }
-                    
-                    exerciseDiv.innerHTML = html;
-                    container.appendChild(exerciseDiv);
-                });
+            if (currentSessionHandle) {
+                const sessionDoc = await currentSessionHandle.doc();
+                if (sessionDoc.exercises) {
+                    Object.entries(sessionDoc.exercises).forEach(([exerciseName, exerciseData]) => {
+                        const exerciseDiv = document.createElement('div');
+                        exerciseDiv.className = 'exercise';
+                        
+                        let html = `<h3>${exerciseName}</h3>`;
+                        
+                        if (exerciseData.sets && exerciseData.sets.length > 0) {
+                            exerciseData.sets.forEach((set, index) => {
+                                const setInfo = [];
+                                if (set.weight) setInfo.push(`${set.weight}lbs`);
+                                if (set.reps) setInfo.push(`${set.reps} reps`);
+                                if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
+                                
+                                html += `
+                                    <div class="set">
+                                        <span>Set ${index + 1}: ${setInfo.join(' × ')}</span>
+                                        <span>${set.logged_by} @ ${new Date(set.timestamp).toLocaleTimeString()}</span>
+                                    </div>
+                                `;
+                                
+                                if (set.notes) {
+                                    html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
+                                }
+                            });
+                        } else {
+                            html += '<div style="color: #999;">No sets logged yet</div>';
+                        }
+                        
+                        exerciseDiv.innerHTML = html;
+                        container.appendChild(exerciseDiv);
+                    });
+                }
             }
         }
 
-        function showDebugInfo() {
+        async function showDebugInfo() {
             let debugInfo = {};
             
-            if (mainDoc) {
-                debugInfo.mainDocument = mainDoc;
+            if (mainDocHandle) {
+                debugInfo.mainDocument = await mainDocHandle.doc();
+                debugInfo.mainDocumentUrl = mainDocHandle.url;
             }
             
-            if (currentSessionDoc) {
-                debugInfo.currentSession = currentSessionDoc;
+            if (currentSessionHandle) {
+                debugInfo.currentSession = await currentSessionHandle.doc();
+                debugInfo.currentSessionUrl = currentSessionHandle.url;
             }
             
             debugInfo.currentSessionId = currentSessionId;
-            debugInfo.documentsInMemory = documents.size;
             
             if (Object.keys(debugInfo).length === 0) {
                 document.getElementById('debug-output').textContent = 'No documents loaded';
@@ -630,22 +524,26 @@
 
         function clearData() {
             if (confirm("Clear all data?")) {
-                // Clear main document
-                mainDoc = createMainDocument();
+                // Create new main document (this will replace the old one)
+                mainDocHandle = repo.create({
+                    exercises: {},
+                    completedSessions: {}
+                });
+                localStorage.setItem(MAIN_DOC_URL_KEY, mainDocHandle.url);
                 
                 // Clear current session
-                if (currentSessionId) {
-                    const sessionKey = `gymtracker-session-${currentSessionId}`;
-                    localStorage.removeItem(sessionKey);
-                    localStorage.removeItem(CURRENT_SESSION_ID_KEY);
+                if (currentSessionHandle) {
+                    localStorage.removeItem(CURRENT_SESSION_URL_KEY);
                 }
-                currentSessionDoc = null;
+                currentSessionHandle = null;
                 currentSessionId = null;
-                documents.clear();
                 
-                // Save and broadcast changes
-                saveMainDocument();
-                broadcastDocumentChange('main');
+                // Set up change listener for new main doc
+                mainDocHandle.on('change', ({ doc }) => {
+                    console.log('Main document changed, re-rendering');
+                    render();
+                });
+                
                 render();
             }
         }
