@@ -16,6 +16,10 @@
         // Make Automerge available globally for the rest of the script
         window.Automerge = Automerge;
         
+        // Create BroadcastChannel for cross-tab sync
+        const channel = new BroadcastChannel('gymtracker-sync');
+        window.syncChannel = channel;
+        
         // Signal that Automerge is ready
         window.automergeReady = true;
         document.dispatchEvent(new Event('automergeReady'));
@@ -30,9 +34,21 @@
         <p>Initializing Automerge CRDT...</p>
     </div>
     
+    <div id="user-setup" style="display: none;">
+        <div class="add-form">
+            <h2>Welcome to Gym Tracker</h2>
+            <div class="form-row">
+                <label>Your Name:</label>
+                <input type="text" id="username-input" placeholder="Enter your name" />
+                <button onclick="setUsername()">Start</button>
+            </div>
+        </div>
+    </div>
+    
     <div id="app-content" style="display: none;">
         <div class="session-header">
             <h2>Current Session</h2>
+            <div>User: <span id="current-user">-</span> <button onclick="changeUsername()">Change</button></div>
             <div>Date: <span id="session-date">-</span></div>
             <div>Participants: <span id="participants">-</span></div>
             <button onclick="startNewSession()">Start New Session</button>
@@ -84,6 +100,7 @@
             <h3>Debug Info</h3>
             <button onclick="showDebugInfo()">Show Current Document</button>
             <button onclick="clearData()">Clear All Data</button>
+            <div>Document URL: <span id="doc-url" style="font-size: 0.8em; word-break: break-all;">-</span></div>
             <pre id="debug-output"></pre>
         </div>
     </div>
@@ -91,27 +108,133 @@
     <script>
         // Global state
         let doc, currentSessionId, currentUser;
+        const STORAGE_KEY = 'gymtracker-document';
+        const SYNC_CHANNEL = 'gymtracker-sync';
         
         // Wait for Automerge to be ready before initializing the app
         document.addEventListener('automergeReady', initializeApp);
         
         function initializeApp() {
-            // Initialize global state
-            doc = Automerge.init();
-            currentSessionId = null;
-            currentUser = "user1"; // For now, hardcoded
-
-            // Initialize empty document structure
-            doc = Automerge.change(doc, d => {
+            try {
+                // Load document from localStorage or create new one
+                loadDocument();
+                
+                // Set up cross-tab synchronization
+                setupSync();
+                
+                // Load username
+                currentUser = localStorage.getItem('gymtracker-username');
+                
+                // Show user setup if no username stored
+                if (!currentUser) {
+                    document.getElementById('loading-screen').style.display = 'none';
+                    document.getElementById('user-setup').style.display = 'block';
+                } else {
+                    showMainApp();
+                }
+            } catch (error) {
+                console.error('Failed to initialize app:', error);
+                document.getElementById('loading-screen').innerHTML = '<h2>Error loading app</h2><p>' + error.message + '</p>';
+            }
+        }
+        
+        function loadDocument() {
+            // Try to load existing Automerge document
+            const savedData = localStorage.getItem(STORAGE_KEY);
+            if (savedData) {
+                try {
+                    // Convert base64 back to Uint8Array
+                    const binaryData = Uint8Array.from(atob(savedData), c => c.charCodeAt(0));
+                    doc = Automerge.load(binaryData);
+                    console.log('Loaded existing document with', Object.keys(doc.sessions || {}).length, 'sessions');
+                } catch (error) {
+                    console.warn('Failed to load saved document:', error);
+                    doc = createEmptyDocument();
+                }
+            } else {
+                doc = createEmptyDocument();
+            }
+        }
+        
+        function createEmptyDocument() {
+            let newDoc = Automerge.init();
+            newDoc = Automerge.change(newDoc, d => {
                 d.sessions = {};
             });
+            return newDoc;
+        }
+        
+        function saveDocument() {
+            try {
+                // Save document as binary data
+                const binaryData = Automerge.save(doc);
+                // Convert to base64 for localStorage
+                const base64Data = btoa(String.fromCharCode(...binaryData));
+                localStorage.setItem(STORAGE_KEY, base64Data);
+                console.log('Document saved to localStorage');
+            } catch (error) {
+                console.error('Failed to save document:', error);
+            }
+        }
+        
+        function setupSync() {
+            // Listen for sync messages from other tabs
+            syncChannel.addEventListener('message', (event) => {
+                if (event.data.type === 'document-update') {
+                    try {
+                        // Merge the received changes
+                        const receivedDoc = Automerge.load(new Uint8Array(event.data.document));
+                        const mergedDoc = Automerge.merge(doc, receivedDoc);
+                        
+                        if (!Automerge.equals(doc, mergedDoc)) {
+                            doc = mergedDoc;
+                            saveDocument();
+                            render();
+                            console.log('Merged changes from another tab');
+                        }
+                    } catch (error) {
+                        console.error('Failed to merge document changes:', error);
+                    }
+                }
+            });
+        }
+        
+        function broadcastDocumentChange() {
+            try {
+                const binaryData = Automerge.save(doc);
+                syncChannel.postMessage({
+                    type: 'document-update',
+                    document: Array.from(binaryData)
+                });
+            } catch (error) {
+                console.error('Failed to broadcast document change:', error);
+            }
+        }
+        
+        function setUsername() {
+            const username = document.getElementById('username-input').value.trim();
+            if (!username) return;
             
-            // Show the app
+            currentUser = username;
+            localStorage.setItem('gymtracker-username', username);
+            
+            document.getElementById('user-setup').style.display = 'none';
+            showMainApp();
+        }
+        
+        function showMainApp() {
             document.getElementById('loading-screen').style.display = 'none';
             document.getElementById('app-content').style.display = 'block';
-            
-            // Initial render
             render();
+        }
+        
+        function changeUsername() {
+            const newUsername = prompt('Enter new username:', currentUser);
+            if (newUsername && newUsername.trim()) {
+                currentUser = newUsername.trim();
+                localStorage.setItem('gymtracker-username', currentUser);
+                render();
+            }
         }
 
         function generateId() {
@@ -130,6 +253,8 @@
                 };
             });
             
+            saveDocument();
+            broadcastDocumentChange();
             render();
         }
 
@@ -151,6 +276,8 @@
             });
             
             document.getElementById('exercise-name').value = '';
+            saveDocument();
+            broadcastDocumentChange();
             render();
         }
 
@@ -193,10 +320,21 @@
             document.getElementById('set-duration').value = '';
             document.getElementById('set-notes').value = '';
             
+            saveDocument();
+            broadcastDocumentChange();
             render();
         }
 
         function render() {
+            if (!doc) return;
+            
+            // Update user info
+            document.getElementById('current-user').textContent = currentUser || 'Not set';
+            
+            // Update document info
+            const heads = Automerge.getHeads(doc);
+            document.getElementById('doc-url').textContent = `Changes: ${heads.length}`;
+            
             // Update session info
             if (currentSessionId && doc.sessions[currentSessionId]) {
                 const session = doc.sessions[currentSessionId];
@@ -204,6 +342,9 @@
                     new Date(session.date).toLocaleString();
                 document.getElementById('participants').textContent = 
                     session.participants.join(', ');
+            } else {
+                document.getElementById('session-date').textContent = '-';
+                document.getElementById('participants').textContent = '-';
             }
             
             // Update exercise select dropdown
@@ -261,27 +402,36 @@
         }
 
         function showDebugInfo() {
+            if (!doc) {
+                document.getElementById('debug-output').textContent = 'No document loaded';
+                return;
+            }
+            
             document.getElementById('debug-output').textContent = 
                 JSON.stringify(doc, null, 2);
         }
 
         function clearData() {
             if (confirm("Clear all data?")) {
-                doc = Automerge.init();
-                doc = Automerge.change(doc, d => {
-                    d.sessions = {};
-                });
+                // Create new document
+                doc = createEmptyDocument();
                 currentSessionId = null;
+                
+                // Save and broadcast the change
+                saveDocument();
+                broadcastDocumentChange();
                 render();
             }
         }
 
         // Make functions globally available for onclick handlers
+        window.setUsername = setUsername;
         window.startNewSession = startNewSession;
         window.addExercise = addExercise;
         window.logSet = logSet;
         window.showDebugInfo = showDebugInfo;
         window.clearData = clearData;
+        window.changeUsername = changeUsername;
         
         // Initial render
         render();
