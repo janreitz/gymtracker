@@ -304,7 +304,7 @@ async function loginUser(): Promise<void> {
     ).catch(
         (error: unknown) => {
             console.error('Login failed:', error);
-            // TODO Return to login
+            showLoginScreen();
         }
     );
 }
