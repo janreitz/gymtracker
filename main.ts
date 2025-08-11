@@ -46,6 +46,7 @@ declare global {
         completeSession: () => void;
         getSessionShareUrl: () => string | null;
         copySessionUrl: () => void;
+        copyMainDocumentUrl: () => void;
     }
 }
 
@@ -426,6 +427,12 @@ async function render(): Promise<void> {
         currentUserElement.textContent = currentUser || 'Not set';
     }
 
+    // Update main document URL field
+    const mainDocUrlElement = document.getElementById('main-document-url') as HTMLInputElement;
+    if (mainDocUrlElement && mainDocHandle) {
+        mainDocUrlElement.value = mainDocHandle.url;
+    }
+
     // Update document info - show session URL if active session
     const docUrlElement = document.getElementById('doc-url');
     if (docUrlElement) {
@@ -525,6 +532,21 @@ async function showDebugInfo(): Promise<void> {
     debugOutput.textContent = JSON.stringify(debugInfo, null, 2);
 }
 
+function copyMainDocumentUrl(): void {
+    if (!mainDocHandle) {
+        alert('No document loaded');
+        return;
+    }
+
+    const url = mainDocHandle.url;
+    navigator.clipboard.writeText(url).then(() => {
+        alert('Document URL copied to clipboard!');
+    }).catch((_err: unknown) => {
+        // Fallback for browsers that don't support clipboard API
+        prompt('Copy this document URL:', url);
+    });
+}
+
 function clearData(): void {
     if (confirm("This will log you out and clear all local data. Are you sure?")) {
         // Clear current session
@@ -553,4 +575,5 @@ window.resumeLastSession = resumeLastSession;
 window.completeSession = completeSession;
 window.getSessionShareUrl = getSessionShareUrl;
 window.copySessionUrl = copySessionUrl;
+window.copyMainDocumentUrl = copyMainDocumentUrl;
 
