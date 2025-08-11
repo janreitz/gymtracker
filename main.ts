@@ -142,73 +142,23 @@ function showLoggedInApp(): void {
 }
 
 async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
-        console.log('Attempting to load main document with ID:', docId);
-        mainDocHandle = repo.find(docId);
-
-        // Wait for the document handle to be ready (no timeout - let it wait as long as needed)
-        console.log('Waiting for main document to be ready...');
-        await mainDocHandle.whenReady().then(
-            Success -> 
-
-            Error ->         
-            
-                console.error('Failed to load main document:', error);
-
-                // Only create a new document if the error suggests we should
-                const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-                if (errorMessage.includes('unavailable')) {
-                    // Document exists but is unavailable - show waiting UI
-                    console.log('Main document unavailable - will keep trying in background');
-                    throw error; // Re-throw to show error state to user
-                } else {
-                    console.log('Creating new main document due to load error');
-
-                    // Fall back to creating a new document
-                    mainDocHandle = repo.create({
-                        exercises: {},
-                        completedSessions: {},
-                        owner: currentUser,
-                        created: new Date().toISOString()
-                    });
-                    console.log('Created new main document:', mainDocHandle.url);
-                }
-            }
-        );
-
-        // Check the handle state after it's ready
-        console.log('Main document handle state after whenReady():', (mainDocHandle as any).state);
-
-        // Now try to access the document
-        const doc = await mainDocHandle.doc();
-
-        if (doc) {
+    console.log('Attempting to load main document with ID:', docId);
+    mainDocHandle = repo.find(docId);
+    mainDocHandle.whenReady().then(
+        async () => {
             console.log('Successfully loaded existing main document:', docId);
-        } else {
-            // Document handle is ready but document is null - this might mean UNAVAILABLE
-            console.warn('Document handle ready but document is null');
-            if ((mainDocHandle as any).state === 'UNAVAILABLE') {
-                console.warn('Document is UNAVAILABLE - no local copy and no peers have it');
-                // Don't create new document automatically - show waiting UI
-                throw new Error('Main document is unavailable (no local copy, no peers)');
-            } else {
-                // Document is null but not UNAVAILABLE - create new one
-                console.log('Document is null, creating new main document with ID:', docId);
-                mainDocHandle = repo.create({
-                    exercises: {},
-                    completedSessions: {},
-                    owner: currentUser,
-                    created: new Date().toISOString()
-                });
-                console.log('Created new main document:', mainDocHandle.url);
-            }
+
+            const doc = await mainDocHandle.doc();
+            mainDocHandle.on('change', (_change: { doc: any }) => {
+                console.log('Main document changed, re-rendering');
+                render();
+            });
+        },
+
+        (error: unknown) => {
+            console.error('Failed to load main document:', error);
         }
-
-
-    // Listen for changes (only set up once we have a valid handle)
-    mainDocHandle.on('change', (_change: { doc: any }) => {
-        console.log('Main document changed, re-rendering');
-        render();
-    });
+    );
 
     // Also listen for state changes in case document becomes available later
     if (mainDocHandle.on) {
@@ -220,6 +170,25 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
             }
         });
     }
+}
+
+async function createMainDocument(docId: string): Promise<void> {
+    console.log('Document is null, creating new main document with ID:', docId);
+    mainDocHandle = repo.create({
+        exercises: {},
+        completedSessions: {},
+        owner: currentUser,
+        created: new Date().toISOString()
+    });
+    console.log('Created new main document:', mainDocHandle.url);
+
+    const doc = await mainDocHandle.doc();
+    mainDocHandle.on('change', (_change: { doc: any }) => {
+        console.log('Main document changed, re-rendering');
+        render();
+    });
+
+    showLoggedInApp(); // Show the app now that document is ready
 }
 
 async function loadCurrentSession(): Promise<void> {
@@ -296,7 +265,7 @@ async function loginUser(): Promise<void> {
 
     // TODO string to AutomergeURL
 
-    loadMainDocument(mainDocId).then(
+    loadMainDocument(mainDocId as any).then(
         () => {
             // Success - show the app
             showLoggedInApp();
