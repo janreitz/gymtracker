@@ -35,6 +35,7 @@ declare global {
         repo: Repo;
         syncChannel: BroadcastChannel;
         loginUser: () => Promise<void>;
+        createUser: () => Promise<void>;
         showLoginScreen: () => void;
         startNewSession: () => void;
         addExercise: () => void;
@@ -65,36 +66,12 @@ window.syncChannel = channel;
 
 // Global state - UI-driven state machine
 let mainDocHandle: any = null;
-let currentSessionHandle: any = null;
-let currentSessionId: string | null = null;
+let sessionHandle: any = null;
 let currentUser: string | null = null;
-let mainDocId: string | null = null; // The deterministic main document ID
 const CURRENT_SESSION_URL_KEY = 'gymtracker-current-session-url';
-
-
-// Load any existing session in background (independent of main doc)
-loadCurrentSession().catch(err => console.warn('Failed to load session:', err));
 
 // Show login screen immediately
 showLoginScreen();
-
-// Helper function to generate deterministic main document ID
-async function generateMainDocId(username: string, passphrase: string): Promise<string> {
-    // Simple deterministic hash using built-in string hashing
-    let hash = 0;
-    const input = username + passphrase;
-
-    // Use Web Crypto API to generate SHA-256 hash
-    const encoder = new TextEncoder();
-    const data = encoder.encode(username + passphrase);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-
-    const shortHash = hashHex.substring(0, 16);
-    return `${username.toLowerCase().replace(/[^a-z0-9]/g, '')}-${shortHash}`;
-
-}
 
 // State transition functions
 function showLoginScreen(): void {
@@ -147,33 +124,16 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
     mainDocHandle.whenReady().then(
         async () => {
             console.log('Successfully loaded existing main document:', docId);
-
-            const doc = await mainDocHandle.doc();
             mainDocHandle.on('change', (_change: { doc: any }) => {
                 console.log('Main document changed, re-rendering');
                 render();
             });
         },
-
-        (error: unknown) => {
-            console.error('Failed to load main document:', error);
-        }
     );
-
-    // Also listen for state changes in case document becomes available later
-    if (mainDocHandle.on) {
-        mainDocHandle.on('state-change', (newState: string) => {
-            console.log('Main document state changed to:', newState);
-            if (newState === 'READY') {
-                console.log('Main document became ready! Re-rendering app...');
-                showLoggedInApp(); // Show the app now that document is ready
-            }
-        });
-    }
 }
 
-async function createMainDocument(docId: string): Promise<void> {
-    console.log('Document is null, creating new main document with ID:', docId);
+async function createMainDocument(): Promise<void> {
+    console.log('Creating new main document');
     mainDocHandle = repo.create({
         exercises: {},
         completedSessions: {},
@@ -181,111 +141,83 @@ async function createMainDocument(docId: string): Promise<void> {
         created: new Date().toISOString()
     });
     console.log('Created new main document:', mainDocHandle.url);
-
-    const doc = await mainDocHandle.doc();
     mainDocHandle.on('change', (_change: { doc: any }) => {
         console.log('Main document changed, re-rendering');
         render();
     });
-
-    showLoggedInApp(); // Show the app now that document is ready
 }
 
-async function loadCurrentSession(): Promise<void> {
-    const sessionUrl = localStorage.getItem(CURRENT_SESSION_URL_KEY);
-    if (sessionUrl && isValidAutomergeUrl(sessionUrl)) {
-        try {
-            console.log('Attempting to load existing session:', sessionUrl);
-            currentSessionHandle = repo.find(sessionUrl);
-
-            // Wait for the document handle to be ready (no timeout)
-            console.log('Waiting for session document to be ready...');
-            await currentSessionHandle.whenReady();
-
-            // Check the handle state after it's ready
-            console.log('Session handle state after whenReady():', (currentSessionHandle as any).state);
-
-            // Now try to access the document
-            const doc = await currentSessionHandle.doc();
-
-            if (doc && doc.sessionId) {
-                currentSessionId = doc.sessionId;
-
-                // Listen for changes
-                currentSessionHandle.on('change', (_change: { doc: any }) => {
-                    console.log('Session document changed, re-rendering');
-                    render();
-                });
-
-                console.log('Successfully loaded current session:', currentSessionId);
-            } else {
-                // Handle UNAVAILABLE sessions more gracefully
-                if ((currentSessionHandle as any).state === 'UNAVAILABLE') {
-                    console.warn('Session document is UNAVAILABLE - no local copy and no peers have it');
-                    // For sessions, it's probably OK to clear unavailable ones
-                    // since sessions are more ephemeral than main documents
-                    throw new Error('Session unavailable');
-                } else {
-                    throw new Error('Session document is invalid or missing sessionId');
-                }
-            }
-        } catch (error: unknown) {
-            console.warn('Failed to load session:', error);
-            console.log('Clearing invalid session from storage');
-            localStorage.removeItem(CURRENT_SESSION_URL_KEY);
-            currentSessionHandle = null;
-            currentSessionId = null;
-        }
+async function loadSession(docId: AutomergeUrl): Promise<void> {
+    if (!isValidAutomergeUrl(docId)) {
+        alert("SessionId is invalid: ")
+        return;
     }
+
+    console.log('Attempting to load existing session:', docId);
+    sessionHandle = repo.find(docId);
+
+    // Wait for the document handle to be ready (no timeout)
+    console.log('Waiting for session document to be ready...');
+    sessionHandle.whenReady().then(
+        () => {
+            console.log('Successfully loaded current session:', sessionHandle.url);
+            // Listen for changes
+            sessionHandle.on('change', (_change: { doc: any }) => {
+                console.log('Session document changed, re-rendering');
+                render();
+            });
+        }
+    )
 }
 
 async function loginUser(): Promise<void> {
     const usernameInput = document.getElementById('username-input') as HTMLInputElement;
-    const passphraseInput = document.getElementById('passphrase-input') as HTMLInputElement;
+    const mainDocUrlInputElement = document.getElementById('main-document-url-input') as HTMLInputElement;
 
-    if (!usernameInput || !passphraseInput) {
+    if (!usernameInput) {
         alert('Please enter both username and passphrase');
         return;
     }
+    currentUser =  usernameInput.value.trim();
 
-    const username = usernameInput.value.trim();
-    const passphrase = passphraseInput.value.trim();
-
-    if (!username || !passphrase) {
-        alert('Please enter both username and passphrase');
+    const mainDocUrlInput = mainDocUrlInputElement.value.trim();
+    if (!isValidAutomergeUrl(mainDocUrlInput)) {
+        alert('Please enter your main document Id with shape: `automerge:<uuid>)');
         return;
     }
-    currentUser = username;
 
     // Show loading state
     showLoadingScreen('Generating your secure document ID...');
-
-    // Generate deterministic main document ID
-    mainDocId = await generateMainDocId(username, passphrase);
-
-    // TODO string to AutomergeURL
-
-    loadMainDocument(mainDocId as any).then(
+    loadMainDocument(mainDocUrlInput).then(
         () => {
             // Success - show the app
             showLoggedInApp();
         }
-    ).catch(
-        (error: unknown) => {
-            console.error('Login failed:', error);
-            showLoginScreen();
-        }
     );
 }
 
-// TODO create user as separate UI action!
+async function createUser(): Promise<void> {
+    const usernameInput = document.getElementById('username-input') as HTMLInputElement;
+
+    if (!usernameInput) {
+        alert('Please enter both username and passphrase');
+        return;
+    }
+    currentUser =  usernameInput.value.trim();
+    createMainDocument().then(
+        () => {
+            // Success - show the app
+            showLoggedInApp();
+        }
+    );
+}
 
 async function updateSessionInfo(): Promise<void> {
     const sessionDateElement = document.getElementById('session-date');
     const participantsElement = document.getElementById('participants');
 
-    if (currentSessionHandle && currentSessionId) {
-        const sessionDoc = await currentSessionHandle.doc();
+    if (sessionHandle) {
+        const sessionDoc = await sessionHandle.doc();
         if (sessionDateElement) {
             sessionDateElement.textContent = new Date(sessionDoc.date).toLocaleString();
         }
@@ -303,7 +235,7 @@ async function updateButtons(): Promise<void> {
     const completeBtn = document.getElementById('complete-session-btn');
     const copyUrlBtn = document.getElementById('copy-session-url');
 
-    if (currentSessionHandle && currentSessionId) {
+    if (sessionHandle) {
         // Active session - show complete and copy URL buttons
         if (resumeBtn) resumeBtn.style.display = 'none';
         if (completeBtn) completeBtn.style.display = 'inline-block';
@@ -345,21 +277,21 @@ async function getLastCompletedSession(): Promise<any> {
 
 function resumeLastSession() {
     // For now, just show current session info if it exists
-    if (currentSessionHandle && currentSessionId) {
+    if (sessionHandle) {
         render();
-        console.log('Already have active session:', currentSessionId);
+        console.log('Already have active session:', sessionHandle.url);
     }
 }
 
 async function completeSession(): Promise<void> {
-    if (!currentSessionHandle || !currentSessionId || !mainDocHandle) return;
+    if (!sessionHandle || !mainDocHandle) return;
 
     // Get current session data
-    const sessionDoc = await currentSessionHandle.doc();
+    const sessionDoc = await sessionHandle.doc();
 
     // Copy session data to main document
     mainDocHandle.change((d: any) => {
-        d.completedSessions[currentSessionId!] = {
+        d.completedSessions[sessionHandle.url!] = {
             sessionId: sessionDoc.sessionId,
             date: sessionDoc.date,
             participants: [...sessionDoc.participants],
@@ -371,19 +303,18 @@ async function completeSession(): Promise<void> {
 
     // Clean up current session references
     localStorage.removeItem(CURRENT_SESSION_URL_KEY);
-    currentSessionHandle = null;
-    currentSessionId = null;
+    sessionHandle = null;
 
     render();
     console.log('Session completed and archived');
 }
 
 function getSessionShareUrl(): string | null {
-    if (!currentSessionHandle) return null;
+    if (!sessionHandle) return null;
 
     // Return the Automerge document URL - this is what enables sharing!
     const baseUrl = window.location.origin + window.location.pathname;
-    return `${baseUrl}?session=${encodeURIComponent(currentSessionHandle.url)}`;
+    return `${baseUrl}?session=${encodeURIComponent(sessionHandle.url)}`;
 }
 
 function copySessionUrl(): void {
@@ -409,7 +340,7 @@ function startNewSession(): void {
     const sessionId = generateId();
 
     // Create new session document
-    currentSessionHandle = repo.create({
+    sessionHandle = repo.create({
         sessionId: sessionId,
         date: new Date().toISOString(),
         participants: [currentUser],
@@ -417,13 +348,11 @@ function startNewSession(): void {
         status: 'active'
     });
 
-    currentSessionId = sessionId;
-
     // Store session URL
-    localStorage.setItem(CURRENT_SESSION_URL_KEY, currentSessionHandle.url);
+    localStorage.setItem(CURRENT_SESSION_URL_KEY, sessionHandle.url);
 
     // Listen for changes
-    currentSessionHandle.on('change', (_change: { doc: any }) => {
+    sessionHandle.on('change', (_change: { doc: any }) => {
         console.log('Session document changed, re-rendering');
         render();
     });
@@ -449,7 +378,7 @@ function addExercise(): void {
 }
 
 function logSet(): void {
-    if (!currentSessionHandle) {
+    if (!sessionHandle) {
         alert("Start a session first!");
         return;
     }
@@ -484,7 +413,7 @@ function logSet(): void {
     if (notes) setData.notes = notes;
 
     // Update session document - Repo handles save/sync automatically
-    currentSessionHandle.change((d: any) => {
+    sessionHandle.change((d: any) => {
         if (!d.exercises[exerciseName]) {
             d.exercises[exerciseName] = { sets: [] };
         }
@@ -510,8 +439,8 @@ async function render(): Promise<void> {
     // Update document info - show session URL if active session
     const docUrlElement = document.getElementById('doc-url');
     if (docUrlElement) {
-        if (currentSessionHandle && currentSessionId) {
-            docUrlElement.textContent = `Session: ${currentSessionId}`;
+        if (sessionHandle) {
+            docUrlElement.textContent = `Session: ${sessionHandle.url}`;
         } else {
             docUrlElement.textContent = `Main document loaded`;
         }
@@ -544,8 +473,8 @@ async function render(): Promise<void> {
     if (container) {
         container.innerHTML = '';
 
-        if (currentSessionHandle) {
-            const sessionDoc = await currentSessionHandle.doc();
+        if (sessionHandle) {
+            const sessionDoc = await sessionHandle.doc();
             if (sessionDoc.exercises) {
                 Object.entries(sessionDoc.exercises).forEach(([exerciseName, exerciseData]) => {
                     const exerciseDiv = document.createElement('div');
@@ -591,12 +520,10 @@ async function showDebugInfo(): Promise<void> {
         debugInfo.mainDocumentUrl = mainDocHandle.url;
     }
 
-    if (currentSessionHandle) {
-        debugInfo.currentSession = await currentSessionHandle.doc();
-        debugInfo.currentSessionUrl = currentSessionHandle.url;
+    if (sessionHandle) {
+        debugInfo.currentSession = await sessionHandle.doc();
+        debugInfo.currentSessionUrl = sessionHandle.url;
     }
-
-    debugInfo.currentSessionId = currentSessionId;
 
     if (Object.keys(debugInfo).length === 0) {
         const debugOutput = document.getElementById('debug-output') as HTMLElement;
@@ -611,14 +538,12 @@ async function showDebugInfo(): Promise<void> {
 function clearData(): void {
     if (confirm("This will log you out and clear all local data. Are you sure?")) {
         // Clear current session
-        if (currentSessionHandle) {
+        if (sessionHandle) {
             localStorage.removeItem(CURRENT_SESSION_URL_KEY);
         }
-        currentSessionHandle = null;
-        currentSessionId = null;
+        sessionHandle = null;
         mainDocHandle = null;
         currentUser = null;
-        mainDocId = null;
 
         // Go back to login screen
         showLoginScreen();
@@ -627,6 +552,7 @@ function clearData(): void {
 
 // Make functions globally available for onclick handlers
 window.loginUser = loginUser;
+window.createUser = createUser;
 window.showLoginScreen = showLoginScreen;
 window.startNewSession = startNewSession;
 window.addExercise = addExercise;
