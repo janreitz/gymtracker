@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,37 +8,55 @@
     <script type="module" src="./main.ts"></script>
     <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
     <h1>Gym Tracker</h1>
-    
+
     <div id="loading-screen">
         <h2>Loading...</h2>
         <p>Initializing Automerge CRDT...</p>
     </div>
-    
-    
+
+
     <div id="user-setup" style="display: none;">
         <div class="add-form">
-            <h2>Login to Gym Tracker</h2>
-            <p style="margin-bottom: 20px; font-size: 14px; color: #666;">
-                Your username and passphrase generate a unique document ID.<br>
-                Use the same credentials on all your devices to access your data.
-            </p>
-            <div class="form-row">
-                <label>Username:</label>
-                <input type="text" id="username-input" placeholder="alice" />
-            </div>
-            <div class="form-row">
-                <label>Passphrase:</label>
-                <input type="password" id="passphrase-input" placeholder="my favorite exercise is deadlift" />
-            </div>
-            <div class="form-row">
-                <button onclick="loginUser()" style="padding: 10px 20px; font-size: 16px;">Login</button>
-                <button onclick="createUser()" style="padding: 10px 20px; font-size: 16px; margin-left: 10px;">Create</button>
+            <div style="display: flex; gap: 20px; margin-bottom: 20px;">
+                <div style="flex: 1; border: 2px solid #ddd; border-radius: 8px; padding: 20px;">
+                    <h3 style="margin-top: 0;">Create New Document</h3>
+                    <p style="font-size: 14px; color: #666; margin-bottom: 15px;">
+                        Create a new gym tracking document and get a unique URL to access your data from anywhere.
+                    </p>
+                    <div class="form-row">
+                        <label>Username:</label>
+                        <input type="text" id="new-username-input" placeholder="Alice" />
+                    </div>
+                    <div class="form-row">
+                        <button onclick="createNewDocument()"
+                            style="padding: 10px 20px; font-size: 16px; background: #28a745; color: white; border: none; border-radius: 3px; width: 100%;">Create
+                            Document</button>
+                    </div>
+                </div>
+
+                <div style="flex: 1; border: 2px solid #ddd; border-radius: 8px; padding: 20px;">
+                    <h3 style="margin-top: 0;">Load Existing Document</h3>
+                    <p style="font-size: 14px; color: #666; margin-bottom: 15px;">
+                        Enter your document URL to access your existing gym data.
+                    </p>
+                    <div class="form-row">
+                        <label>Document URL:</label>
+                        <input type="text" id="existing-automerge-url-input" placeholder="automerge:..."
+                            style="font-family: monospace; font-size: 12px;" />
+                    </div>
+                    <div class="form-row">
+                        <button onclick="loadExistingDocument()"
+                            style="padding: 10px 20px; font-size: 16px; background: #17a2b8; color: white; border: none; border-radius: 3px; width: 100%;">Load
+                            Document</button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
-    
+
     <div id="app-content" style="display: none;">
         <div class="session-header">
             <h2>Current Session</h2>
@@ -45,8 +64,10 @@
             <div>Date: <span id="session-date">-</span></div>
             <div>Participants: <span id="participants">-</span></div>
             <button onclick="startNewSession()">Start New Session</button>
-            <button id="resume-session-btn" onclick="resumeLastSession()" style="display: none;">Resume Last Session</button>
-            <button id="complete-session-btn" onclick="completeSession()" style="display: none;">Complete Session</button>
+            <button id="resume-session-btn" onclick="resumeLastSession()" style="display: none;">Resume Last
+                Session</button>
+            <button id="complete-session-btn" onclick="completeSession()" style="display: none;">Complete
+                Session</button>
         </div>
 
         <div class="add-form">
@@ -102,4 +123,5 @@
     </div>
 
 </body>
+
 </html>

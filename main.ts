@@ -34,8 +34,8 @@ declare global {
         Automerge: typeof Automerge;
         repo: Repo;
         syncChannel: BroadcastChannel;
-        loginUser: () => Promise<void>;
-        createUser: () => Promise<void>;
+        loadExistingDocument: () => Promise<void>;
+        createNewDocument: () => Promise<void>;
         showLoginScreen: () => void;
         startNewSession: () => void;
         addExercise: () => void;
@@ -170,40 +170,30 @@ async function loadSession(docId: AutomergeUrl): Promise<void> {
     )
 }
 
-async function loginUser(): Promise<void> {
-    const usernameInput = document.getElementById('username-input') as HTMLInputElement;
-    const mainDocUrlInputElement = document.getElementById('main-document-url-input') as HTMLInputElement;
-
-    if (!usernameInput) {
-        alert('Please enter both username and passphrase');
-        return;
-    }
-    currentUser =  usernameInput.value.trim();
-
+async function loadExistingDocument(): Promise<void> {
+    const mainDocUrlInputElement = document.getElementById('existing-automerge-url-input') as HTMLInputElement;
     const mainDocUrlInput = mainDocUrlInputElement.value.trim();
     if (!isValidAutomergeUrl(mainDocUrlInput)) {
         alert('Please enter your main document Id with shape: `automerge:<uuid>)');
         return;
     }
 
-    // Show loading state
-    showLoadingScreen('Generating your secure document ID...');
+    showLoadingScreen()
     loadMainDocument(mainDocUrlInput).then(
         () => {
-            // Success - show the app
             showLoggedInApp();
         }
     );
 }
 
-async function createUser(): Promise<void> {
-    const usernameInput = document.getElementById('username-input') as HTMLInputElement;
+async function createNewDocument(): Promise<void> {
+    const usernameInput = document.getElementById('new-username-input') as HTMLInputElement;
 
     if (!usernameInput) {
         alert('Please enter both username and passphrase');
         return;
     }
-    currentUser =  usernameInput.value.trim();
+    currentUser = usernameInput.value.trim();
     createMainDocument().then(
         () => {
             // Success - show the app
@@ -551,8 +541,8 @@ function clearData(): void {
 }
 
 // Make functions globally available for onclick handlers
-window.loginUser = loginUser;
-window.createUser = createUser;
+window.loadExistingDocument = loadExistingDocument;
+window.createNewDocument = createNewDocument;
 window.showLoginScreen = showLoginScreen;
 window.startNewSession = startNewSession;
 window.addExercise = addExercise;
