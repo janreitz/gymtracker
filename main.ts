@@ -1,8 +1,8 @@
 import * as Automerge from "@automerge/automerge";
-import { Repo, DocHandle } from "@automerge/automerge-repo";
+import { Repo } from "@automerge/automerge-repo";
 
-// Type definitions for our documents
-interface ExerciseSet {
+// Type definitions for our documents (kept for documentation - using 'any' with automerge for simplicity)
+export interface ExerciseSet {
     timestamp: string;
     logged_by: string;
     weight?: number;
@@ -11,11 +11,11 @@ interface ExerciseSet {
     notes?: string;
 }
 
-interface Exercise {
+export interface Exercise {
     sets: ExerciseSet[];
 }
 
-interface SessionDocument {
+export interface SessionDocument {
     sessionId: string;
     date: string;
     participants: string[];
@@ -23,14 +23,8 @@ interface SessionDocument {
     status: 'active' | 'completed';
 }
 
-interface CompletedSession extends SessionDocument {
-    completedAt: string;
-}
 
-interface MainDocument {
-    exercises: Record<string, {}>;
-    completedSessions: Record<string, CompletedSession>;
-}
+// MainDocument interface removed as we're using 'any' for automerge documents
 
 // Extend Window interface for global variables
 declare global {
@@ -76,7 +70,7 @@ const CURRENT_SESSION_URL_KEY = 'gymtracker-current-session-url';
 // Wait for Automerge to be ready before initializing the app
 initializeApp();
 
-async function initializeApp() {
+async function initializeApp(): Promise<void> {
     try {
         // Load or create main document
         await loadOrCreateMainDocument();
@@ -89,18 +83,24 @@ async function initializeApp() {
         
         // Show user setup if no username stored
         if (!currentUser) {
-            document.getElementById('loading-screen').style.display = 'none';
-            document.getElementById('user-setup').style.display = 'block';
+            const loadingScreen = document.getElementById('loading-screen');
+            const userSetup = document.getElementById('user-setup');
+            if (loadingScreen) loadingScreen.style.display = 'none';
+            if (userSetup) userSetup.style.display = 'block';
         } else {
             showMainApp();
         }
-    } catch (error) {
+    } catch (error: unknown) {
         console.error('Failed to initialize app:', error);
-        document.getElementById('loading-screen').innerHTML = '<h2>Error loading app</h2><p>' + error.message + '</p>';
+        const loadingScreen = document.getElementById('loading-screen');
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        if (loadingScreen) {
+            loadingScreen.innerHTML = '<h2>Error loading app</h2><p>' + errorMessage + '</p>';
+        }
     }
 }
 
-async function loadOrCreateMainDocument() {
+async function loadOrCreateMainDocument(): Promise<void> {
     // Check for existing main document URL
     const existingUrl = localStorage.getItem(MAIN_DOC_URL_KEY);
     
@@ -120,13 +120,13 @@ async function loadOrCreateMainDocument() {
     }
     
     // Listen for changes
-    mainDocHandle.on('change', ({ doc }) => {
+    mainDocHandle.on('change', (_change: { doc: any }) => {
         console.log('Main document changed, re-rendering');
         render();
     });
 }
 
-async function loadCurrentSession() {
+async function loadCurrentSession(): Promise<void> {
     const sessionUrl = localStorage.getItem(CURRENT_SESSION_URL_KEY);
     if (sessionUrl) {
         try {
@@ -135,13 +135,13 @@ async function loadCurrentSession() {
             currentSessionId = doc.sessionId;
             
             // Listen for changes
-            currentSessionHandle.on('change', ({ doc }) => {
+            currentSessionHandle.on('change', (_change: { doc: any }) => {
                 console.log('Session document changed, re-rendering');
                 render();
             });
             
             console.log('Loaded current session:', currentSessionId);
-        } catch (error) {
+        } catch (error: unknown) {
             console.warn('Failed to load session:', error);
             localStorage.removeItem(CURRENT_SESSION_URL_KEY);
             currentSessionHandle = null;
@@ -180,50 +180,57 @@ function changeUsername(): void {
     }
 }
 
-async function updateSessionInfo() {
+async function updateSessionInfo(): Promise<void> {
+    const sessionDateElement = document.getElementById('session-date');
+    const participantsElement = document.getElementById('participants');
+    
     if (currentSessionHandle && currentSessionId) {
         const sessionDoc = await currentSessionHandle.doc();
-        document.getElementById('session-date').textContent = 
-            new Date(sessionDoc.date).toLocaleString();
-        document.getElementById('participants').textContent = 
-            sessionDoc.participants.join(', ');
+        if (sessionDateElement) {
+            sessionDateElement.textContent = new Date(sessionDoc.date).toLocaleString();
+        }
+        if (participantsElement) {
+            participantsElement.textContent = sessionDoc.participants.join(', ');
+        }
     } else {
-        document.getElementById('session-date').textContent = '-';
-        document.getElementById('participants').textContent = '-';
+        if (sessionDateElement) sessionDateElement.textContent = '-';
+        if (participantsElement) participantsElement.textContent = '-';
     }
 }
 
-async function updateButtons() {
+async function updateButtons(): Promise<void> {
     const resumeBtn = document.getElementById('resume-session-btn');
     const completeBtn = document.getElementById('complete-session-btn');
     const copyUrlBtn = document.getElementById('copy-session-url');
     
     if (currentSessionHandle && currentSessionId) {
         // Active session - show complete and copy URL buttons
-        resumeBtn.style.display = 'none';
-        completeBtn.style.display = 'inline-block';
-        copyUrlBtn.style.display = 'inline-block';
+        if (resumeBtn) resumeBtn.style.display = 'none';
+        if (completeBtn) completeBtn.style.display = 'inline-block';
+        if (copyUrlBtn) copyUrlBtn.style.display = 'inline-block';
     } else {
         // No active session - potentially show resume button
-        completeBtn.style.display = 'none';
-        copyUrlBtn.style.display = 'none';
+        if (completeBtn) completeBtn.style.display = 'none';
+        if (copyUrlBtn) copyUrlBtn.style.display = 'none';
         
         const lastSession = await getLastCompletedSession();
-        if (lastSession) {
+        if (lastSession && resumeBtn) {
             resumeBtn.style.display = 'inline-block';
             resumeBtn.textContent = `View Last Session (${new Date((lastSession as any).date).toLocaleDateString()})`;
-        } else {
+        } else if (resumeBtn) {
             resumeBtn.style.display = 'none';
         }
     }
 }
 
-async function getLastCompletedSession() {
+async function getLastCompletedSession(): Promise<any> {
+    if (!mainDocHandle) return null;
+    
     const mainDoc = await mainDocHandle.doc();
     if (!mainDoc.completedSessions) return null;
     
-    let lastSession = null;
-    let lastDate = null;
+    let lastSession: any = null;
+    let lastDate: Date | null = null;
     
     Object.entries(mainDoc.completedSessions).forEach(([sessionId, session]) => {
         const sessionDate = new Date((session as any).date);
@@ -244,15 +251,15 @@ function resumeLastSession() {
     }
 }
 
-async function completeSession() {
-    if (!currentSessionHandle || !currentSessionId) return;
+async function completeSession(): Promise<void> {
+    if (!currentSessionHandle || !currentSessionId || !mainDocHandle) return;
     
     // Get current session data
     const sessionDoc = await currentSessionHandle.doc();
     
     // Copy session data to main document
-    mainDocHandle.change(d => {
-        d.completedSessions[currentSessionId] = {
+    mainDocHandle.change((d: any) => {
+        d.completedSessions[currentSessionId!] = {
             sessionId: sessionDoc.sessionId,
             date: sessionDoc.date,
             participants: [...sessionDoc.participants],
@@ -271,7 +278,7 @@ async function completeSession() {
     console.log('Session completed and archived');
 }
 
-function getSessionShareUrl() {
+function getSessionShareUrl(): string | null {
     if (!currentSessionHandle) return null;
     
     // Return the Automerge document URL - this is what enables sharing!
@@ -279,23 +286,25 @@ function getSessionShareUrl() {
     return `${baseUrl}?session=${encodeURIComponent(currentSessionHandle.url)}`;
 }
 
-function copySessionUrl() {
+function copySessionUrl(): void {
     const url = getSessionShareUrl();
     if (url) {
         navigator.clipboard.writeText(url).then(() => {
             alert('Session URL copied to clipboard! Share this with your gym buddy.');
-        }).catch(err => {
+        }).catch((_err: unknown) => {
             // Fallback for browsers that don't support clipboard API
             prompt('Copy this URL to share the session:', url);
         });
     }
 }
 
-function generateId() {
+function generateId(): string {
     return Math.random().toString(36).substr(2, 9);
 }
 
-function startNewSession() {
+function startNewSession(): void {
+    if (!currentUser) return;
+    
     // Generate session ID
     const sessionId = generateId();
     
@@ -314,7 +323,7 @@ function startNewSession() {
     localStorage.setItem(CURRENT_SESSION_URL_KEY, currentSessionHandle.url);
     
     // Listen for changes
-    currentSessionHandle.on('change', ({ doc }) => {
+    currentSessionHandle.on('change', (_change: { doc: any }) => {
         console.log('Session document changed, re-rendering');
         render();
     });
@@ -325,11 +334,13 @@ function startNewSession() {
 
 function addExercise(): void {
     const exerciseInput = document.getElementById('exercise-name') as HTMLInputElement;
+    if (!exerciseInput || !mainDocHandle) return;
+    
     const name = exerciseInput.value.trim();
     if (!name) return;
     
     // Add to global exercises list in main document
-    mainDocHandle!.change(d => {
+    mainDocHandle.change((d: any) => {
         d.exercises[name] = {};
     });
     
@@ -373,7 +384,7 @@ function logSet(): void {
     if (notes) setData.notes = notes;
     
     // Update session document - Repo handles save/sync automatically
-    currentSessionHandle.change(d => {
+    currentSessionHandle.change((d: any) => {
         if (!d.exercises[exerciseName]) {
             d.exercises[exerciseName] = { sets: [] };
         }
@@ -387,17 +398,23 @@ function logSet(): void {
     notesInput.value = '';
 }
 
-async function render() {
+async function render(): Promise<void> {
     if (!mainDocHandle) return;
     
     // Update user info
-    document.getElementById('current-user').textContent = currentUser || 'Not set';
+    const currentUserElement = document.getElementById('current-user');
+    if (currentUserElement) {
+        currentUserElement.textContent = currentUser || 'Not set';
+    }
     
     // Update document info - show session URL if active session
-    if (currentSessionHandle && currentSessionId) {
-        document.getElementById('doc-url').textContent = `Session: ${currentSessionId}`;
-    } else {
-        document.getElementById('doc-url').textContent = `Main document loaded`;
+    const docUrlElement = document.getElementById('doc-url');
+    if (docUrlElement) {
+        if (currentSessionHandle && currentSessionId) {
+            docUrlElement.textContent = `Session: ${currentSessionId}`;
+        } else {
+            docUrlElement.textContent = `Main document loaded`;
+        }
     }
     
     // Update session info and buttons
@@ -405,59 +422,63 @@ async function render() {
     await updateButtons();
     
     // Update exercise select dropdown from global exercises
-    const exerciseSelect = document.getElementById('set-exercise');
-    exerciseSelect.innerHTML = '<option value="">Select exercise...</option>';
-    
-    // Get global exercises and sort alphabetically
-    const mainDoc = await mainDocHandle.doc();
-    if (mainDoc.exercises) {
-        const exerciseNames = Object.keys(mainDoc.exercises).sort();
-        exerciseNames.forEach(exerciseName => {
-            const option = document.createElement('option');
-            option.value = exerciseName;
-            option.textContent = exerciseName;
-            exerciseSelect.appendChild(option);
-        });
+    const exerciseSelect = document.getElementById('set-exercise') as HTMLSelectElement | null;
+    if (exerciseSelect) {
+        exerciseSelect.innerHTML = '<option value="">Select exercise...</option>';
+        
+        // Get global exercises and sort alphabetically
+        const mainDoc = await mainDocHandle.doc();
+        if (mainDoc.exercises) {
+            const exerciseNames = Object.keys(mainDoc.exercises).sort();
+            exerciseNames.forEach(exerciseName => {
+                const option = document.createElement('option');
+                option.value = exerciseName;
+                option.textContent = exerciseName;
+                exerciseSelect.appendChild(option);
+            });
+        }
     }
     
     // Render exercises and sets
     const container = document.getElementById('exercises-container');
-    container.innerHTML = '';
-    
-    if (currentSessionHandle) {
-        const sessionDoc = await currentSessionHandle.doc();
-        if (sessionDoc.exercises) {
-            Object.entries(sessionDoc.exercises).forEach(([exerciseName, exerciseData]) => {
-                const exerciseDiv = document.createElement('div');
-                exerciseDiv.className = 'exercise';
-                
-                let html = `<h3>${exerciseName}</h3>`;
-                
-                if ((exerciseData as any).sets && (exerciseData as any).sets.length > 0) {
-                    (exerciseData as any).sets.forEach((set: any, index: number) => {
-                        const setInfo = [];
-                        if (set.weight) setInfo.push(`${set.weight}lbs`);
-                        if (set.reps) setInfo.push(`${set.reps} reps`);
-                        if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
-                        
-                        html += `
-                            <div class="set">
-                                <span>Set ${index + 1}: ${setInfo.join(' × ')}</span>
-                                <span>${set.logged_by} @ ${new Date(set.timestamp).toLocaleTimeString()}</span>
-                            </div>
-                        `;
-                        
-                        if (set.notes) {
-                            html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
-                        }
-                    });
-                } else {
-                    html += '<div style="color: #999;">No sets logged yet</div>';
-                }
-                
-                exerciseDiv.innerHTML = html;
-                container.appendChild(exerciseDiv);
-            });
+    if (container) {
+        container.innerHTML = '';
+        
+        if (currentSessionHandle) {
+            const sessionDoc = await currentSessionHandle.doc();
+            if (sessionDoc.exercises) {
+                Object.entries(sessionDoc.exercises).forEach(([exerciseName, exerciseData]) => {
+                    const exerciseDiv = document.createElement('div');
+                    exerciseDiv.className = 'exercise';
+                    
+                    let html = `<h3>${exerciseName}</h3>`;
+                    
+                    if ((exerciseData as any).sets && (exerciseData as any).sets.length > 0) {
+                        (exerciseData as any).sets.forEach((set: any, index: number) => {
+                            const setInfo: string[] = [];
+                            if (set.weight) setInfo.push(`${set.weight}lbs`);
+                            if (set.reps) setInfo.push(`${set.reps} reps`);
+                            if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
+                            
+                            html += `
+                                <div class="set">
+                                    <span>Set ${index + 1}: ${setInfo.join(' × ')}</span>
+                                    <span>${set.logged_by} @ ${new Date(set.timestamp).toLocaleTimeString()}</span>
+                                </div>
+                            `;
+                            
+                            if (set.notes) {
+                                html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
+                            }
+                        });
+                    } else {
+                        html += '<div style="color: #999;">No sets logged yet</div>';
+                    }
+                    
+                    exerciseDiv.innerHTML = html;
+                    container.appendChild(exerciseDiv);
+                });
+            }
         }
     }
 }
@@ -487,7 +508,7 @@ async function showDebugInfo(): Promise<void> {
     debugOutput.textContent = JSON.stringify(debugInfo, null, 2);
 }
 
-function clearData() {
+function clearData(): void {
     if (confirm("Clear all data?")) {
         // Create new main document (this will replace the old one)
         mainDocHandle = repo.create({
@@ -504,7 +525,7 @@ function clearData() {
         currentSessionId = null;
         
         // Set up change listener for new main doc
-        mainDocHandle.on('change', ({ doc }) => {
+        mainDocHandle.on('change', (_change: { doc: any }) => {
             console.log('Main document changed, re-rendering');
             render();
         });
