@@ -15,13 +15,24 @@
         <p>Initializing Automerge CRDT...</p>
     </div>
     
+    
     <div id="user-setup" style="display: none;">
         <div class="add-form">
-            <h2>Welcome to Gym Tracker</h2>
+            <h2>Login to Gym Tracker</h2>
+            <p style="margin-bottom: 20px; font-size: 14px; color: #666;">
+                Your username and passphrase generate a unique document ID.<br>
+                Use the same credentials on all your devices to access your data.
+            </p>
             <div class="form-row">
-                <label>Your Name:</label>
-                <input type="text" id="username-input" placeholder="Enter your name" />
-                <button onclick="setUsername()">Start</button>
+                <label>Username:</label>
+                <input type="text" id="username-input" placeholder="alice" />
+            </div>
+            <div class="form-row">
+                <label>Passphrase:</label>
+                <input type="password" id="passphrase-input" placeholder="my favorite exercise is deadlift" />
+            </div>
+            <div class="form-row">
+                <button onclick="loginUser()" style="padding: 10px 20px; font-size: 16px;">Login</button>
             </div>
         </div>
     </div>
@@ -29,7 +40,7 @@
     <div id="app-content" style="display: none;">
         <div class="session-header">
             <h2>Current Session</h2>
-            <div>User: <span id="current-user">-</span> <button onclick="changeUsername()">Change</button></div>
+            <div>User: <span id="current-user">-</span> <button onclick="showLoginScreen()">Change</button></div>
             <div>Date: <span id="session-date">-</span></div>
             <div>Participants: <span id="participants">-</span></div>
             <button onclick="startNewSession()">Start New Session</button>
