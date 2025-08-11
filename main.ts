@@ -1,5 +1,7 @@
 import * as Automerge from "@automerge/automerge";
 import { AutomergeUrl, isValidAutomergeUrl, Repo } from "@automerge/automerge-repo";
+import { WebSocketClientAdapter } from "@automerge/automerge-repo-network-websocket"
+import { IndexedDBStorageAdapter } from "@automerge/automerge-repo-storage-indexeddb"
 
 // Type definitions for our documents (kept for documentation - using 'any' with automerge for simplicity)
 export interface ExerciseSet {
@@ -49,6 +51,8 @@ declare global {
 // Create repo instance
 const repo = new Repo({
     // No network adapter for now - just local
+  network: [new WebSocketClientAdapter("wss://sync.automerge.org")],
+  storage: new IndexedDBStorageAdapter(),
 });
 
 // Make Automerge and repo available globally for the rest of the script
