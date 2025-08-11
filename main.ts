@@ -1,5 +1,5 @@
 import * as Automerge from "@automerge/automerge";
-import { Repo } from "@automerge/automerge-repo";
+import { AutomergeUrl, isValidAutomergeUrl, Repo } from "@automerge/automerge-repo";
 
 // Type definitions for our documents (kept for documentation - using 'any' with automerge for simplicity)
 export interface ExerciseSet {
@@ -104,9 +104,9 @@ async function loadOrCreateMainDocument(): Promise<void> {
     // Check for existing main document URL
     const existingUrl = localStorage.getItem(MAIN_DOC_URL_KEY);
     
-    if (existingUrl) {
+    if (existingUrl && isValidAutomergeUrl(existingUrl)) {
         // Load existing document
-        mainDocHandle = repo.find(existingUrl as any);
+        mainDocHandle = repo.find(existingUrl);
         await mainDocHandle.doc(); // Wait for document to load
         console.log('Loaded existing main document:', existingUrl);
     } else {
