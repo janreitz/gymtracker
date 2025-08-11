@@ -6,6 +6,8 @@
     "@automerge/automerge-repo": "^2.0.8"
   },
   "devDependencies": {
+    "@types/node": "^24.2.1",
+    "typescript": "^5.9.2",
     "vite": "^5.0.0",
     "vite-plugin-top-level-await": "^1.6.0",
     "vite-plugin-wasm": "^3.5.0"

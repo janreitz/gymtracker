@@ -1,5 +1,56 @@
 import * as Automerge from "@automerge/automerge";
-import { Repo } from "@automerge/automerge-repo";
+import { Repo, DocHandle } from "@automerge/automerge-repo";
+
+// Type definitions for our documents
+interface ExerciseSet {
+    timestamp: string;
+    logged_by: string;
+    weight?: number;
+    reps?: number;
+    duration_seconds?: number;
+    notes?: string;
+}
+
+interface Exercise {
+    sets: ExerciseSet[];
+}
+
+interface SessionDocument {
+    sessionId: string;
+    date: string;
+    participants: string[];
+    exercises: Record<string, Exercise>;
+    status: 'active' | 'completed';
+}
+
+interface CompletedSession extends SessionDocument {
+    completedAt: string;
+}
+
+interface MainDocument {
+    exercises: Record<string, {}>;
+    completedSessions: Record<string, CompletedSession>;
+}
+
+// Extend Window interface for global variables
+declare global {
+    interface Window {
+        Automerge: typeof Automerge;
+        repo: Repo;
+        syncChannel: BroadcastChannel;
+        setUsername: () => void;
+        startNewSession: () => void;
+        addExercise: () => void;
+        logSet: () => void;
+        showDebugInfo: () => void;
+        clearData: () => void;
+        changeUsername: () => void;
+        resumeLastSession: () => void;
+        completeSession: () => void;
+        getSessionShareUrl: () => string | null;
+        copySessionUrl: () => void;
+    }
+}
 
 // Create repo instance
 const repo = new Repo({
@@ -14,8 +65,11 @@ window.repo = repo;
 const channel = new BroadcastChannel('gymtracker-sync');
 window.syncChannel = channel;
 
-// Global state
-let mainDocHandle, currentSessionHandle, currentSessionId, currentUser;
+// Global state (using 'any' for easier learning - you can make these more type-safe later)
+let mainDocHandle: any = null;
+let currentSessionHandle: any = null;
+let currentSessionId: string | null = null;
+let currentUser: string | null = null;
 const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
 const CURRENT_SESSION_URL_KEY = 'gymtracker-current-session-url';
 
@@ -52,7 +106,7 @@ async function loadOrCreateMainDocument() {
     
     if (existingUrl) {
         // Load existing document
-        mainDocHandle = repo.find(existingUrl);
+        mainDocHandle = repo.find(existingUrl as any);
         await mainDocHandle.doc(); // Wait for document to load
         console.log('Loaded existing main document:', existingUrl);
     } else {
@@ -76,7 +130,7 @@ async function loadCurrentSession() {
     const sessionUrl = localStorage.getItem(CURRENT_SESSION_URL_KEY);
     if (sessionUrl) {
         try {
-            currentSessionHandle = repo.find(sessionUrl);
+            currentSessionHandle = repo.find(sessionUrl as any);
             const doc = await currentSessionHandle.doc();
             currentSessionId = doc.sessionId;
             
@@ -96,25 +150,29 @@ async function loadCurrentSession() {
     }
 }
 
-function setUsername() {
-    const username = document.getElementById('username-input').value.trim();
+function setUsername(): void {
+    const usernameInput = document.getElementById('username-input') as HTMLInputElement;
+    const username = usernameInput.value.trim();
     if (!username) return;
     
     currentUser = username;
     localStorage.setItem('gymtracker-username', username);
     
-    document.getElementById('user-setup').style.display = 'none';
+    const userSetup = document.getElementById('user-setup') as HTMLElement;
+    userSetup.style.display = 'none';
     showMainApp();
 }
 
-function showMainApp() {
-    document.getElementById('loading-screen').style.display = 'none';
-    document.getElementById('app-content').style.display = 'block';
+function showMainApp(): void {
+    const loadingScreen = document.getElementById('loading-screen') as HTMLElement;
+    const appContent = document.getElementById('app-content') as HTMLElement;
+    loadingScreen.style.display = 'none';
+    appContent.style.display = 'block';
     render();
 }
 
-function changeUsername() {
-    const newUsername = prompt('Enter new username:', currentUser);
+function changeUsername(): void {
+    const newUsername = prompt('Enter new username:', currentUser || '');
     if (newUsername && newUsername.trim()) {
         currentUser = newUsername.trim();
         localStorage.setItem('gymtracker-username', currentUser);
@@ -153,7 +211,7 @@ async function updateButtons() {
         const lastSession = await getLastCompletedSession();
         if (lastSession) {
             resumeBtn.style.display = 'inline-block';
-            resumeBtn.textContent = `View Last Session (${new Date(lastSession.date).toLocaleDateString()})`;
+            resumeBtn.textContent = `View Last Session (${new Date((lastSession as any).date).toLocaleDateString()})`;
         } else {
             resumeBtn.style.display = 'none';
         }
@@ -168,10 +226,10 @@ async function getLastCompletedSession() {
     let lastDate = null;
     
     Object.entries(mainDoc.completedSessions).forEach(([sessionId, session]) => {
-        const sessionDate = new Date(session.date);
+        const sessionDate = new Date((session as any).date);
         if (!lastDate || sessionDate > lastDate) {
             lastDate = sessionDate;
-            lastSession = { id: sessionId, ...session };
+            lastSession = { id: sessionId, ...(session as any) };
         }
     });
     
@@ -265,41 +323,48 @@ function startNewSession() {
     console.log('Started new session:', sessionId);
 }
 
-function addExercise() {
-    const name = document.getElementById('exercise-name').value.trim();
+function addExercise(): void {
+    const exerciseInput = document.getElementById('exercise-name') as HTMLInputElement;
+    const name = exerciseInput.value.trim();
     if (!name) return;
     
     // Add to global exercises list in main document
-    mainDocHandle.change(d => {
+    mainDocHandle!.change(d => {
         d.exercises[name] = {};
     });
     
-    document.getElementById('exercise-name').value = '';
+    exerciseInput.value = '';
     // No need to manually save or broadcast - Repo handles it automatically!
 }
 
-function logSet() {
+function logSet(): void {
     if (!currentSessionHandle) {
         alert("Start a session first!");
         return;
     }
     
-    const exerciseName = document.getElementById('set-exercise').value;
+    const exerciseSelect = document.getElementById('set-exercise') as HTMLSelectElement;
+    const exerciseName = exerciseSelect.value;
     if (!exerciseName) return;
     
-    const weight = parseFloat(document.getElementById('set-weight').value) || undefined;
-    const reps = parseInt(document.getElementById('set-reps').value) || undefined;
-    const duration = parseInt(document.getElementById('set-duration').value) || undefined;
-    const notes = document.getElementById('set-notes').value.trim() || undefined;
+    const weightInput = document.getElementById('set-weight') as HTMLInputElement;
+    const repsInput = document.getElementById('set-reps') as HTMLInputElement;
+    const durationInput = document.getElementById('set-duration') as HTMLInputElement;
+    const notesInput = document.getElementById('set-notes') as HTMLInputElement;
+    
+    const weight = parseFloat(weightInput.value) || undefined;
+    const reps = parseInt(repsInput.value) || undefined;
+    const duration = parseInt(durationInput.value) || undefined;
+    const notes = notesInput.value.trim() || undefined;
     
     if (!weight && !reps && !duration) {
         alert("Enter at least weight, reps, or duration!");
         return;
     }
     
-    const setData = {
+    const setData: any = {
         timestamp: new Date().toISOString(),
-        logged_by: currentUser
+        logged_by: currentUser!
     };
     
     if (weight) setData.weight = weight;
@@ -316,10 +381,10 @@ function logSet() {
     });
     
     // Clear form
-    document.getElementById('set-weight').value = '';
-    document.getElementById('set-reps').value = '';
-    document.getElementById('set-duration').value = '';
-    document.getElementById('set-notes').value = '';
+    weightInput.value = '';
+    repsInput.value = '';
+    durationInput.value = '';
+    notesInput.value = '';
 }
 
 async function render() {
@@ -368,8 +433,8 @@ async function render() {
                 
                 let html = `<h3>${exerciseName}</h3>`;
                 
-                if (exerciseData.sets && exerciseData.sets.length > 0) {
-                    exerciseData.sets.forEach((set, index) => {
+                if ((exerciseData as any).sets && (exerciseData as any).sets.length > 0) {
+                    (exerciseData as any).sets.forEach((set: any, index: number) => {
                         const setInfo = [];
                         if (set.weight) setInfo.push(`${set.weight}lbs`);
                         if (set.reps) setInfo.push(`${set.reps} reps`);
@@ -397,8 +462,8 @@ async function render() {
     }
 }
 
-async function showDebugInfo() {
-    let debugInfo = {};
+async function showDebugInfo(): Promise<void> {
+    let debugInfo: any = {};
     
     if (mainDocHandle) {
         debugInfo.mainDocument = await mainDocHandle.doc();
@@ -413,12 +478,13 @@ async function showDebugInfo() {
     debugInfo.currentSessionId = currentSessionId;
     
     if (Object.keys(debugInfo).length === 0) {
-        document.getElementById('debug-output').textContent = 'No documents loaded';
+        const debugOutput = document.getElementById('debug-output') as HTMLElement;
+        debugOutput.textContent = 'No documents loaded';
         return;
     }
     
-    document.getElementById('debug-output').textContent = 
-        JSON.stringify(debugInfo, null, 2);
+    const debugOutput = document.getElementById('debug-output') as HTMLElement;
+    debugOutput.textContent = JSON.stringify(debugInfo, null, 2);
 }
 
 function clearData() {
