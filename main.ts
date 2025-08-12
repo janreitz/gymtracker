@@ -281,7 +281,10 @@ function startNewSession(): void {
         render();
     });
 
-    render();
+    mainDocHandle.change((d: any) => {
+        d.currentSessionUrl = sessionHandle.url
+    });
+
     console.log('Started new session:', sessionHandle.url);
 }
 
