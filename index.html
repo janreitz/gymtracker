@@ -67,14 +67,6 @@
             </div>
         </div>
 
-        <div class="add-form">
-            <h3>Exercises</h3>
-            <div class="form-row">
-                <input type="text" id="exercise-name" placeholder="Bench Press" />
-                <button onclick="addExercise()">Add Exercise</button>
-            </div>
-        </div>
-
         <div class="session-header">
             <div id="session-setup-div">
                 <h2>Session Setup</h2>
@@ -96,9 +88,11 @@
                 <h3>Log Set</h3>
                 <div class="form-row">
                     <label>Exercise:</label>
-                    <select id="set-exercise">
-                        <option value="">Select exercise...</option>
-                    </select>
+                    <input type="text" list="exercise-suggestions" placeholder="Start typing exercise name..."
+                        id="set-exercise" />
+                    <datalist id="exercise-suggestions">
+                        <!-- Populated dynamically -->
+                    </datalist>
                 </div>
                 <div class="form-row">
                     <label>Performed By:</label>

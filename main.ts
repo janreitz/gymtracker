@@ -28,7 +28,6 @@ interface GymLog {
     owner: string;
     currentSessionUrl?: AutomergeUrl;
     completedSessions: Record<AutomergeUrl, Session>;
-    exercises: Record<string, true>; // Use object as Set
     createdAt: string;
 }
 
@@ -42,7 +41,6 @@ declare global {
         showLoginScreen: () => void;
         startNewSession: () => void;
         joinSession: () => void;
-        addExercise: () => void;
         logSet: () => void;
         showDebugInfo: () => void;
         clearData: () => void;
@@ -85,7 +83,6 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
 async function createMainDocument(username: string): Promise<void> {
     console.log('Creating new main document');
     mainDocHandle = repo.create<GymLog>({
-        exercises: {},
         completedSessions: {},
         owner: username,
         createdAt: new Date().toISOString()
@@ -167,7 +164,6 @@ function registerSession(sessionHandle: DocHandle<Session>): void {
     localStorage.setItem(CURRENT_SESSION_URL_KEY, sessionHandle.url);
     sessionHandle.on('change', (_change: { doc: Session }) => {
         console.log('Session document changed, re-rendering');
-        // TODO ensure that new exercise is present in mainDoc exercises
         render();
     });
 
@@ -210,20 +206,26 @@ async function completeSession(): Promise<void> {
     console.log('Session completed and archived');
 }
 
-function addExercise(): void {
-    const exerciseInput = document.getElementById('exercise-name') as HTMLInputElement;
-    if (!exerciseInput || !mainDocHandle) return;
+function getKnownExercises(mainDoc: GymLog, sessionDoc: Session | null): string[] {
+    const exerciseNames = new Set<string>();
 
-    const name = exerciseInput.value.trim();
-    if (!name) return;
+    // Extract from completed sessions
+    if (mainDoc.completedSessions) {
+        Object.values(mainDoc.completedSessions).forEach(session => {
+            Object.keys(session.exercises).forEach(name => {
+                exerciseNames.add(name);
+            });
+        });
+    }
 
-    mainDocHandle.change((d: GymLog) => {
-        if (!d.exercises[name]) {
-            d.exercises[name] = true;
-        }
-    });
+    // Also include exercises from current session if available
+    if (sessionDoc) {
+        Object.keys(sessionDoc.exercises).forEach(name => {
+            exerciseNames.add(name);
+        });
+    }
 
-    exerciseInput.value = '';
+    return Array.from(exerciseNames).sort();
 }
 
 async function logSet(): Promise<void> {
@@ -288,27 +290,6 @@ async function render(): Promise<void> {
     document.getElementById('current-user')!.textContent = doc.owner;;
     (document.getElementById('main-document-url') as HTMLInputElement).value = mainDocHandle.url;
 
-
-    // Update exercise select dropdown from global exercises
-    const exerciseSelect = document.getElementById('set-exercise') as HTMLSelectElement | null;
-    if (exerciseSelect) {
-        exerciseSelect.innerHTML = '<option value="">Select exercise...</option>';
-
-        // Get global exercises and sort alphabetically
-        if (doc.exercises) {
-            const exerciseNames = Object.keys(doc.exercises).sort();
-            exerciseNames.forEach(exerciseName => {
-                const option = document.createElement('option');
-                option.value = exerciseName;
-                option.textContent = exerciseName;
-                exerciseSelect.appendChild(option);
-            });
-        }
-    }
-
-    const sessionDateElement = document.getElementById('session-date');
-    const participantsElement = document.getElementById('participants');
-
     if (!sessionHandle || !sessionHandle.isReady()) {
         let activeSessionElement = document.getElementById('active-session-div');
         if (activeSessionElement) activeSessionElement.style.display = 'none';
@@ -323,11 +304,29 @@ async function render(): Promise<void> {
     let sessionSetupElement = document.getElementById('session-setup-div');
     if (sessionSetupElement) sessionSetupElement.style.display = 'none';
 
+    const sessionDateElement = document.getElementById('session-date');
+    const participantsElement = document.getElementById('participants');
+
     if (sessionDateElement) {
         sessionDateElement.textContent = new Date(sessionDoc.startedAt).toLocaleString();
     }
     if (participantsElement) {
         participantsElement.textContent = Object.keys(sessionDoc.participants).join(', ');
+    }
+
+    // Update exercise suggestions from completed sessions
+    const exerciseInput = document.getElementById('set-exercise') as HTMLInputElement | null;
+    const exerciseDatalist = document.getElementById('exercise-suggestions') as HTMLDataListElement | null;
+
+    if (exerciseInput && exerciseDatalist) {
+        const knownExercises = getKnownExercises(doc, sessionDoc);
+
+        exerciseDatalist.innerHTML = '';
+        knownExercises.forEach(exerciseName => {
+            const option = document.createElement('option');
+            option.value = exerciseName;
+            exerciseDatalist.appendChild(option);
+        });
     }
 
     // Update "Performed By" dropdown with session participants
@@ -494,7 +493,6 @@ window.createNewDocument = createNewDocument;
 window.showLoginScreen = showLoginScreen;
 window.startNewSession = startNewSession;
 window.joinSession = joinSession;
-window.addExercise = addExercise;
 window.logSet = logSet;
 window.showDebugInfo = showDebugInfo;
 window.clearData = clearData;
