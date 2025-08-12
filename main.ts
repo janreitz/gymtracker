@@ -7,6 +7,7 @@ import { IndexedDBStorageAdapter } from "@automerge/automerge-repo-storage-index
 export interface ExerciseSet {
     timestamp: string;
     logged_by: string;
+    performed_by: string;
     weight?: number;
     reps?: number;
     duration_seconds?: number;
@@ -234,11 +235,13 @@ async function logSet(): Promise<void> {
     const repsInput = document.getElementById('set-reps') as HTMLInputElement;
     const durationInput = document.getElementById('set-duration') as HTMLInputElement;
     const notesInput = document.getElementById('set-notes') as HTMLInputElement;
+    const performedBySelect = document.getElementById('set-performed-by') as HTMLSelectElement;
 
     const weight = parseFloat(weightInput.value) || undefined;
     const reps = parseInt(repsInput.value) || undefined;
     const duration = parseInt(durationInput.value) || undefined;
     const notes = notesInput.value.trim() || undefined;
+    const performedBy = performedBySelect.value;
 
     if (!weight && !reps && !duration) {
         alert("Enter at least weight, reps, or duration!");
@@ -249,7 +252,8 @@ async function logSet(): Promise<void> {
 
     const setData: any = {
         timestamp: new Date().toISOString(),
-        logged_by: doc.owner
+        logged_by: doc.owner,
+        performed_by: performedBy || doc.owner
     };
 
     if (weight) setData.weight = weight;
@@ -326,6 +330,24 @@ async function render(): Promise<void> {
         participantsElement.textContent = sessionDoc.participants.join(', ');
     }
 
+    // Update performed by dropdown with session participants
+    const performedBySelect = document.getElementById('set-performed-by') as HTMLSelectElement;
+    if (performedBySelect) {
+        performedBySelect.innerHTML = '<option value="">Select participant...</option>';
+        
+        // Add all session participants as options
+        sessionDoc.participants.forEach((participant: string) => {
+            const option = document.createElement('option');
+            option.value = participant;
+            option.textContent = participant;
+            // Set current user as default selection
+            if (participant === doc.owner) {
+                option.selected = true;
+            }
+            performedBySelect.appendChild(option);
+        });
+    }
+
     // Render exercises and sets
     const container = document.getElementById('exercises-container')!;
     container.innerHTML = '';
@@ -344,10 +366,15 @@ async function render(): Promise<void> {
                     if (set.reps) setInfo.push(`${set.reps} reps`);
                     if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
 
+                    // Show performed_by if different from logged_by
+                    const performedInfo = set.performed_by && set.performed_by !== set.logged_by 
+                        ? ` (logged by ${set.logged_by}) ` 
+                        : '';
+                    
                     html += `
                                 <div class="set">
-                                    <span>Set ${index + 1}: ${setInfo.join(' × ')}</span>
-                                    <span>${set.logged_by} @ ${new Date(set.timestamp).toLocaleTimeString()}</span>
+                                    <span>Set ${index + 1}: ${setInfo.join(' × ')}${performedInfo}</span>
+                                    <span>${set.performed_by} @ ${new Date(set.timestamp).toLocaleTimeString()}</span>
                                 </div>
                             `;
 
