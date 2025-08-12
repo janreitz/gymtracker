@@ -1,5 +1,5 @@
 import * as Automerge from "@automerge/automerge";
-import { AutomergeUrl, isValidAutomergeUrl, Repo } from "@automerge/automerge-repo";
+import { DocHandle, AutomergeUrl, isValidAutomergeUrl, Repo } from "@automerge/automerge-repo";
 import { WebSocketClientAdapter } from "@automerge/automerge-repo-network-websocket"
 import { IndexedDBStorageAdapter } from "@automerge/automerge-repo-storage-indexeddb"
 
@@ -38,6 +38,7 @@ declare global {
         createNewDocument: () => Promise<void>;
         showLoginScreen: () => void;
         startNewSession: () => void;
+        joinSession: () => void;
         addExercise: () => void;
         logSet: () => void;
         showDebugInfo: () => void;
@@ -102,29 +103,6 @@ async function createMainDocument(username: string): Promise<void> {
         render();
     });
     render();
-}
-
-async function loadSession(docId: AutomergeUrl): Promise<void> {
-    if (!isValidAutomergeUrl(docId)) {
-        alert("SessionId is invalid: ")
-        return;
-    }
-
-    console.log('Attempting to load existing session:', docId);
-    sessionHandle = repo.find(docId);
-
-    // Wait for the document handle to be ready (no timeout)
-    console.log('Waiting for session document to be ready...');
-    sessionHandle.whenReady().then(
-        () => {
-            console.log('Successfully loaded current session:', sessionHandle.url);
-            // Listen for changes
-            sessionHandle.on('change', (_change: { doc: any }) => {
-                console.log('Session document changed, re-rendering');
-                render();
-            });
-        }
-    )
 }
 
 async function loadExistingDocument(): Promise<void> {
@@ -193,13 +171,35 @@ async function startNewSession(): Promise<void> {
         exercises: {},
         status: 'active'
     });
+    registerSession(sessionHandle);
+}
 
-    // Store session URL
+async function joinSession(): Promise<void> {
+    const joinSessionUrlInputElement = document.getElementById('join-session-url-input') as HTMLInputElement;
+    const joinSessionUrlInput = joinSessionUrlInputElement.value.trim();
+    if (!isValidAutomergeUrl(joinSessionUrlInput)) {
+        alert('Please enter a session URL with shape: `automerge:<uuid>)');
+        return;
+    }
+
+    const doc = await mainDocHandle.doc();
+
+    // TODO handle loading state
+    sessionHandle = await repo.find(joinSessionUrlInput);
+    sessionHandle.change((d: any) => {
+        // TODO ensure participant uniqueness
+        d.participants.push(doc.owner)
+    })
+    registerSession(sessionHandle)
+}
+
+function registerSession(sessionHandle: DocHandle<any>): void {
     localStorage.setItem(CURRENT_SESSION_URL_KEY, sessionHandle.url);
 
     // Listen for changes
     sessionHandle.on('change', (_change: { doc: any }) => {
         console.log('Session document changed, re-rendering');
+        // TODO ensure that new exercise is present in mainDoc exercises
         render();
     });
 
@@ -472,6 +472,7 @@ window.loadExistingDocument = loadExistingDocument;
 window.createNewDocument = createNewDocument;
 window.showLoginScreen = showLoginScreen;
 window.startNewSession = startNewSession;
+window.joinSession = joinSession;
 window.addExercise = addExercise;
 window.logSet = logSet;
 window.showDebugInfo = showDebugInfo;
