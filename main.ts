@@ -56,16 +56,19 @@ const repo = new Repo({
 let mainDocHandle: any = null;
 let sessionHandle: any = null;
 const CURRENT_SESSION_URL_KEY = 'gymtracker-current-session-url';
+const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
+
+let maybeExistingMainDocUrl = localStorage.getItem(MAIN_DOC_URL_KEY);
+if (maybeExistingMainDocUrl && isValidAutomergeUrl(maybeExistingMainDocUrl)) {
+    loadMainDocument(maybeExistingMainDocUrl)
+}
 
 render();
 
 async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
     console.log('Attempting to load main document with ID:', docId);
     mainDocHandle = await repo.find(docId);
-    mainDocHandle.on('change', (_change: { doc: any }) => {
-        console.log('Main document changed, re-rendering');
-        render();
-    });
+    registerMainDocument(mainDocHandle)
     mainDocHandle.whenReady().then(
         async () => {
             console.log('Successfully loaded existing main document:', docId);
@@ -84,11 +87,16 @@ async function createMainDocument(username: string): Promise<void> {
         created: new Date().toISOString()
     });
     console.log('Created new main document:', mainDocHandle.url);
-    mainDocHandle.on('change', (_change: { doc: any }) => {
+    registerMainDocument(mainDocHandle)
+    render();
+}
+
+function registerMainDocument(docHandle: DocHandle<any>): void {
+    docHandle.on('change', (_change: { doc: any }) => {
         console.log('Main document changed, re-rendering');
         render();
     });
-    render();
+    localStorage.setItem(MAIN_DOC_URL_KEY, docHandle.url);
 }
 
 async function loadExistingDocument(): Promise<void> {
@@ -442,6 +450,9 @@ function copyMainDocumentUrl(): void {
 function clearData(): void {
     if (confirm("This will log you out and clear all local data. Are you sure?")) {
         // Clear current session
+        if (mainDocHandle) {
+            localStorage.removeItem(MAIN_DOC_URL_KEY);
+        }
         if (sessionHandle) {
             localStorage.removeItem(CURRENT_SESSION_URL_KEY);
         }
