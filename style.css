@@ -5,6 +5,14 @@ body {
     padding: 20px;
 }
 
+/* Mobile-first responsive design */
+@media (max-width: 768px) {
+    body {
+        padding: 10px;
+        font-size: 16px; /* Prevent zoom on iOS */
+    }
+}
+
 .session-header {
     background: #f0f0f0;
     padding: 10px;
@@ -26,6 +34,21 @@ body {
     border-radius: 3px;
     display: flex;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+/* Mobile responsive for sets */
+@media (max-width: 768px) {
+    .set {
+        flex-direction: column;
+        gap: 2px;
+    }
+    
+    .set span:last-child {
+        font-size: 0.9em;
+        color: #666;
+    }
 }
 
 .add-form {
@@ -37,24 +60,105 @@ body {
 
 .form-row {
     margin: 8px 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
 }
 
 .form-row label {
-    display: inline-block;
-    width: 100px;
     font-weight: bold;
+    min-width: 100px;
+    flex-shrink: 0;
 }
 
 .form-row input,
 .form-row select {
-    width: 150px;
-    padding: 4px;
+    flex: 1;
+    min-width: 0;
+    padding: 8px;
+    font-size: 16px; /* Prevent zoom on iOS */
+    border: 1px solid #ccc;
+    border-radius: 3px;
+}
+
+/* Mobile responsive for forms */
+@media (max-width: 768px) {
+    .form-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 5px;
+    }
+    
+    .form-row label {
+        min-width: unset;
+    }
+    
+    .form-row input,
+    .form-row select {
+        width: 100%;
+        box-sizing: border-box;
+    }
 }
 
 button {
-    padding: 8px 16px;
+    padding: 12px 16px;
     margin: 5px;
     cursor: pointer;
+    font-size: 16px;
+    border: none;
+    border-radius: 3px;
+    background: #007bff;
+    color: white;
+    min-height: 44px; /* Touch target size */
+}
+
+button:hover {
+    background: #0056b3;
+}
+
+button:active {
+    background: #004085;
+}
+
+/* Mobile responsive for buttons */
+@media (max-width: 768px) {
+    button {
+        width: 100%;
+        margin: 5px 0;
+        padding: 14px 16px;
+    }
+}
+
+/* User info section responsive */
+.user-info {
+    flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+    .user-info {
+        flex-direction: column;
+        gap: 10px;
+    }
+    
+    .user-info > div {
+        width: 100%;
+    }
+    
+    .user-info input[readonly] {
+        font-size: 12px;
+    }
+}
+
+/* Session header responsive */
+@media (max-width: 768px) {
+    .session-header {
+        padding: 15px 10px;
+    }
+    
+    #active-session-div h2,
+    #session-setup-div h2 {
+        margin-top: 0;
+    }
 }
 
 .debug {
@@ -64,4 +168,33 @@ button {
     border-radius: 5px;
     font-family: monospace;
     font-size: 12px;
+}
+
+/* Debug section mobile */
+@media (max-width: 768px) {
+    .debug {
+        font-size: 10px;
+    }
+    
+    #debug-output {
+        overflow-x: auto;
+    }
+}
+
+/* General mobile improvements */
+@media (max-width: 768px) {
+    h1, h2, h3 {
+        margin: 15px 0 10px 0;
+    }
+    
+    /* Better spacing for mobile */
+    .add-form, .session-header, .exercise {
+        margin: 15px 0;
+    }
+    
+    /* Ensure minimum touch targets */
+    select, input {
+        min-height: 44px;
+        box-sizing: border-box;
+    }
 }
