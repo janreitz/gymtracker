@@ -66,7 +66,6 @@ window.syncChannel = channel;
 // Global state - UI-driven state machine
 let mainDocHandle: any = null;
 let sessionHandle: any = null;
-let currentUser: string | null = null;
 const CURRENT_SESSION_URL_KEY = 'gymtracker-current-session-url';
 
 // App state derived from document handle state
@@ -89,12 +88,12 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
     render();
 }
 
-async function createMainDocument(): Promise<void> {
+async function createMainDocument(username: string): Promise<void> {
     console.log('Creating new main document');
     mainDocHandle = repo.create({
         exercises: {},
         completedSessions: {},
-        owner: currentUser,
+        owner: username,
         created: new Date().toISOString()
     });
     console.log('Created new main document:', mainDocHandle.url);
@@ -146,8 +145,7 @@ async function createNewDocument(): Promise<void> {
         alert('Please enter both username and passphrase');
         return;
     }
-    currentUser = usernameInput.value.trim();
-    createMainDocument();
+    createMainDocument(usernameInput.value.trim());
 }
 
 async function completeSession(): Promise<void> {
@@ -185,13 +183,13 @@ function copySessionUrl(): void {
     }
 }
 
-function startNewSession(): void {
-    if (!currentUser) return;
+async function startNewSession(): Promise<void> {
+    const doc = await mainDocHandle.doc();
 
     // Create new session document
     sessionHandle = repo.create({
         date: new Date().toISOString(),
-        participants: [currentUser],
+        participants: [doc.owner],
         exercises: {},
         status: 'active'
     });
@@ -228,7 +226,7 @@ function addExercise(): void {
     exerciseInput.value = '';
 }
 
-function logSet(): void {
+async function logSet(): Promise<void> {
     if (!sessionHandle) {
         alert("Start a session first!");
         return;
@@ -253,9 +251,11 @@ function logSet(): void {
         return;
     }
 
+    const doc = await mainDocHandle.doc();
+
     const setData: any = {
         timestamp: new Date().toISOString(),
-        logged_by: currentUser!
+        logged_by: doc.owner
     };
 
     if (weight) setData.weight = weight;
@@ -287,7 +287,7 @@ async function render(): Promise<void> {
 
     const doc = await mainDocHandle.doc();
 
-    document.getElementById('current-user')!.textContent = doc.currentUser;;
+    document.getElementById('current-user')!.textContent = doc.owner;;
     (document.getElementById('main-document-url') as HTMLInputElement).value = mainDocHandle.url;
 
 
@@ -463,7 +463,6 @@ function clearData(): void {
         }
         sessionHandle = null;
         mainDocHandle = null;
-        currentUser = null;
         render();
     }
 }
