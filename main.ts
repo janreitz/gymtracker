@@ -17,16 +17,23 @@ interface Exercise {
     sets: ExerciseSet[];
 }
 
+interface ParticipantInfo {
+    displayName: string;
+    joinedAt: string;
+    leftAt: string | null;  // null = still active
+}
+
 interface Session {
-    participants: Record<string, true>; // Use object as Set
+    participants: Record<string, ParticipantInfo>; // UUID -> displayname
     exercises: Record<string, Exercise>;
     startedAt: string;
     completedAt?: string;
 }
 
 interface GymLog {
-    owner: string;
-    currentSessionUrl?: AutomergeUrl;
+    userId: string;
+    displayName: string;
+    currentSessionUrl: AutomergeUrl | null;
     completedSessions: Record<AutomergeUrl, Session>;
     createdAt: string;
 }
@@ -84,8 +91,10 @@ async function createMainDocument(username: string): Promise<void> {
     console.log('Creating new main document');
     mainDocHandle = repo.create<GymLog>({
         completedSessions: {},
-        owner: username,
-        createdAt: new Date().toISOString()
+        userId: crypto.randomUUID(),
+        displayName: username,
+        createdAt: new Date().toISOString(),
+        currentSessionUrl: null
     });
     console.log('Created new main document:', mainDocHandle.url);
     registerMainDocument(mainDocHandle)
@@ -134,10 +143,17 @@ function copySessionUrl(): void {
 
 async function startNewSession(): Promise<void> {
     const doc: GymLog = await mainDocHandle!.doc();
+    const now = new Date().toISOString();
     sessionHandle = repo.create<Session>({
-        participants: { [doc.owner]: true },
+        participants: {
+            [doc.userId]: {
+                displayName: doc.displayName,
+                joinedAt: now,
+                leftAt: null
+            }
+        },
         exercises: {},
-        startedAt: new Date().toISOString()
+        startedAt: now
     });
     registerSession(sessionHandle);
 }
@@ -154,8 +170,11 @@ async function joinSession(): Promise<void> {
 
     sessionHandle = await repo.find<Session>(joinSessionUrlInput);
     sessionHandle.change((d: Session) => {
-        d.participants[doc.owner] = true;
-        // TODO how to deal with name collisions?
+        d.participants[doc.userId] = {
+            displayName: doc.displayName,
+            joinedAt: new Date().toISOString(),
+            leftAt: null
+        };
     })
     registerSession(sessionHandle)
 }
@@ -174,6 +193,16 @@ function registerSession(sessionHandle: DocHandle<Session>): void {
     console.log('Started new session:', sessionHandle.url);
 }
 
+function isActive(participant: ParticipantInfo): boolean {
+    return participant.leftAt === null;
+}
+
+// Get active participants
+function getActiveParticipants(session: Session): string[] {
+    return Object.entries(session.participants)
+        .filter(([_, info]) => isActive(info))
+        .map(([userId, _]) => userId);
+}
 
 async function completeSession(): Promise<void> {
     if (!sessionHandle || !mainDocHandle) return;
@@ -182,22 +211,26 @@ async function completeSession(): Promise<void> {
     const sessionUrl: AutomergeUrl = sessionHandle.url;
     const mainDoc: GymLog = await mainDocHandle.doc();
     const sessionDoc: Session = await sessionHandle.doc();
+    const now: string = new Date().toISOString();
+
+    sessionHandle.change((d: Session) => {
+        d.participants[mainDoc.userId].leftAt = now;
+    })
 
     mainDocHandle.change((d: GymLog) => {
         d.completedSessions[sessionUrl] = {
             participants: sessionDoc.participants,
             exercises: sessionDoc.exercises, // I'm pretty sure no deep copying is neede, because docs are references to immutable values
             startedAt: sessionDoc.startedAt,
-            completedAt: new Date().toISOString()
+            completedAt: now
         };
+        d.currentSessionUrl = null
     });
 
-    if (Object.keys(sessionDoc.participants).length === 1) {
+    // Clean up document if no more active participants participant
+    // TODO this might be a problem if other participants joined in the meantime?
+    if (getActiveParticipants(sessionDoc).length === 0) {
         sessionHandle.delete();
-    } else {
-        sessionHandle.change((d: Session) => {
-            delete d.participants[mainDoc.owner];
-        })
     }
 
     localStorage.removeItem(CURRENT_SESSION_URL_KEY);
@@ -254,8 +287,8 @@ async function logSet(): Promise<void> {
 
     const setData: ExerciseSet = {
         timestamp: new Date().toISOString(),
-        logged_by: doc.owner,
-        performed_by: performedBy || doc.owner
+        logged_by: doc.userId,
+        performed_by: performedBy || doc.userId
     };
 
     if (weight) setData.weight = weight;
@@ -287,7 +320,7 @@ async function render(): Promise<void> {
 
     const doc: GymLog = await mainDocHandle.doc();
 
-    document.getElementById('current-user')!.textContent = doc.owner;;
+    document.getElementById('current-user')!.textContent = doc.displayName;;
     (document.getElementById('main-document-url') as HTMLInputElement).value = mainDocHandle.url;
 
     if (!sessionHandle || !sessionHandle.isReady()) {
@@ -311,7 +344,9 @@ async function render(): Promise<void> {
         sessionDateElement.textContent = new Date(sessionDoc.startedAt).toLocaleString();
     }
     if (participantsElement) {
-        participantsElement.textContent = Object.keys(sessionDoc.participants).join(', ');
+        participantsElement.textContent = Object.values(sessionDoc.participants)
+            .map(info => info.leftAt === null ? info.displayName : `${info.displayName} (left)`)
+            .join(', ');
     }
 
     // Update exercise suggestions from completed sessions
@@ -335,16 +370,17 @@ async function render(): Promise<void> {
         performedBySelect.innerHTML = '<option value="">Select participant...</option>';
 
         // Add all session participants as options
-        Object.keys(sessionDoc.participants).forEach((participant: string) => {
-            const option = document.createElement('option');
-            option.value = participant;
-            option.textContent = participant;
-            // Set current user as default selection
-            if (participant === doc.owner) {
-                option.selected = true;
-            }
-            performedBySelect.appendChild(option);
-        });
+        Object.entries(sessionDoc.participants).filter(([_, info]) => info.leftAt === null)
+            .forEach(([userId, info]) => {
+                const option = document.createElement('option');
+                option.value = userId;
+                option.textContent = info.displayName;
+                // Set current user as default selection
+                if (userId === doc.userId) {
+                    option.selected = true;
+                }
+                performedBySelect.appendChild(option);
+            });
     }
 
     // Render exercises and sets
@@ -366,14 +402,16 @@ async function render(): Promise<void> {
                     if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
 
                     // Show performed_by if different from logged_by
-                    const performedInfo = set.performed_by && set.performed_by !== set.logged_by
-                        ? ` (logged by ${set.logged_by}) `
+                    const performedByName: string = sessionDoc.participants[set.performed_by].displayName;
+                    const loggedByName: string = sessionDoc.participants[set.logged_by].displayName;
+                    const performedInfo = performedByName && performedByName !== loggedByName
+                        ? ` (logged by ${loggedByName}) `
                         : '';
 
                     html += `
                                 <div class="set">
                                     <span>Set ${index + 1}: ${setInfo.join(' × ')}${performedInfo}</span>
-                                    <span>${set.performed_by} @ ${new Date(set.timestamp).toLocaleTimeString()}</span>
+                                    <span>${performedByName} @ ${new Date(set.timestamp).toLocaleTimeString()}</span>
                                 </div>
                             `;
 
