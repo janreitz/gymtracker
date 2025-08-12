@@ -75,7 +75,7 @@ render();
 
 async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
     console.log('Attempting to load main document with ID:', docId);
-    mainDocHandle = repo.find(docId);
+    mainDocHandle = await repo.find(docId);
     mainDocHandle.on('change', (_change: { doc: any }) => {
         console.log('Main document changed, re-rendering');
         render();
