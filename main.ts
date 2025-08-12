@@ -25,15 +25,11 @@ export interface SessionDocument {
     status: 'active' | 'completed';
 }
 
-
-// MainDocument interface removed as we're using 'any' for automerge documents
-
 // Extend Window interface for global variables
 declare global {
     interface Window {
         Automerge: typeof Automerge;
         repo: Repo;
-        syncChannel: BroadcastChannel;
         loadExistingDocument: () => Promise<void>;
         createNewDocument: () => Promise<void>;
         showLoginScreen: () => void;
@@ -56,21 +52,11 @@ const repo = new Repo({
     storage: new IndexedDBStorageAdapter(),
 });
 
-// Make Automerge and repo available globally for the rest of the script
-window.Automerge = Automerge;
-window.repo = repo;
-
-// Create BroadcastChannel for cross-tab sync
-const channel = new BroadcastChannel('gymtracker-sync');
-window.syncChannel = channel;
-
 // Global state - UI-driven state machine
 let mainDocHandle: any = null;
 let sessionHandle: any = null;
 const CURRENT_SESSION_URL_KEY = 'gymtracker-current-session-url';
 
-// App state derived from document handle state
-// Initialize
 render();
 
 async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
