@@ -182,23 +182,27 @@ function registerSession(sessionHandle: DocHandle<Session>): void {
 async function completeSession(): Promise<void> {
     if (!sessionHandle || !mainDocHandle) return;
 
+    // Store in variable, because null check expires during await
+    const sessionUrl: AutomergeUrl = sessionHandle.url;
     const mainDoc: GymLog = await mainDocHandle.doc();
-
-    sessionHandle.change((d: Session) => {
-        delete d.participants[mainDoc.owner];
-    })
-
     const sessionDoc: Session = await sessionHandle.doc();
-    let sessionUrl = sessionHandle.url;
 
     mainDocHandle.change((d: GymLog) => {
-        d.completedSessions[sessionUrl!] = {
+        d.completedSessions[sessionUrl] = {
             participants: sessionDoc.participants,
-            exercises: JSON.parse(JSON.stringify(sessionDoc.exercises)),
+            exercises: sessionDoc.exercises, // I'm pretty sure no deep copying is neede, because docs are references to immutable values
             startedAt: sessionDoc.startedAt,
             completedAt: new Date().toISOString()
         };
     });
+
+    if (Object.keys(sessionDoc.participants).length === 1) {
+        sessionHandle.delete();
+    } else {
+        sessionHandle.change((d: Session) => {
+            delete d.participants[mainDoc.owner];
+        })
+    }
 
     localStorage.removeItem(CURRENT_SESSION_URL_KEY);
     sessionHandle = null;
