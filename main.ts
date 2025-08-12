@@ -69,66 +69,24 @@ let sessionHandle: any = null;
 let currentUser: string | null = null;
 const CURRENT_SESSION_URL_KEY = 'gymtracker-current-session-url';
 
-// Show login screen immediately
-showLoginScreen();
-
-// State transition functions
-function showLoginScreen(): void {
-    const loadingScreen = document.getElementById('loading-screen');
-    const userSetup = document.getElementById('user-setup');
-    const appContent = document.getElementById('app-content');
-
-    if (loadingScreen) loadingScreen.style.display = 'none';
-    if (userSetup) userSetup.style.display = 'block';
-    if (appContent) appContent.style.display = 'none';
-
-    console.log('Showing login screen');
-}
-
-function showLoadingScreen(message: string = 'Loading your gym data...'): void {
-    const loadingScreen = document.getElementById('loading-screen');
-    const userSetup = document.getElementById('user-setup');
-    const appContent = document.getElementById('app-content');
-
-    if (loadingScreen) {
-        loadingScreen.innerHTML = `
-            <h2>Loading...</h2>
-            <p>${message}</p>
-            <div style="margin: 20px 0;">⏳ This may take a moment...</div>
-        `;
-        loadingScreen.style.display = 'block';
-    }
-    if (userSetup) userSetup.style.display = 'none';
-    if (appContent) appContent.style.display = 'none';
-
-    console.log('Showing loading screen:', message);
-}
-
-function showLoggedInApp(): void {
-    const loadingScreen = document.getElementById('loading-screen');
-    const userSetup = document.getElementById('user-setup');
-    const appContent = document.getElementById('app-content');
-
-    if (loadingScreen) loadingScreen.style.display = 'none';
-    if (userSetup) userSetup.style.display = 'none';
-    if (appContent) appContent.style.display = 'block';
-
-    console.log('Showing logged-in app');
-    render(); // Initial render of the app
-}
+// App state derived from document handle state
+// Initialize
+render();
 
 async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
     console.log('Attempting to load main document with ID:', docId);
     mainDocHandle = repo.find(docId);
+    mainDocHandle.on('change', (_change: { doc: any }) => {
+        console.log('Main document changed, re-rendering');
+        render();
+    });
     mainDocHandle.whenReady().then(
         async () => {
             console.log('Successfully loaded existing main document:', docId);
-            mainDocHandle.on('change', (_change: { doc: any }) => {
-                console.log('Main document changed, re-rendering');
-                render();
-            });
+            render();
         },
     );
+    render();
 }
 
 async function createMainDocument(): Promise<void> {
@@ -144,6 +102,7 @@ async function createMainDocument(): Promise<void> {
         console.log('Main document changed, re-rendering');
         render();
     });
+    render();
 }
 
 async function loadSession(docId: AutomergeUrl): Promise<void> {
@@ -177,12 +136,7 @@ async function loadExistingDocument(): Promise<void> {
         return;
     }
 
-    showLoadingScreen()
-    loadMainDocument(mainDocUrlInput).then(
-        () => {
-            showLoggedInApp();
-        }
-    );
+    loadMainDocument(mainDocUrlInput);
 }
 
 async function createNewDocument(): Promise<void> {
@@ -193,37 +147,7 @@ async function createNewDocument(): Promise<void> {
         return;
     }
     currentUser = usernameInput.value.trim();
-    createMainDocument().then(
-        () => {
-            // Success - show the app
-            showLoggedInApp();
-        }
-    );
-}
-
-async function updateSessionInfo(): Promise<void> {
-    const sessionDateElement = document.getElementById('session-date');
-    const participantsElement = document.getElementById('participants');
-
-    if (sessionHandle) {
-        const sessionDoc = await sessionHandle.doc();
-        let activeSessionElement = document.getElementById('active-session-div');
-        if (activeSessionElement) activeSessionElement.style.display = 'inline-block';
-        let sessionSetupElement = document.getElementById('session-setup-div');
-        if (sessionSetupElement) sessionSetupElement.style.display = 'none';
-
-        if (sessionDateElement) {
-            sessionDateElement.textContent = new Date(sessionDoc.date).toLocaleString();
-        }
-        if (participantsElement) {
-            participantsElement.textContent = sessionDoc.participants.join(', ');
-        }
-    } else {
-        let activeSessionElement = document.getElementById('active-session-div');
-        if (activeSessionElement) activeSessionElement.style.display = 'none';
-        let sessionSetupElement = document.getElementById('session-setup-div');
-        if (sessionSetupElement) sessionSetupElement.style.display = 'inline-block';
-    }
+    createMainDocument();
 }
 
 async function completeSession(): Promise<void> {
@@ -349,32 +273,23 @@ function logSet(): void {
 }
 
 async function render(): Promise<void> {
-    if (!mainDocHandle) return;
-
-    // Update user info
-    const currentUserElement = document.getElementById('current-user');
-    if (currentUserElement) {
-        currentUserElement.textContent = currentUser || 'Not set';
+    if (!mainDocHandle) {
+        showLoginScreen();
+        return;
     }
 
-    // Update main document URL field
-    const mainDocUrlElement = document.getElementById('main-document-url') as HTMLInputElement;
-    if (mainDocUrlElement && mainDocHandle) {
-        mainDocUrlElement.value = mainDocHandle.url;
+    if (!mainDocHandle.isReady()) {
+        showLoadingScreen();
+        return;
     }
 
-    // Update document info
-    const docUrlElement = document.getElementById('doc-url');
-    if (docUrlElement) {
-        if (sessionHandle) {
-            docUrlElement.textContent = `Session: ${sessionHandle.url}`;
-        } else {
-            docUrlElement.textContent = `Main document loaded`;
-        }
-    }
+    showLoggedInApp();
 
-    // Update session info and buttons
-    await updateSessionInfo();
+    const doc = await mainDocHandle.doc();
+
+    document.getElementById('current-user')!.textContent = doc.currentUser;;
+    (document.getElementById('main-document-url') as HTMLInputElement).value = mainDocHandle.url;
+
 
     // Update exercise select dropdown from global exercises
     const exerciseSelect = document.getElementById('set-exercise') as HTMLSelectElement | null;
@@ -382,9 +297,8 @@ async function render(): Promise<void> {
         exerciseSelect.innerHTML = '<option value="">Select exercise...</option>';
 
         // Get global exercises and sort alphabetically
-        const mainDoc = await mainDocHandle.doc();
-        if (mainDoc.exercises) {
-            const exerciseNames = Object.keys(mainDoc.exercises).sort();
+        if (doc.exercises) {
+            const exerciseNames = Object.keys(doc.exercises).sort();
             exerciseNames.forEach(exerciseName => {
                 const option = document.createElement('option');
                 option.value = exerciseName;
@@ -393,49 +307,114 @@ async function render(): Promise<void> {
             });
         }
     }
+    
+    const sessionDateElement = document.getElementById('session-date');
+    const participantsElement = document.getElementById('participants');
+
+    if (!sessionHandle) {
+        let activeSessionElement = document.getElementById('active-session-div');
+        if (activeSessionElement) activeSessionElement.style.display = 'none';
+        let sessionSetupElement = document.getElementById('session-setup-div');
+        if (sessionSetupElement) sessionSetupElement.style.display = 'inline-block';
+        return;
+    }
+
+    // TODO handle session loading state
+
+    const sessionDoc = await sessionHandle.doc();
+    let activeSessionElement = document.getElementById('active-session-div');
+    if (activeSessionElement) activeSessionElement.style.display = 'inline-block';
+    let sessionSetupElement = document.getElementById('session-setup-div');
+    if (sessionSetupElement) sessionSetupElement.style.display = 'none';
+
+    if (sessionDateElement) {
+        sessionDateElement.textContent = new Date(sessionDoc.date).toLocaleString();
+    }
+    if (participantsElement) {
+        participantsElement.textContent = sessionDoc.participants.join(', ');
+    }
 
     // Render exercises and sets
-    const container = document.getElementById('exercises-container');
-    if (container) {
-        container.innerHTML = '';
+    const container = document.getElementById('exercises-container')!;
+    container.innerHTML = '';
 
-        if (sessionHandle) {
-            const sessionDoc = await sessionHandle.doc();
-            if (sessionDoc.exercises) {
-                Object.entries(sessionDoc.exercises).forEach(([exerciseName, exerciseData]) => {
-                    const exerciseDiv = document.createElement('div');
-                    exerciseDiv.className = 'exercise';
+    if (sessionDoc.exercises) {
+        Object.entries(sessionDoc.exercises).forEach(([exerciseName, exerciseData]) => {
+            const exerciseDiv = document.createElement('div');
+            exerciseDiv.className = 'exercise';
 
-                    let html = `<h3>${exerciseName}</h3>`;
+            let html = `<h3>${exerciseName}</h3>`;
 
-                    if ((exerciseData as any).sets && (exerciseData as any).sets.length > 0) {
-                        (exerciseData as any).sets.forEach((set: any, index: number) => {
-                            const setInfo: string[] = [];
-                            if (set.weight) setInfo.push(`${set.weight}lbs`);
-                            if (set.reps) setInfo.push(`${set.reps} reps`);
-                            if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
+            if ((exerciseData as any).sets && (exerciseData as any).sets.length > 0) {
+                (exerciseData as any).sets.forEach((set: any, index: number) => {
+                    const setInfo: string[] = [];
+                    if (set.weight) setInfo.push(`${set.weight}lbs`);
+                    if (set.reps) setInfo.push(`${set.reps} reps`);
+                    if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
 
-                            html += `
+                    html += `
                                 <div class="set">
                                     <span>Set ${index + 1}: ${setInfo.join(' × ')}</span>
                                     <span>${set.logged_by} @ ${new Date(set.timestamp).toLocaleTimeString()}</span>
                                 </div>
                             `;
 
-                            if (set.notes) {
-                                html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
-                            }
-                        });
-                    } else {
-                        html += '<div style="color: #999;">No sets logged yet</div>';
+                    if (set.notes) {
+                        html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
                     }
-
-                    exerciseDiv.innerHTML = html;
-                    container.appendChild(exerciseDiv);
                 });
+            } else {
+                html += '<div style="color: #999;">No sets logged yet</div>';
             }
-        }
+
+            exerciseDiv.innerHTML = html;
+            container.appendChild(exerciseDiv);
+        });
     }
+}
+
+// State transition functions
+function showLoginScreen(): void {
+    const loadingScreen = document.getElementById('loading-screen');
+    const userSetup = document.getElementById('user-setup');
+    const appContent = document.getElementById('app-content');
+
+    if (loadingScreen) loadingScreen.style.display = 'none';
+    if (userSetup) userSetup.style.display = 'block';
+    if (appContent) appContent.style.display = 'none';
+
+    console.log('Showing login screen');
+}
+
+function showLoadingScreen(message: string = 'Loading your gym data...'): void {
+    const loadingScreen = document.getElementById('loading-screen');
+    const userSetup = document.getElementById('user-setup');
+    const appContent = document.getElementById('app-content');
+
+    if (loadingScreen) {
+        loadingScreen.innerHTML = `
+            <h2>Loading...</h2>
+            <p>${message}</p>
+            <div style="margin: 20px 0;">⏳ This may take a moment...</div>
+        `;
+        loadingScreen.style.display = 'block';
+    }
+    if (userSetup) userSetup.style.display = 'none';
+    if (appContent) appContent.style.display = 'none';
+
+    console.log('Showing loading screen:', message);
+}
+
+function showLoggedInApp(): void {
+    const loadingScreen = document.getElementById('loading-screen');
+    const userSetup = document.getElementById('user-setup');
+    const appContent = document.getElementById('app-content');
+
+    if (loadingScreen) loadingScreen.style.display = 'none';
+    if (userSetup) userSetup.style.display = 'none';
+    if (appContent) appContent.style.display = 'block';
+
+    console.log('Showing logged-in app');
 }
 
 async function showDebugInfo(): Promise<void> {
@@ -485,9 +464,7 @@ function clearData(): void {
         sessionHandle = null;
         mainDocHandle = null;
         currentUser = null;
-
-        // Go back to login screen
-        showLoginScreen();
+        render();
     }
 }
 
