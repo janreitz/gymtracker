@@ -68,14 +68,21 @@
         </div>
 
         <div class="session-header">
-            <h2>Current Session</h2>
-            <div>Date: <span id="session-date">-</span></div>
-            <div>Participants: <span id="participants">-</span></div>
-            <button onclick="startNewSession()">Start New Session</button>
-            <button id="resume-session-btn" onclick="resumeLastSession()" style="display: none;">Resume Last
-                Session</button>
-            <button id="complete-session-btn" onclick="completeSession()" style="display: none;">Complete
-                Session</button>
+            <div id="session-setup-div">
+                <h2>Session Setup</h2>
+                <button onclick="startNewSession()">Start Session</button>
+                <button id="join-session-btn" onclick="joinSession()">Join
+                    Session</button>
+            </div>
+            <div id="active-session-div" style="display: none;">
+                <h2>Current Session</h2>
+                <div>Date: <span id="session-date">-</span></div>
+                <div>Participants: <span id="participants">-</span></div>
+                <button id="copy-session-url-btn" onclick="copySessionUrl()">Copy Session Share
+                    URL</button>
+                <button id="complete-session-btn" onclick="completeSession()">Complete
+                    Session</button>
+            </div>
         </div>
 
         <div class="add-form">

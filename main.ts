@@ -42,9 +42,7 @@ declare global {
         logSet: () => void;
         showDebugInfo: () => void;
         clearData: () => void;
-        resumeLastSession: () => void;
         completeSession: () => void;
-        getSessionShareUrl: () => string | null;
         copySessionUrl: () => void;
         copyMainDocumentUrl: () => void;
     }
@@ -209,6 +207,11 @@ async function updateSessionInfo(): Promise<void> {
 
     if (sessionHandle) {
         const sessionDoc = await sessionHandle.doc();
+        let activeSessionElement = document.getElementById('active-session-div');
+        if (activeSessionElement) activeSessionElement.style.display = 'inline-block';
+        let sessionSetupElement = document.getElementById('session-setup-div');
+        if (sessionSetupElement) sessionSetupElement.style.display = 'none';
+
         if (sessionDateElement) {
             sessionDateElement.textContent = new Date(sessionDoc.date).toLocaleString();
         }
@@ -216,61 +219,10 @@ async function updateSessionInfo(): Promise<void> {
             participantsElement.textContent = sessionDoc.participants.join(', ');
         }
     } else {
-        if (sessionDateElement) sessionDateElement.textContent = '-';
-        if (participantsElement) participantsElement.textContent = '-';
-    }
-}
-
-async function updateButtons(): Promise<void> {
-    const resumeBtn = document.getElementById('resume-session-btn');
-    const completeBtn = document.getElementById('complete-session-btn');
-    const copyUrlBtn = document.getElementById('copy-session-url');
-
-    if (sessionHandle) {
-        // Active session - show complete and copy URL buttons
-        if (resumeBtn) resumeBtn.style.display = 'none';
-        if (completeBtn) completeBtn.style.display = 'inline-block';
-        if (copyUrlBtn) copyUrlBtn.style.display = 'inline-block';
-    } else {
-        // No active session - potentially show resume button
-        if (completeBtn) completeBtn.style.display = 'none';
-        if (copyUrlBtn) copyUrlBtn.style.display = 'none';
-
-        const lastSession = await getLastCompletedSession();
-        if (lastSession && resumeBtn) {
-            resumeBtn.style.display = 'inline-block';
-            resumeBtn.textContent = `View Last Session (${new Date((lastSession as any).date).toLocaleDateString()})`;
-        } else if (resumeBtn) {
-            resumeBtn.style.display = 'none';
-        }
-    }
-}
-
-async function getLastCompletedSession(): Promise<any> {
-    if (!mainDocHandle) return null;
-
-    const mainDoc = await mainDocHandle.doc();
-    if (!mainDoc.completedSessions) return null;
-
-    let lastSession: any = null;
-    let lastDate: Date | null = null;
-
-    Object.entries(mainDoc.completedSessions).forEach(([sessionId, session]) => {
-        const sessionDate = new Date((session as any).date);
-        if (!lastDate || sessionDate > lastDate) {
-            lastDate = sessionDate;
-            lastSession = { id: sessionId, ...(session as any) };
-        }
-    });
-
-    return lastSession;
-}
-
-function resumeLastSession() {
-    // For now, just show current session info if it exists
-    if (sessionHandle) {
-        render();
-        console.log('Already have active session:', sessionHandle.url);
+        let activeSessionElement = document.getElementById('active-session-div');
+        if (activeSessionElement) activeSessionElement.style.display = 'none';
+        let sessionSetupElement = document.getElementById('session-setup-div');
+        if (sessionSetupElement) sessionSetupElement.style.display = 'inline-block';
     }
 }
 
@@ -279,11 +231,14 @@ async function completeSession(): Promise<void> {
 
     // Get current session data
     const sessionDoc = await sessionHandle.doc();
+    let sessionUrl = sessionHandle.url;
 
-    // Copy session data to main document
+    // Clean up current session references
+    localStorage.removeItem(CURRENT_SESSION_URL_KEY);
+    sessionHandle = null;
+
     mainDocHandle.change((d: any) => {
-        d.completedSessions[sessionHandle.url!] = {
-            sessionId: sessionDoc.sessionId,
+        d.completedSessions[sessionUrl!] = {
             date: sessionDoc.date,
             participants: [...sessionDoc.participants],
             exercises: JSON.parse(JSON.stringify(sessionDoc.exercises)),
@@ -292,47 +247,25 @@ async function completeSession(): Promise<void> {
         };
     });
 
-    // Clean up current session references
-    localStorage.removeItem(CURRENT_SESSION_URL_KEY);
-    sessionHandle = null;
-
-    render();
     console.log('Session completed and archived');
 }
 
-function getSessionShareUrl(): string | null {
-    if (!sessionHandle) return null;
-
-    // Return the Automerge document URL - this is what enables sharing!
-    const baseUrl = window.location.origin + window.location.pathname;
-    return `${baseUrl}?session=${encodeURIComponent(sessionHandle.url)}`;
-}
-
 function copySessionUrl(): void {
-    const url = getSessionShareUrl();
-    if (url) {
-        navigator.clipboard.writeText(url).then(() => {
+    if (sessionHandle) {
+        navigator.clipboard.writeText(sessionHandle.url).then(() => {
             alert('Session URL copied to clipboard! Share this with your gym buddy.');
         }).catch((_err: unknown) => {
             // Fallback for browsers that don't support clipboard API
-            prompt('Copy this URL to share the session:', url);
+            prompt('Copy this URL to share the session:', sessionHandle.url);
         });
     }
-}
-
-function generateId(): string {
-    return Math.random().toString(36).substr(2, 9);
 }
 
 function startNewSession(): void {
     if (!currentUser) return;
 
-    // Generate session ID
-    const sessionId = generateId();
-
     // Create new session document
     sessionHandle = repo.create({
-        sessionId: sessionId,
         date: new Date().toISOString(),
         participants: [currentUser],
         exercises: {},
@@ -349,7 +282,7 @@ function startNewSession(): void {
     });
 
     render();
-    console.log('Started new session:', sessionId);
+    console.log('Started new session:', sessionHandle.url);
 }
 
 function addExercise(): void {
@@ -359,13 +292,13 @@ function addExercise(): void {
     const name = exerciseInput.value.trim();
     if (!name) return;
 
-    // Add to global exercises list in main document
     mainDocHandle.change((d: any) => {
-        d.exercises[name] = {};
+        if (!d.exercises[name]) {
+            d.exercises[name] = {};
+        }
     });
 
     exerciseInput.value = '';
-    // No need to manually save or broadcast - Repo handles it automatically!
 }
 
 function logSet(): void {
@@ -410,12 +343,6 @@ function logSet(): void {
         }
         d.exercises[exerciseName].sets.push(setData);
     });
-
-    // Clear form
-    weightInput.value = '';
-    repsInput.value = '';
-    durationInput.value = '';
-    notesInput.value = '';
 }
 
 async function render(): Promise<void> {
@@ -433,7 +360,7 @@ async function render(): Promise<void> {
         mainDocUrlElement.value = mainDocHandle.url;
     }
 
-    // Update document info - show session URL if active session
+    // Update document info
     const docUrlElement = document.getElementById('doc-url');
     if (docUrlElement) {
         if (sessionHandle) {
@@ -445,7 +372,6 @@ async function render(): Promise<void> {
 
     // Update session info and buttons
     await updateSessionInfo();
-    await updateButtons();
 
     // Update exercise select dropdown from global exercises
     const exerciseSelect = document.getElementById('set-exercise') as HTMLSelectElement | null;
@@ -571,9 +497,7 @@ window.addExercise = addExercise;
 window.logSet = logSet;
 window.showDebugInfo = showDebugInfo;
 window.clearData = clearData;
-window.resumeLastSession = resumeLastSession;
 window.completeSession = completeSession;
-window.getSessionShareUrl = getSessionShareUrl;
 window.copySessionUrl = copySessionUrl;
 window.copyMainDocumentUrl = copyMainDocumentUrl;
 
