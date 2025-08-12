@@ -3,8 +3,7 @@ import { DocHandle, AutomergeUrl, isValidAutomergeUrl, Repo } from "@automerge/a
 import { WebSocketClientAdapter } from "@automerge/automerge-repo-network-websocket"
 import { IndexedDBStorageAdapter } from "@automerge/automerge-repo-storage-indexeddb"
 
-// Type definitions for our documents (kept for documentation - using 'any' with automerge for simplicity)
-export interface ExerciseSet {
+interface ExerciseSet {
     timestamp: string;
     logged_by: string;
     performed_by: string;
@@ -14,16 +13,23 @@ export interface ExerciseSet {
     notes?: string;
 }
 
-export interface Exercise {
+interface Exercise {
     sets: ExerciseSet[];
 }
 
-export interface SessionDocument {
-    sessionId: string;
-    date: string;
-    participants: string[];
+interface Session {
+    participants: Record<string, true>; // Use object as Set
     exercises: Record<string, Exercise>;
-    status: 'active' | 'completed';
+    startedAt: string;
+    completedAt?: string;
+}
+
+interface GymLog {
+    owner: string;
+    currentSessionUrl?: AutomergeUrl;
+    completedSessions: Record<AutomergeUrl, Session>;
+    exercises: Record<string, true>; // Use object as Set
+    createdAt: string;
 }
 
 // Extend Window interface for global variables
@@ -46,16 +52,13 @@ declare global {
     }
 }
 
-// Create repo instance
 const repo = new Repo({
-    // No network adapter for now - just local
     network: [new WebSocketClientAdapter("wss://sync.automerge.org")],
     storage: new IndexedDBStorageAdapter(),
 });
 
-// Global state - UI-driven state machine
-let mainDocHandle: any = null;
-let sessionHandle: any = null;
+let mainDocHandle: DocHandle<GymLog> | null = null;
+let sessionHandle: DocHandle<Session> | null = null;
 const CURRENT_SESSION_URL_KEY = 'gymtracker-current-session-url';
 const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
 
@@ -68,7 +71,7 @@ render();
 
 async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
     console.log('Attempting to load main document with ID:', docId);
-    mainDocHandle = await repo.find(docId);
+    mainDocHandle = await repo.find<GymLog>(docId);
     registerMainDocument(mainDocHandle)
     mainDocHandle.whenReady().then(
         async () => {
@@ -81,19 +84,19 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
 
 async function createMainDocument(username: string): Promise<void> {
     console.log('Creating new main document');
-    mainDocHandle = repo.create({
+    mainDocHandle = repo.create<GymLog>({
         exercises: {},
         completedSessions: {},
         owner: username,
-        created: new Date().toISOString()
+        createdAt: new Date().toISOString()
     });
     console.log('Created new main document:', mainDocHandle.url);
     registerMainDocument(mainDocHandle)
     render();
 }
 
-function registerMainDocument(docHandle: DocHandle<any>): void {
-    docHandle.on('change', (_change: { doc: any }) => {
+function registerMainDocument(docHandle: DocHandle<GymLog>): void {
+    docHandle.on('change', (_change: { doc: GymLog }) => {
         console.log('Main document changed, re-rendering');
         render();
     });
@@ -121,50 +124,23 @@ async function createNewDocument(): Promise<void> {
     createMainDocument(usernameInput.value.trim());
 }
 
-async function completeSession(): Promise<void> {
-    if (!sessionHandle || !mainDocHandle) return;
-
-    // Get current session data
-    const sessionDoc = await sessionHandle.doc();
-    let sessionUrl = sessionHandle.url;
-
-    // Clean up current session references
-    localStorage.removeItem(CURRENT_SESSION_URL_KEY);
-    sessionHandle = null;
-
-    mainDocHandle.change((d: any) => {
-        d.completedSessions[sessionUrl!] = {
-            date: sessionDoc.date,
-            participants: [...sessionDoc.participants],
-            exercises: JSON.parse(JSON.stringify(sessionDoc.exercises)),
-            status: 'completed',
-            completedAt: new Date().toISOString()
-        };
-    });
-
-    console.log('Session completed and archived');
-}
-
 function copySessionUrl(): void {
     if (sessionHandle) {
-        navigator.clipboard.writeText(sessionHandle.url).then(() => {
+        const url = sessionHandle.url;
+        navigator.clipboard.writeText(url).then(() => {
             alert('Session URL copied to clipboard! Share this with your gym buddy.');
         }).catch((_err: unknown) => {
-            // Fallback for browsers that don't support clipboard API
-            prompt('Copy this URL to share the session:', sessionHandle.url);
+            prompt('Copy this URL to share the session:', url);
         });
     }
 }
 
 async function startNewSession(): Promise<void> {
-    const doc = await mainDocHandle.doc();
-
-    // Create new session document
-    sessionHandle = repo.create({
-        date: new Date().toISOString(),
-        participants: [doc.owner],
+    const doc: GymLog = await mainDocHandle!.doc();
+    sessionHandle = repo.create<Session>({
+        participants: { [doc.owner]: true },
         exercises: {},
-        status: 'active'
+        startedAt: new Date().toISOString()
     });
     registerSession(sessionHandle);
 }
@@ -177,32 +153,57 @@ async function joinSession(): Promise<void> {
         return;
     }
 
-    const doc = await mainDocHandle.doc();
+    const doc: GymLog = await mainDocHandle!.doc();
 
-    // TODO handle loading state
-    sessionHandle = await repo.find(joinSessionUrlInput);
-    sessionHandle.change((d: any) => {
-        // TODO ensure participant uniqueness
-        d.participants.push(doc.owner)
+    sessionHandle = await repo.find<Session>(joinSessionUrlInput);
+    sessionHandle.change((d: Session) => {
+        d.participants[doc.owner] = true;
+        // TODO how to deal with name collisions?
     })
     registerSession(sessionHandle)
 }
 
-function registerSession(sessionHandle: DocHandle<any>): void {
+function registerSession(sessionHandle: DocHandle<Session>): void {
     localStorage.setItem(CURRENT_SESSION_URL_KEY, sessionHandle.url);
-
-    // Listen for changes
-    sessionHandle.on('change', (_change: { doc: any }) => {
+    sessionHandle.on('change', (_change: { doc: Session }) => {
         console.log('Session document changed, re-rendering');
         // TODO ensure that new exercise is present in mainDoc exercises
         render();
     });
 
-    mainDocHandle.change((d: any) => {
+    mainDocHandle!.change((d: GymLog) => {
         d.currentSessionUrl = sessionHandle.url
     });
 
     console.log('Started new session:', sessionHandle.url);
+}
+
+
+async function completeSession(): Promise<void> {
+    if (!sessionHandle || !mainDocHandle) return;
+
+    const mainDoc: GymLog = await mainDocHandle.doc();
+
+    sessionHandle.change((d: Session) => {
+        delete d.participants[mainDoc.owner];
+    })
+
+    const sessionDoc: Session = await sessionHandle.doc();
+    let sessionUrl = sessionHandle.url;
+
+    mainDocHandle.change((d: GymLog) => {
+        d.completedSessions[sessionUrl!] = {
+            participants: sessionDoc.participants,
+            exercises: JSON.parse(JSON.stringify(sessionDoc.exercises)),
+            startedAt: sessionDoc.startedAt,
+            completedAt: new Date().toISOString()
+        };
+    });
+
+    localStorage.removeItem(CURRENT_SESSION_URL_KEY);
+    sessionHandle = null;
+
+    console.log('Session completed and archived');
 }
 
 function addExercise(): void {
@@ -212,9 +213,9 @@ function addExercise(): void {
     const name = exerciseInput.value.trim();
     if (!name) return;
 
-    mainDocHandle.change((d: any) => {
+    mainDocHandle.change((d: GymLog) => {
         if (!d.exercises[name]) {
-            d.exercises[name] = {};
+            d.exercises[name] = true;
         }
     });
 
@@ -222,11 +223,6 @@ function addExercise(): void {
 }
 
 async function logSet(): Promise<void> {
-    if (!sessionHandle) {
-        alert("Start a session first!");
-        return;
-    }
-
     const exerciseSelect = document.getElementById('set-exercise') as HTMLSelectElement;
     const exerciseName = exerciseSelect.value;
     if (!exerciseName) return;
@@ -248,9 +244,9 @@ async function logSet(): Promise<void> {
         return;
     }
 
-    const doc = await mainDocHandle.doc();
+    const doc: GymLog = await mainDocHandle!.doc();
 
-    const setData: any = {
+    const setData: ExerciseSet = {
         timestamp: new Date().toISOString(),
         logged_by: doc.owner,
         performed_by: performedBy || doc.owner
@@ -261,8 +257,8 @@ async function logSet(): Promise<void> {
     if (duration) setData.duration_seconds = duration;
     if (notes) setData.notes = notes;
 
-    // Update session document - Repo handles save/sync automatically
-    sessionHandle.change((d: any) => {
+    // sessionHandle must be valid, otherwise logSet is unavailable
+    sessionHandle!.change((d: Session) => {
         if (!d.exercises[exerciseName]) {
             d.exercises[exerciseName] = { sets: [] };
         }
@@ -283,7 +279,7 @@ async function render(): Promise<void> {
 
     showLoggedInApp();
 
-    const doc = await mainDocHandle.doc();
+    const doc: GymLog = await mainDocHandle.doc();
 
     document.getElementById('current-user')!.textContent = doc.owner;;
     (document.getElementById('main-document-url') as HTMLInputElement).value = mainDocHandle.url;
@@ -305,7 +301,7 @@ async function render(): Promise<void> {
             });
         }
     }
-    
+
     const sessionDateElement = document.getElementById('session-date');
     const participantsElement = document.getElementById('participants');
 
@@ -317,26 +313,26 @@ async function render(): Promise<void> {
         return;
     }
 
-    const sessionDoc = await sessionHandle.doc();
+    const sessionDoc: Session = await sessionHandle.doc();
     let activeSessionElement = document.getElementById('active-session-div');
     if (activeSessionElement) activeSessionElement.style.display = 'inline-block';
     let sessionSetupElement = document.getElementById('session-setup-div');
     if (sessionSetupElement) sessionSetupElement.style.display = 'none';
 
     if (sessionDateElement) {
-        sessionDateElement.textContent = new Date(sessionDoc.date).toLocaleString();
+        sessionDateElement.textContent = new Date(sessionDoc.startedAt).toLocaleString();
     }
     if (participantsElement) {
-        participantsElement.textContent = sessionDoc.participants.join(', ');
+        participantsElement.textContent = Object.keys(sessionDoc.participants).join(', ');
     }
 
-    // Update performed by dropdown with session participants
+    // Update "Performed By" dropdown with session participants
     const performedBySelect = document.getElementById('set-performed-by') as HTMLSelectElement;
     if (performedBySelect) {
         performedBySelect.innerHTML = '<option value="">Select participant...</option>';
-        
+
         // Add all session participants as options
-        sessionDoc.participants.forEach((participant: string) => {
+        Object.keys(sessionDoc.participants).forEach((participant: string) => {
             const option = document.createElement('option');
             option.value = participant;
             option.textContent = participant;
@@ -367,10 +363,10 @@ async function render(): Promise<void> {
                     if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
 
                     // Show performed_by if different from logged_by
-                    const performedInfo = set.performed_by && set.performed_by !== set.logged_by 
-                        ? ` (logged by ${set.logged_by}) ` 
+                    const performedInfo = set.performed_by && set.performed_by !== set.logged_by
+                        ? ` (logged by ${set.logged_by}) `
                         : '';
-                    
+
                     html += `
                                 <div class="set">
                                     <span>Set ${index + 1}: ${setInfo.join(' × ')}${performedInfo}</span>
@@ -476,7 +472,6 @@ function copyMainDocumentUrl(): void {
 
 function clearData(): void {
     if (confirm("This will log you out and clear all local data. Are you sure?")) {
-        // Clear current session
         if (mainDocHandle) {
             localStorage.removeItem(MAIN_DOC_URL_KEY);
         }
