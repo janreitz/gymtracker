@@ -67,12 +67,20 @@
             </div>
         </div>
 
+        <div class="add-form">
+            <h3>Exercises</h3>
+            <div class="form-row">
+                <input type="text" id="exercise-name" placeholder="Bench Press" />
+                <button onclick="addExercise()">Add Exercise</button>
+            </div>
+        </div>
+
         <div class="session-header">
             <div id="session-setup-div">
                 <h2>Session Setup</h2>
                 <button onclick="startNewSession()">Start Session</button>
                 <label>Session Share URL:</label>
-                        <input type="text" id="join-session-url-input" placeholder="automerge:..." />
+                <input type="text" id="join-session-url-input" placeholder="automerge:..." />
                 <button id="join-session-btn" onclick="joinSession()">Join
                     Session</button>
             </div>
@@ -84,50 +92,46 @@
                     URL</button>
                 <button id="complete-session-btn" onclick="completeSession()">Complete
                     Session</button>
+
+                <h3>Log Set</h3>
+                <div class="form-row">
+                    <label>Exercise:</label>
+                    <select id="set-exercise">
+                        <option value="">Select exercise...</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <label>Weight:</label>
+                    <input type="number" id="set-weight" placeholder="185" step="0.5" />
+                </div>
+                <div class="form-row">
+                    <label>Reps:</label>
+                    <input type="number" id="set-reps" placeholder="8" />
+                </div>
+                <div class="form-row">
+                    <label>Duration (sec):</label>
+                    <input type="number" id="set-duration" placeholder="30" />
+                </div>
+                <div class="form-row">
+                    <label>Notes:</label>
+                    <input type="text" id="set-notes" placeholder="Optional notes..." />
+                </div>
+                <div class="form-row">
+                    <button onclick="logSet()">Log Set</button>
+                </div>
+
+
+                <div id="exercises-container">
+                    <!-- Exercises will be rendered here -->
+                </div>
             </div>
         </div>
 
-        <div class="add-form">
-            <h3>Add Global Exercise</h3>
-            <div class="form-row">
-                <label>Exercise:</label>
-                <input type="text" id="exercise-name" placeholder="Bench Press" />
-                <button onclick="addExercise()">Add Exercise</button>
-            </div>
-        </div>
 
-        <div id="exercises-container">
-            <!-- Exercises will be rendered here -->
-        </div>
 
-        <div class="add-form">
-            <h3>Log Set</h3>
-            <div class="form-row">
-                <label>Exercise:</label>
-                <select id="set-exercise">
-                    <option value="">Select exercise...</option>
-                </select>
-            </div>
-            <div class="form-row">
-                <label>Weight:</label>
-                <input type="number" id="set-weight" placeholder="185" step="0.5" />
-            </div>
-            <div class="form-row">
-                <label>Reps:</label>
-                <input type="number" id="set-reps" placeholder="8" />
-            </div>
-            <div class="form-row">
-                <label>Duration (sec):</label>
-                <input type="number" id="set-duration" placeholder="30" />
-            </div>
-            <div class="form-row">
-                <label>Notes:</label>
-                <input type="text" id="set-notes" placeholder="Optional notes..." />
-            </div>
-            <div class="form-row">
-                <button onclick="logSet()">Log Set</button>
-            </div>
-        </div>
+
+
+
 
         <div class="debug">
             <h3>Debug Info</h3>

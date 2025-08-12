@@ -311,15 +311,13 @@ async function render(): Promise<void> {
     const sessionDateElement = document.getElementById('session-date');
     const participantsElement = document.getElementById('participants');
 
-    if (!sessionHandle) {
+    if (!sessionHandle || !sessionHandle.isReady()) {
         let activeSessionElement = document.getElementById('active-session-div');
         if (activeSessionElement) activeSessionElement.style.display = 'none';
         let sessionSetupElement = document.getElementById('session-setup-div');
         if (sessionSetupElement) sessionSetupElement.style.display = 'inline-block';
         return;
     }
-
-    // TODO handle session loading state
 
     const sessionDoc = await sessionHandle.doc();
     let activeSessionElement = document.getElementById('active-session-div');
