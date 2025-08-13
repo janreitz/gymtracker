@@ -215,12 +215,13 @@ async function completeSession(): Promise<void> {
     // Store in variable, because null check expires during await
     const sessionUrl: AutomergeUrl = sessionHandle.url;
     const mainDoc: GymLog = await mainDocHandle.doc();
-    const sessionDoc: Session = await sessionHandle.doc();
     const now: string = new Date().toISOString();
 
     sessionHandle.change((d: Session) => {
         d.participants[mainDoc.userId].leftAt = now;
     })
+
+    const sessionDoc: Session = await sessionHandle.doc();
 
     mainDocHandle.change((d: GymLog) => {
         d.completedSessions[sessionUrl] = {
