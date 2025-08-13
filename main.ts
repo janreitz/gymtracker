@@ -57,7 +57,7 @@ interface GymLog {
     currentSessionUrl: AutomergeUrl | null;
     completedSessions: Record<AutomergeUrl, Session>;
     createdAt: string;
-    sessionTemplates: AutomergeUrl[]; 
+    sessionTemplates: AutomergeUrl[];
 }
 
 // Extend Window interface for global variables
@@ -84,7 +84,7 @@ declare global {
         saveTemplate: () => void;
         loadTemplateFromUrl: () => void;
         startSessionFromTemplate: (templateUrl: AutomergeUrl) => void;
-        handleTemplateSetCheckbox: (setId: string, isChecked: boolean) => Promise<void>;
+        logTemplatedSet: (setId: string, isChecked: boolean) => Promise<void>;
         addSetToTemplateExercise: (exerciseId: string) => void;
         copyTemplateUrl: (templateUrl: string) => void;
     }
@@ -129,6 +129,7 @@ async function createMainDocument(username: string): Promise<void> {
     console.log('Creating new main document');
     mainDocHandle = repo.create<GymLog>({
         completedSessions: {},
+        sessionTemplates: [],
         userId: crypto.randomUUID(),
         displayName: username,
         createdAt: new Date().toISOString(),
@@ -323,6 +324,52 @@ function convertDurationToSeconds(value: number, unit: string): number {
     }
 }
 
+async function logTemplatedSet(setId: string, isChecked: boolean): Promise<void> {
+    if (!isChecked) return; // Only handle checking, not unchecking
+
+    const [exerciseName] = setId.split('-');
+
+    const weightInput = document.getElementById(`weight-${setId}`) as HTMLInputElement;
+    const repsInput = document.getElementById(`reps-${setId}`) as HTMLInputElement;
+    const durationInput = document.getElementById(`duration-${setId}`) as HTMLInputElement;
+    const notesInput = document.getElementById(`notes-${setId}`) as HTMLInputElement;
+    const performerSelect = document.getElementById(`performer-${setId}`) as HTMLSelectElement;
+
+    const weight = weightInput ? parseFloat(weightInput.value) || undefined : undefined;
+    const reps = repsInput ? parseInt(repsInput.value) || undefined : undefined;
+    const duration = durationInput ? parseFloat(durationInput.value) * 60 || undefined : undefined; // Convert minutes to seconds
+    const notes = notesInput ? notesInput.value.trim() || undefined : undefined;
+    const performedBy = performerSelect ? performerSelect.value : '';
+
+    if (!weight && !reps && !duration) {
+        alert("Enter at least weight, reps, or duration!");
+        const checkbox = document.getElementById(`checkbox-${setId}`) as HTMLInputElement;
+        checkbox.checked = false;
+        return;
+    }
+
+    const doc = await mainDocHandle!.doc();
+
+    const setData: ExerciseSet = {
+        loggedAt: new Date().toISOString(),
+        loggedBy: doc.userId,
+        performedBy: performedBy || doc.userId
+    };
+
+    if (weight) setData.weight_kg = weight;
+    if (reps) setData.reps = reps;
+    if (duration) setData.duration_seconds = duration;
+    if (notes) setData.notes = notes;
+
+    // Add to session
+    sessionHandle!.change((d: Session) => {
+        if (!d.exercises[exerciseName]) {
+            d.exercises[exerciseName] = { sets: [] };
+        }
+        d.exercises[exerciseName].sets.push(setData);
+    });
+}
+
 async function logSet(): Promise<void> {
     const exerciseSelect = document.getElementById('set-exercise') as HTMLSelectElement;
     const exerciseName = exerciseSelect.value;
@@ -353,7 +400,7 @@ async function logSet(): Promise<void> {
         return;
     }
 
-    const doc: GymLog = await mainDocHandle!.doc();
+    const doc = await mainDocHandle!.doc();
 
     const setData: ExerciseSet = {
         loggedAt: new Date().toISOString(),
@@ -366,7 +413,7 @@ async function logSet(): Promise<void> {
     if (duration) setData.duration_seconds = duration;
     if (notes) setData.notes = notes;
 
-    // sessionHandle must be valid, otherwise logSet is unavailable
+    // Add to session
     sessionHandle!.change((d: Session) => {
         if (!d.exercises[exerciseName]) {
             d.exercises[exerciseName] = { sets: [] };
@@ -374,6 +421,8 @@ async function logSet(): Promise<void> {
         d.exercises[exerciseName].sets.push(setData);
     });
 }
+
+
 
 async function render(): Promise<void> {
     if (!mainDocHandle) {
@@ -388,62 +437,51 @@ async function render(): Promise<void> {
 
     showLoggedInApp();
 
-    const doc: GymLog = await mainDocHandle.doc();
+    const gymLog: GymLog = await mainDocHandle.doc();
 
-    document.getElementById('current-user')!.textContent = doc.displayName;;
+    document.getElementById('current-user')!.textContent = gymLog.displayName;;
     (document.getElementById('main-document-url') as HTMLInputElement).value = mainDocHandle.url;
 
     if (!sessionHandle || !sessionHandle.isReady()) {
         let activeSessionElement = document.getElementById('active-session-div');
         if (activeSessionElement) activeSessionElement.style.display = 'none';
-        let templateSessionElement = document.getElementById('template-based-session-div');
-        if (templateSessionElement) templateSessionElement.style.display = 'none';
         let sessionSetupElement = document.getElementById('session-setup-div');
         if (sessionSetupElement) sessionSetupElement.style.display = 'inline-block';
         return;
     }
 
-    const sessionDoc: Session = await sessionHandle.doc();
-    
-    // Show template-based UI if we have a current template
-    if (currentTemplateHandle && currentTemplateHandle.isReady()) {
-        let activeSessionElement = document.getElementById('active-session-div');
-        if (activeSessionElement) activeSessionElement.style.display = 'none';
-        let templateSessionElement = document.getElementById('template-based-session-div');
-        if (templateSessionElement) templateSessionElement.style.display = 'inline-block';
-        let sessionSetupElement = document.getElementById('session-setup-div');
-        if (sessionSetupElement) sessionSetupElement.style.display = 'none';
-        
-        await renderTemplateBasedSession(sessionDoc);
-        return;
-    }
-
-    // Show regular session UI
     let activeSessionElement = document.getElementById('active-session-div');
     if (activeSessionElement) activeSessionElement.style.display = 'inline-block';
-    let templateSessionElement = document.getElementById('template-based-session-div');
-    if (templateSessionElement) templateSessionElement.style.display = 'none';
     let sessionSetupElement = document.getElementById('session-setup-div');
     if (sessionSetupElement) sessionSetupElement.style.display = 'none';
 
-    const sessionDateElement = document.getElementById('session-date');
-    const participantsElement = document.getElementById('participants');
+    const sessionDoc: Session = await sessionHandle.doc();
+    updateSessionInfo(sessionDoc);
 
-    if (sessionDateElement) {
-        sessionDateElement.textContent = new Date(sessionDoc.startedAt).toLocaleString();
-    }
-    if (participantsElement) {
-        participantsElement.textContent = Object.values(sessionDoc.participants)
-            .map(info => info.leftAt === null ? info.displayName : `${info.displayName} (left)`)
-            .join(', ');
-    }
+    // Show template-based UI if we have a current template
+    if (currentTemplateHandle && currentTemplateHandle.isReady()) {
+        let templateSessionElement = document.getElementById('template-based-session-div');
+        if (templateSessionElement) templateSessionElement.style.display = 'inline-block';
+        let activeSessionElement = document.getElementById('freeform-session-div');
+        if (activeSessionElement) activeSessionElement.style.display = 'none';
 
+        await renderTemplateBasedSession(sessionDoc);
+    } else {
+        let templateSessionElement = document.getElementById('template-based-session-div');
+        if (templateSessionElement) templateSessionElement.style.display = 'none';
+        let activeSessionElement = document.getElementById('freeform-session-div');
+        if (activeSessionElement) activeSessionElement.style.display = 'inline-block';
+        renderFreeFormSession(gymLog, sessionDoc);
+    }
+}
+
+function renderFreeFormSession(gymLog: GymLog, sessionDoc: Session) {
     // Update exercise suggestions from completed sessions
     const exerciseInput = document.getElementById('set-exercise') as HTMLInputElement | null;
     const exerciseDatalist = document.getElementById('exercise-suggestions') as HTMLDataListElement | null;
 
     if (exerciseInput && exerciseDatalist) {
-        const knownExercises = getKnownExercises(doc, sessionDoc);
+        const knownExercises = getKnownExercises(gymLog, sessionDoc);
 
         exerciseDatalist.innerHTML = '';
         knownExercises.forEach(exerciseName => {
@@ -456,20 +494,7 @@ async function render(): Promise<void> {
     // Update "Performed By" dropdown with session participants
     const performedBySelect = document.getElementById('set-performed-by') as HTMLSelectElement;
     if (performedBySelect) {
-        performedBySelect.innerHTML = '<option value="">Select participant...</option>';
-
-        // Add all session participants as options
-        Object.entries(sessionDoc.participants).filter(([_, info]) => info.leftAt === null)
-            .forEach(([userId, info]) => {
-                const option = document.createElement('option');
-                option.value = userId;
-                option.textContent = info.displayName;
-                // Set current user as default selection
-                if (userId === doc.userId) {
-                    option.selected = true;
-                }
-                performedBySelect.appendChild(option);
-            });
+        populateParticipantsDropdown(performedBySelect, sessionDoc, gymLog.userId);
     }
 
     // Render exercises and sets
@@ -485,24 +510,7 @@ async function render(): Promise<void> {
 
             if (exerciseData.sets && exerciseData.sets.length > 0) {
                 exerciseData.sets.forEach((set, index) => {
-                    const setInfo: string[] = [];
-                    if (set.weight_kg) setInfo.push(`${set.weight_kg.toFixed(1)}kg`);
-                    if (set.reps) setInfo.push(`${set.reps} reps`);
-                    if (set.duration_seconds) {
-                        const seconds = set.duration_seconds;
-                        if (seconds >= 3600) {
-                            const hours = Math.floor(seconds / 3600);
-                            const mins = Math.floor((seconds % 3600) / 60);
-                            const secs = seconds % 60;
-                            setInfo.push(`${hours}h ${mins}m ${secs}s`);
-                        } else if (seconds >= 60) {
-                            const mins = Math.floor(seconds / 60);
-                            const secs = seconds % 60;
-                            setInfo.push(`${mins}m ${secs}s`);
-                        } else {
-                            setInfo.push(`${seconds}s`);
-                        }
-                    }
+                    const setInfo = formatCompletedSet(set);
 
                     // Show performedBy if different from loggedBy
                     const performedByName: string = sessionDoc.participants[set.performedBy].displayName;
@@ -513,7 +521,7 @@ async function render(): Promise<void> {
 
                     html += `
                                 <div class="set">
-                                    <span>Set ${index + 1}: ${setInfo.join(' × ')}${performedInfo}</span>
+                                    <span>Set ${index + 1}: ${setInfo}${performedInfo}</span>
                                     <span>${performedByName} @ ${new Date(set.loggedAt).toLocaleTimeString()}</span>
                                 </div>
                             `;
@@ -619,7 +627,7 @@ function clearData(): void {
         if (mainDocHandle) {
             localStorage.removeItem(MAIN_DOC_URL_KEY);
         }
-        
+
         sessionHandle = null;
         mainDocHandle = null;
         currentTemplateHandle = null;
@@ -661,19 +669,19 @@ function hideTemplateCreator(): void {
 
 async function renderTemplateList(): Promise<void> {
     if (!mainDocHandle) return;
-    
+
     const doc = await mainDocHandle.doc();
     const templateListDiv = document.getElementById('template-list');
     if (!templateListDiv) return;
 
     templateListDiv.innerHTML = '';
-    
+
     if (doc.sessionTemplates && doc.sessionTemplates.length > 0) {
         for (const templateUrl of doc.sessionTemplates) {
             try {
                 const templateHandle = await repo.find<SessionTemplate>(templateUrl);
                 const template = await templateHandle.doc();
-                
+
                 const templateDiv = document.createElement('div');
                 templateDiv.style.cssText = 'margin: 10px 0; padding: 10px; border: 1px solid #ccc; border-radius: 5px;';
                 templateDiv.innerHTML = `
@@ -700,7 +708,7 @@ function addExerciseToTemplate(): void {
     if (!exercisesBuilder) return;
 
     const exerciseId = `template-exercise-${templateExerciseCounter++}`;
-    
+
     const exerciseDiv = document.createElement('div');
     exerciseDiv.className = 'template-exercise';
     exerciseDiv.style.cssText = 'margin: 15px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #f9f9f9;';
@@ -718,9 +726,9 @@ function addExerciseToTemplate(): void {
             <button onclick="addSetToTemplateExercise('${exerciseId}')" style="margin-top: 5px;">Add Set</button>
         </div>
     `;
-    
+
     exercisesBuilder.appendChild(exerciseDiv);
-    
+
     // Add a default set
     addSetToTemplateExercise(exerciseId);
 }
@@ -751,45 +759,45 @@ function addSetToTemplateExercise(exerciseId: string): void {
             <input type="text" class="template-set-notes" placeholder="Optional notes..." style="width: 300px;" />
         </div>
     `;
-    
+
     setsContainer.appendChild(setDiv);
 }
 
 async function saveTemplate(): Promise<void> {
     const templateNameInput = document.getElementById('template-name-input') as HTMLInputElement;
     const templateName = templateNameInput.value.trim();
-    
+
     if (!templateName) {
         alert('Please enter a template name');
         return;
     }
 
     const doc = await mainDocHandle!.doc();
-    
+
     // Collect exercise data
     const exercises: Record<string, ExerciseTemplate> = {};
     const exerciseDivs = document.querySelectorAll('.template-exercise');
-    
+
     exerciseDivs.forEach((exerciseDiv) => {
         const nameInput = exerciseDiv.querySelector('.template-exercise-name') as HTMLInputElement;
         const exerciseName = nameInput.value.trim();
-        
+
         if (!exerciseName) return;
-        
+
         const sets: SetTemplate[] = [];
         const setDivs = exerciseDiv.querySelectorAll('.template-sets-list > div');
-        
+
         setDivs.forEach((setDiv) => {
             const weightInput = setDiv.querySelector('.template-set-weight') as HTMLInputElement;
             const repsInput = setDiv.querySelector('.template-set-reps') as HTMLInputElement;
             const durationInput = setDiv.querySelector('.template-set-duration') as HTMLInputElement;
             const notesInput = setDiv.querySelector('.template-set-notes') as HTMLInputElement;
-            
+
             const weight = parseFloat(weightInput.value) || undefined;
             const reps = parseInt(repsInput.value) || undefined;
             const duration = parseInt(durationInput.value) || undefined;
             const notes = notesInput.value.trim() || undefined;
-            
+
             if (weight || reps || duration) {
                 const setTemplate: SetTemplate = {};
                 if (weight) setTemplate.weight = weight;
@@ -799,7 +807,7 @@ async function saveTemplate(): Promise<void> {
                 sets.push(setTemplate);
             }
         });
-        
+
         if (sets.length > 0) {
             exercises[exerciseName] = {
                 name: exerciseName,
@@ -807,7 +815,7 @@ async function saveTemplate(): Promise<void> {
             };
         }
     });
-    
+
     if (Object.keys(exercises).length === 0) {
         alert('Please add at least one exercise with sets');
         return;
@@ -836,7 +844,7 @@ async function saveTemplate(): Promise<void> {
 async function loadTemplateFromUrl(): Promise<void> {
     const templateUrlInput = document.getElementById('template-url-input') as HTMLInputElement;
     const templateUrl = templateUrlInput.value.trim();
-    
+
     if (!isValidAutomergeUrl(templateUrl)) {
         alert('Please enter a valid template URL');
         return;
@@ -845,7 +853,7 @@ async function loadTemplateFromUrl(): Promise<void> {
     try {
         const templateHandle = await repo.find<SessionTemplate>(templateUrl);
         await templateHandle.whenReady();
-        
+
         // Add to main document
         mainDocHandle!.change((d: GymLog) => {
             if (!d.sessionTemplates) {
@@ -870,7 +878,7 @@ async function startSessionFromTemplate(templateUrl: AutomergeUrl): Promise<void
 
         const doc = await mainDocHandle!.doc();
         const now = new Date().toISOString();
-        
+
         sessionHandle = repo.create<Session>({
             participants: {
                 [doc.userId]: {
@@ -882,7 +890,7 @@ async function startSessionFromTemplate(templateUrl: AutomergeUrl): Promise<void
             exercises: {},
             startedAt: now
         });
-        
+
         registerSession(sessionHandle);
         hideTemplateSelector();
     } catch (error) {
@@ -908,24 +916,10 @@ function copyTemplateUrl(templateUrl: string): void {
 
 // Template-based session rendering and logging
 async function renderTemplateBasedSession(sessionDoc: Session): Promise<void> {
-    if (!currentTemplateHandle) return;
-    
-    const templateDoc = await currentTemplateHandle.doc();
+    const templateDoc = await currentTemplateHandle!.doc();
     const mainDoc = await mainDocHandle!.doc();
 
-    // Update session info
-    const sessionDateElement = document.getElementById('template-session-date');
-    const participantsElement = document.getElementById('template-participants');
     const templateNameElement = document.getElementById('current-template-name');
-
-    if (sessionDateElement) {
-        sessionDateElement.textContent = new Date(sessionDoc.startedAt).toLocaleString();
-    }
-    if (participantsElement) {
-        participantsElement.textContent = Object.values(sessionDoc.participants)
-            .map(info => info.leftAt === null ? info.displayName : `${info.displayName} (left)`)
-            .join(', ');
-    }
     if (templateNameElement) {
         templateNameElement.textContent = templateDoc.name;
     }
@@ -947,12 +941,12 @@ async function renderTemplateBasedSession(sessionDoc: Session): Promise<void> {
         exerciseTemplate.sets.forEach((setTemplate, setIndex) => {
             const setId = `${exerciseName}-set-${setIndex}`;
             const isCompleted = setIndex < completedSets.length;
-            
+
             html += `
                 <div class="template-set" style="margin: 10px 0; padding: 15px; border: 1px solid ${isCompleted ? '#28a745' : '#ccc'}; border-radius: 5px; background: ${isCompleted ? '#d4edda' : 'white'};">
                     <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 10px;">
                         <input type="checkbox" id="checkbox-${setId}" ${isCompleted ? 'checked disabled' : ''} 
-                               onchange="handleTemplateSetCheckbox('${setId}', this.checked)" 
+                               onchange="logTemplatedSet('${setId}', this.checked)" 
                                style="transform: scale(1.5);" />
                         <label for="checkbox-${setId}" style="font-weight: bold; ${isCompleted ? 'text-decoration: line-through; color: #6c757d;' : ''}">
                             Set ${setIndex + 1}: ${formatTemplateSetInfo(setTemplate)}
@@ -992,9 +986,7 @@ async function renderTemplateBasedSession(sessionDoc: Session): Promise<void> {
                             <div>
                                 <label>Performed by:</label>
                                 <select id="performer-${setId}" style="margin-left: 5px;">
-                                    ${Object.entries(sessionDoc.participants).filter(([_, info]) => info.leftAt === null)
-                                        .map(([userId, info]) => `<option value="${userId}" ${userId === mainDoc.userId ? 'selected' : ''}>${info.displayName}</option>`)
-                                        .join('')}
+                                    ${generateParticipantOptions(sessionDoc, mainDoc.userId)}
                                 </select>
                             </div>
                         </div>
@@ -1014,28 +1006,26 @@ async function renderTemplateBasedSession(sessionDoc: Session): Promise<void> {
     });
 }
 
-function formatTemplateSetInfo(setTemplate: SetTemplate): string {
-    const parts: string[] = [];
-    if (setTemplate.weight) parts.push(`${setTemplate.weight}kg`);
-    if (setTemplate.reps) parts.push(`${setTemplate.reps} reps`);
-    if (setTemplate.duration_seconds) {
-        const minutes = Math.floor(setTemplate.duration_seconds / 60);
-        const seconds = setTemplate.duration_seconds % 60;
-        if (minutes > 0) {
-            parts.push(`${minutes}m ${seconds}s`);
-        } else {
-            parts.push(`${seconds}s`);
-        }
-    }
-    return parts.join(' × ');
+// Common set formatting functionality
+interface SetDisplayData {
+    weight?: number;
+    reps?: number;
+    duration_seconds?: number;
 }
 
-function formatCompletedSet(completedSet: ExerciseSet): string {
+function formatSetInfo(setData: SetDisplayData): string {
     const parts: string[] = [];
-    if (completedSet.weight_kg) parts.push(`${completedSet.weight_kg.toFixed(1)}kg`);
-    if (completedSet.reps) parts.push(`${completedSet.reps} reps`);
-    if (completedSet.duration_seconds) {
-        const seconds = completedSet.duration_seconds;
+
+    if (setData.weight) {
+        parts.push(`${setData.weight.toFixed(1)}kg`);
+    }
+
+    if (setData.reps) {
+        parts.push(`${setData.reps} reps`);
+    }
+
+    if (setData.duration_seconds) {
+        const seconds = setData.duration_seconds;
         if (seconds >= 3600) {
             const hours = Math.floor(seconds / 3600);
             const mins = Math.floor((seconds % 3600) / 60);
@@ -1049,56 +1039,63 @@ function formatCompletedSet(completedSet: ExerciseSet): string {
             parts.push(`${seconds}s`);
         }
     }
+
     return parts.join(' × ');
 }
 
-async function handleTemplateSetCheckbox(setId: string, isChecked: boolean): Promise<void> {
-    if (!isChecked) return; // Only handle checking, not unchecking
-    
-    const [exerciseName, , setIndexStr] = setId.split('-');
-    const setIndex = parseInt(setIndexStr);
-    
-    // Get values from inputs
-    const weightInput = document.getElementById(`weight-${setId}`) as HTMLInputElement;
-    const repsInput = document.getElementById(`reps-${setId}`) as HTMLInputElement;
-    const durationInput = document.getElementById(`duration-${setId}`) as HTMLInputElement;
-    const notesInput = document.getElementById(`notes-${setId}`) as HTMLInputElement;
-    const performerSelect = document.getElementById(`performer-${setId}`) as HTMLSelectElement;
-    
-    const weight = weightInput ? parseFloat(weightInput.value) || undefined : undefined;
-    const reps = repsInput ? parseInt(repsInput.value) || undefined : undefined;
-    const duration = durationInput ? parseFloat(durationInput.value) * 60 || undefined : undefined; // Convert minutes to seconds
-    const notes = notesInput ? notesInput.value.trim() || undefined : undefined;
-    const performedBy = performerSelect ? performerSelect.value : '';
+// Common session rendering utilities
+function updateSessionInfo(sessionDoc: Session): void {
+    const sessionDateElement = document.getElementById('session-date');
+    const participantsElement = document.getElementById('participants');
 
-    if (!weight && !reps && !duration) {
-        alert("Enter at least weight, reps, or duration!");
-        const checkbox = document.getElementById(`checkbox-${setId}`) as HTMLInputElement;
-        checkbox.checked = false;
-        return;
+    if (sessionDateElement) {
+        sessionDateElement.textContent = new Date(sessionDoc.startedAt).toLocaleString();
     }
+    if (participantsElement) {
+        participantsElement.textContent = Object.values(sessionDoc.participants)
+            .map(info => info.leftAt === null ? info.displayName : `${info.displayName} (left)`)
+            .join(', ');
+    }
+}
 
-    const doc = await mainDocHandle!.doc();
+function populateParticipantsDropdown(selectElement: HTMLSelectElement, sessionDoc: Session, currentUserId: string): void {
+    selectElement.innerHTML = '<option value="">Select participant...</option>';
 
-    const setData: ExerciseSet = {
-        loggedAt: new Date().toISOString(),
-        loggedBy: doc.userId,
-        performedBy: performedBy || doc.userId
-    };
+    Object.entries(sessionDoc.participants).filter(([_, info]) => info.leftAt === null)
+        .forEach(([userId, info]) => {
+            const option = document.createElement('option');
+            option.value = userId;
+            option.textContent = info.displayName;
+            if (userId === currentUserId) {
+                option.selected = true;
+            }
+            selectElement.appendChild(option);
+        });
+}
 
-    if (weight) setData.weight_kg = weight;
-    if (reps) setData.reps = reps;
-    if (duration) setData.duration_seconds = duration;
-    if (notes) setData.notes = notes;
+function generateParticipantOptions(sessionDoc: Session, currentUserId: string): string {
+    return Object.entries(sessionDoc.participants)
+        .filter(([_, info]) => info.leftAt === null)
+        .map(([userId, info]) => `<option value="${userId}" ${userId === currentUserId ? 'selected' : ''}>${info.displayName}</option>`)
+        .join('');
+}
 
-    // Add to session
-    sessionHandle!.change((d: Session) => {
-        if (!d.exercises[exerciseName]) {
-            d.exercises[exerciseName] = { sets: [] };
-        }
-        d.exercises[exerciseName].sets.push(setData);
+function formatTemplateSetInfo(setTemplate: SetTemplate): string {
+    return formatSetInfo({
+        weight: setTemplate.weight,
+        reps: setTemplate.reps,
+        duration_seconds: setTemplate.duration_seconds
     });
 }
+
+function formatCompletedSet(completedSet: ExerciseSet): string {
+    return formatSetInfo({
+        weight: completedSet.weight_kg,
+        reps: completedSet.reps,
+        duration_seconds: completedSet.duration_seconds
+    });
+}
+
 
 // Make functions globally available for onclick handlers
 window.loadExistingDocument = loadExistingDocument;
@@ -1120,7 +1117,7 @@ window.addExerciseToTemplate = addExerciseToTemplate;
 window.saveTemplate = saveTemplate;
 window.loadTemplateFromUrl = loadTemplateFromUrl;
 window.startSessionFromTemplate = startSessionFromTemplate;
-window.handleTemplateSetCheckbox = handleTemplateSetCheckbox;
+window.logTemplatedSet = logTemplatedSet;
 window.addSetToTemplateExercise = addSetToTemplateExercise;
 window.copyTemplateUrl = copyTemplateUrl;
 
