@@ -47,7 +47,7 @@ declare global {
         createNewDocument: () => Promise<void>;
         showLoginScreen: () => void;
         startNewSession: () => void;
-        joinSession: () => void;
+        joinSessionBtnHandler: () => void;
         logSet: () => void;
         showDebugInfo: () => void;
         clearData: () => void;
@@ -70,9 +70,9 @@ const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
 let maybeExistingMainDocUrl = localStorage.getItem(MAIN_DOC_URL_KEY);
 if (maybeExistingMainDocUrl && isValidAutomergeUrl(maybeExistingMainDocUrl)) {
     loadMainDocument(maybeExistingMainDocUrl)
+} else {
+    render();
 }
-
-render();
 
 async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
     console.log('Attempting to load main document with ID:', docId);
@@ -81,6 +81,10 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
     mainDocHandle.whenReady().then(
         async () => {
             console.log('Successfully loaded existing main document:', docId);
+            const doc = await mainDocHandle?.doc()
+            if (doc?.currentSessionUrl) {
+                joinSession(doc.currentSessionUrl);
+            }
             render();
         },
     );
@@ -158,17 +162,20 @@ async function startNewSession(): Promise<void> {
     registerSession(sessionHandle);
 }
 
-async function joinSession(): Promise<void> {
+async function joinSessionBtnHandler() {
     const joinSessionUrlInputElement = document.getElementById('join-session-url-input') as HTMLInputElement;
     const joinSessionUrlInput = joinSessionUrlInputElement.value.trim();
     if (!isValidAutomergeUrl(joinSessionUrlInput)) {
         alert('Please enter a session URL with shape: `automerge:<uuid>)');
         return;
     }
+    joinSession(joinSessionUrlInput);
+}
 
+async function joinSession(sessionUrl: AutomergeUrl): Promise<void> {
     const doc: GymLog = await mainDocHandle!.doc();
 
-    sessionHandle = await repo.find<Session>(joinSessionUrlInput);
+    sessionHandle = await repo.find<Session>(sessionUrl);
     sessionHandle.change((d: Session) => {
         d.participants[doc.userId] = {
             displayName: doc.displayName,
@@ -530,7 +537,7 @@ window.loadExistingDocument = loadExistingDocument;
 window.createNewDocument = createNewDocument;
 window.showLoginScreen = showLoginScreen;
 window.startNewSession = startNewSession;
-window.joinSession = joinSession;
+window.joinSessionBtnHandler = joinSessionBtnHandler;
 window.logSet = logSet;
 window.showDebugInfo = showDebugInfo;
 window.clearData = clearData;
