@@ -7,7 +7,7 @@ interface ExerciseSet {
     loggedAt: string;
     loggedBy: string;
     performedBy: string;
-    weight?: number;
+    weight_kg?: number;
     reps?: number;
     duration_seconds?: number;
     notes?: string;
@@ -264,22 +264,52 @@ function getKnownExercises(mainDoc: GymLog, sessionDoc: Session | null): string[
     return Array.from(exerciseNames).sort();
 }
 
+function convertWeightToKg(value: number, unit: string): number {
+    switch (unit) {
+        case 'lb':
+            return value / 2.20462;
+        case 'kg':
+        default:
+            return value;
+    }
+}
+
+function convertDurationToSeconds(value: number, unit: string): number {
+    switch (unit) {
+        case 'h':
+            return value * 3600;
+        case 'm':
+            return value * 60;
+        case 's':
+        default:
+            return value;
+    }
+}
+
 async function logSet(): Promise<void> {
     const exerciseSelect = document.getElementById('set-exercise') as HTMLSelectElement;
     const exerciseName = exerciseSelect.value;
     if (!exerciseName) return;
 
     const weightInput = document.getElementById('set-weight') as HTMLInputElement;
+    const weightUnitSelect = document.getElementById('weight-unit') as HTMLSelectElement;
     const repsInput = document.getElementById('set-reps') as HTMLInputElement;
     const durationInput = document.getElementById('set-duration') as HTMLInputElement;
+    const durationUnitSelect = document.getElementById('duration-unit') as HTMLSelectElement;
     const notesInput = document.getElementById('set-notes') as HTMLInputElement;
     const performedBySelect = document.getElementById('set-performed-by') as HTMLSelectElement;
 
-    const weight = parseFloat(weightInput.value) || undefined;
+    const weightValue = parseFloat(weightInput.value);
+    const weightUnit = weightUnitSelect.value;
     const reps = parseInt(repsInput.value) || undefined;
-    const duration = parseInt(durationInput.value) || undefined;
+    const durationValue = parseFloat(durationInput.value);
+    const durationUnit = durationUnitSelect.value;
     const notes = notesInput.value.trim() || undefined;
     const performedBy = performedBySelect.value;
+
+    // Convert to SI units
+    const weight = weightValue ? convertWeightToKg(weightValue, weightUnit) : undefined;
+    const duration = durationValue ? convertDurationToSeconds(durationValue, durationUnit) : undefined;
 
     if (!weight && !reps && !duration) {
         alert("Enter at least weight, reps, or duration!");
@@ -294,7 +324,7 @@ async function logSet(): Promise<void> {
         performedBy: performedBy || doc.userId
     };
 
-    if (weight) setData.weight = weight;
+    if (weight) setData.weight_kg = weight;
     if (reps) setData.reps = reps;
     if (duration) setData.duration_seconds = duration;
     if (notes) setData.notes = notes;
@@ -400,9 +430,23 @@ async function render(): Promise<void> {
             if (exerciseData.sets && exerciseData.sets.length > 0) {
                 exerciseData.sets.forEach((set, index) => {
                     const setInfo: string[] = [];
-                    if (set.weight) setInfo.push(`${set.weight}lbs`);
+                    if (set.weight_kg) setInfo.push(`${set.weight_kg.toFixed(1)}kg`);
                     if (set.reps) setInfo.push(`${set.reps} reps`);
-                    if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
+                    if (set.duration_seconds) {
+                        const seconds = set.duration_seconds;
+                        if (seconds >= 3600) {
+                            const hours = Math.floor(seconds / 3600);
+                            const mins = Math.floor((seconds % 3600) / 60);
+                            const secs = seconds % 60;
+                            setInfo.push(`${hours}h ${mins}m ${secs}s`);
+                        } else if (seconds >= 60) {
+                            const mins = Math.floor(seconds / 60);
+                            const secs = seconds % 60;
+                            setInfo.push(`${mins}m ${secs}s`);
+                        } else {
+                            setInfo.push(`${seconds}s`);
+                        }
+                    }
 
                     // Show performedBy if different from loggedBy
                     const performedByName: string = sessionDoc.participants[set.performedBy].displayName;
