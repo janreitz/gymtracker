@@ -4,9 +4,9 @@ import { WebSocketClientAdapter } from "@automerge/automerge-repo-network-websoc
 import { IndexedDBStorageAdapter } from "@automerge/automerge-repo-storage-indexeddb"
 
 interface ExerciseSet {
-    timestamp: string;
-    logged_by: string;
-    performed_by: string;
+    loggedAt: string;
+    loggedBy: string;
+    performedBy: string;
     weight?: number;
     reps?: number;
     duration_seconds?: number;
@@ -24,8 +24,8 @@ interface ParticipantInfo {
 }
 
 interface Session {
-    participants: Record<string, ParticipantInfo>; // UUID -> displayname
-    exercises: Record<string, Exercise>;
+    participants: Record<string, ParticipantInfo>; // userId -> info
+    exercises: Record<string, Exercise>; // name -> Exercise
     startedAt: string;
     completedAt?: string;
 }
@@ -286,9 +286,9 @@ async function logSet(): Promise<void> {
     const doc: GymLog = await mainDocHandle!.doc();
 
     const setData: ExerciseSet = {
-        timestamp: new Date().toISOString(),
-        logged_by: doc.userId,
-        performed_by: performedBy || doc.userId
+        loggedAt: new Date().toISOString(),
+        loggedBy: doc.userId,
+        performedBy: performedBy || doc.userId
     };
 
     if (weight) setData.weight = weight;
@@ -394,16 +394,16 @@ async function render(): Promise<void> {
 
             let html = `<h3>${exerciseName}</h3>`;
 
-            if ((exerciseData as any).sets && (exerciseData as any).sets.length > 0) {
-                (exerciseData as any).sets.forEach((set: any, index: number) => {
+            if (exerciseData.sets && exerciseData.sets.length > 0) {
+                exerciseData.sets.forEach((set, index) => {
                     const setInfo: string[] = [];
                     if (set.weight) setInfo.push(`${set.weight}lbs`);
                     if (set.reps) setInfo.push(`${set.reps} reps`);
                     if (set.duration_seconds) setInfo.push(`${set.duration_seconds}s`);
 
-                    // Show performed_by if different from logged_by
-                    const performedByName: string = sessionDoc.participants[set.performed_by].displayName;
-                    const loggedByName: string = sessionDoc.participants[set.logged_by].displayName;
+                    // Show performedBy if different from loggedBy
+                    const performedByName: string = sessionDoc.participants[set.performedBy].displayName;
+                    const loggedByName: string = sessionDoc.participants[set.loggedBy].displayName;
                     const performedInfo = performedByName && performedByName !== loggedByName
                         ? ` (logged by ${loggedByName}) `
                         : '';
@@ -411,7 +411,7 @@ async function render(): Promise<void> {
                     html += `
                                 <div class="set">
                                     <span>Set ${index + 1}: ${setInfo.join(' × ')}${performedInfo}</span>
-                                    <span>${performedByName} @ ${new Date(set.timestamp).toLocaleTimeString()}</span>
+                                    <span>${performedByName} @ ${new Date(set.loggedAt).toLocaleTimeString()}</span>
                                 </div>
                             `;
 
