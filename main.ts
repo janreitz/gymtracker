@@ -64,7 +64,6 @@ const repo = new Repo({
 
 let mainDocHandle: DocHandle<GymLog> | null = null;
 let sessionHandle: DocHandle<Session> | null = null;
-const CURRENT_SESSION_URL_KEY = 'gymtracker-current-session-url';
 const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
 
 let maybeExistingMainDocUrl = localStorage.getItem(MAIN_DOC_URL_KEY);
@@ -187,7 +186,6 @@ async function joinSession(sessionUrl: AutomergeUrl): Promise<void> {
 }
 
 function registerSession(sessionHandle: DocHandle<Session>): void {
-    localStorage.setItem(CURRENT_SESSION_URL_KEY, sessionHandle.url);
     sessionHandle.on('change', (_change: { doc: Session }) => {
         console.log('Session document changed, re-rendering');
         render();
@@ -240,9 +238,7 @@ async function completeSession(): Promise<void> {
         sessionHandle.delete();
     }
 
-    localStorage.removeItem(CURRENT_SESSION_URL_KEY);
     sessionHandle = null;
-
     console.log('Session completed and archived');
 }
 
@@ -523,9 +519,7 @@ function clearData(): void {
         if (mainDocHandle) {
             localStorage.removeItem(MAIN_DOC_URL_KEY);
         }
-        if (sessionHandle) {
-            localStorage.removeItem(CURRENT_SESSION_URL_KEY);
-        }
+        
         sessionHandle = null;
         mainDocHandle = null;
         render();
