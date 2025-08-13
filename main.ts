@@ -30,12 +30,34 @@ interface Session {
     completedAt?: string;
 }
 
+// Templates for workout plans
+interface SessionTemplate {
+    name: string;
+    createdBy: string;
+    createdAt: string;
+    exercises: Record<string, ExerciseTemplate>;
+}
+
+interface ExerciseTemplate {
+    name: string;
+    sets: SetTemplate[];
+    notes?: string;
+}
+
+interface SetTemplate {
+    weight?: number;
+    reps?: number;
+    duration_seconds?: number;
+    notes?: string;
+}
+
 interface GymLog {
     userId: string;
     displayName: string;
     currentSessionUrl: AutomergeUrl | null;
     completedSessions: Record<AutomergeUrl, Session>;
     createdAt: string;
+    sessionTemplates: AutomergeUrl[]; 
 }
 
 // Extend Window interface for global variables
