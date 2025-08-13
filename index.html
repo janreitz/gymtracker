@@ -70,11 +70,31 @@
         <div class="session-header">
             <div id="session-setup-div">
                 <h2>Session Setup</h2>
-                <button onclick="startNewSession()">Start Session</button>
-                <label>Session Share URL:</label>
-                <input type="text" id="join-session-url-input" placeholder="automerge:..." />
-                <button id="join-session-btn" onclick="joinSessionBtnHandler()">Join
-                    Session</button>
+                <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                    <button onclick="startNewSession()">Start Session</button>
+                    <button onclick="showTemplateSelector()">Start Session from Template</button>
+                    <button onclick="showTemplateCreator()">Create Template</button>
+                </div>
+                
+                <div id="template-selector" style="display: none; margin-bottom: 15px; padding: 15px; border: 2px solid #ddd; border-radius: 8px;">
+                    <h3>Select Template</h3>
+                    <div id="template-list">
+                        <!-- Templates will be populated here -->
+                    </div>
+                    <div style="margin-top: 10px;">
+                        <label>Load Template URL:</label>
+                        <input type="text" id="template-url-input" placeholder="automerge:..." style="width: 300px;" />
+                        <button onclick="loadTemplateFromUrl()">Load Template</button>
+                    </div>
+                    <button onclick="hideTemplateSelector()" style="margin-top: 10px;">Cancel</button>
+                </div>
+
+                <div>
+                    <label>Session Share URL:</label>
+                    <input type="text" id="join-session-url-input" placeholder="automerge:..." />
+                    <button id="join-session-btn" onclick="joinSessionBtnHandler()">Join
+                        Session</button>
+                </div>
             </div>
             <div id="active-session-div" style="display: none;">
                 <h2>Current Session</h2>
@@ -133,6 +153,38 @@
                 <div id="exercises-container">
                     <!-- Exercises will be rendered here -->
                 </div>
+            </div>
+
+            <div id="template-based-session-div" style="display: none;">
+                <h2>Template-Based Session</h2>
+                <div>Date: <span id="template-session-date">-</span></div>
+                <div>Participants: <span id="template-participants">-</span></div>
+                <div>Template: <span id="current-template-name">-</span></div>
+                <button id="template-copy-session-url-btn" onclick="copySessionUrl()">Copy Session Share URL</button>
+                <button id="template-complete-session-btn" onclick="completeSession()">Complete Session</button>
+
+                <div id="template-exercises-container">
+                    <!-- Template exercises will be rendered here -->
+                </div>
+            </div>
+        </div>
+
+        <div id="template-creator" style="display: none; margin: 20px 0; padding: 20px; border: 2px solid #ddd; border-radius: 8px;">
+            <h2>Create Workout Template</h2>
+            <div class="form-row">
+                <label>Template Name:</label>
+                <input type="text" id="template-name-input" placeholder="Push Day" />
+            </div>
+            
+            <h3>Exercises</h3>
+            <div id="template-exercises-builder">
+                <!-- Exercise builder will go here -->
+            </div>
+            
+            <button onclick="addExerciseToTemplate()">Add Exercise</button>
+            <div style="margin-top: 20px;">
+                <button onclick="saveTemplate()">Save Template</button>
+                <button onclick="hideTemplateCreator()">Cancel</button>
             </div>
         </div>
 
