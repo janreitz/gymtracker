@@ -443,21 +443,23 @@ async function render(): Promise<void> {
     document.getElementById('current-user')!.textContent = gymLog.displayName;;
     (document.getElementById('main-document-url') as HTMLInputElement).value = mainDocHandle.url;
 
-    if (!sessionHandle || !sessionHandle.isReady()) {
-        let activeSessionElement = document.getElementById('active-session-div');
-        if (activeSessionElement) activeSessionElement.style.display = 'none';
-        let sessionSetupElement = document.getElementById('management-div');
-        if (sessionSetupElement) sessionSetupElement.style.display = 'inline-block';
+    document.getElementById('main-menu-div')!.style.display = 'none';
+    document.getElementById('active-session-div')!.style.display = 'none';
+
+    if (sessionHandle && sessionHandle.isReady()) {
+        document.getElementById('active-session-div')!.style.display = 'inline-block';
+
+        const sessionDoc: Session = await sessionHandle.doc();
+        renderSession(gymLog, sessionDoc);
         return;
     }
 
-    let activeSessionElement = document.getElementById('active-session-div');
-    if (activeSessionElement) activeSessionElement.style.display = 'inline-block';
-    let sessionSetupElement = document.getElementById('management-div');
-    if (sessionSetupElement) sessionSetupElement.style.display = 'none';
+    // TODO editing workout plan
+    if (false) {
+        return;
+    }
 
-    const sessionDoc: Session = await sessionHandle.doc();
-    renderSession(gymLog, sessionDoc);
+    document.getElementById('main-menu-div')!.style.display = 'inline-block';
 }
 
 async function renderSession(gymLog: GymLog, session: Session): Promise<void> {

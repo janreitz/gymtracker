@@ -65,7 +65,7 @@
             </div>
         </div>
 
-        <div id="management-div">
+        <div id="main-menu-div">
             <div class="container" id="session-setup-div">
                 <h3 class="container-header">Start Session</h3>
                 <div style="display: flex; gap: 10px; margin-bottom: 15px;">
@@ -83,7 +83,7 @@
                         <input type="text" id="template-url-input" placeholder="automerge:..." />
                         <button onclick="loadTemplateFromUrl()">Load Template</button>
                     </div>
-                    <button onclick="hideTemplateSelector()" style="margin-top: 10px;">Cancel</button>
+                    <button class="close-btn" onclick="hideTemplateSelector()" aria-label="Close">❌</button>
                 </div>
 
                 <div>
@@ -94,27 +94,27 @@
             </div>
 
             <div class="container" id="template-container">
-                <h3 class="container-header">Template Setup</h3>
+                <h3 class="container-header">Workout Plans</h3>
                 <button onclick="showTemplateCreator()">Create Template</button>
-
-                <div class="container" id="template-creator" style="display: none;">
-                    <h3 class="container-header">Create Workout Template</h2>
-                        <div class="form-row">
-                            <label>Template Name:</label>
-                            <input type="text" id="template-name-input" placeholder="Push Day" />
-                        </div>
-
-                        <div id="template-exercises-builder">
-                            <!-- Exercise builder will go here -->
-                        </div>
-
-                        <button onclick="addExerciseToTemplate()">Add Exercise</button>
-                        <div style="margin-top: 20px;">
-                            <button onclick="saveTemplate()">Save Template</button>
-                            <button onclick="hideTemplateCreator()">Cancel</button>
-                        </div>
-                </div>
             </div>
+        </div>
+
+        <div class="container" id="template-creator" style="display: none;">
+            <h3 class="container-header">New Workout Template</h2>
+                <button class="close-btn" onclick="hideTemplateCreator()" aria-label="Close">❌</button>
+                <div class="form-row">
+                    <label>Name:</label>
+                    <input type="text" id="template-name-input" placeholder="Push Day" />
+                </div>
+
+                <div id="template-exercises-builder">
+                    <!-- Exercise builder will go here -->
+                </div>
+
+                <div class="form-row">
+                    <button onclick="addExerciseToTemplate()">Add Exercise</button>
+                    <button onclick="saveTemplate()">Save</button>
+                </div>
         </div>
 
         <div class="container" id="active-session-div" style="display: none;">

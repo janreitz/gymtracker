@@ -53,6 +53,42 @@ body {
     }
 }
 
+.close-btn {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 1px solid #f5c6cb;
+    background: #f8d7da;
+    font-size: 1rem;
+    font-weight: bold;
+    color: #721c24;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.25rem;
+    transition: all 0.2s ease;
+    box-sizing: border-box;
+    margin: 0.5rem;
+    line-height: 1;
+    min-width: auto;
+    min-height: auto;
+    /* Override any global button min-width */
+}
+
+.close-btn:hover {
+    background: #f1b0b7;
+    border-color: #f1b0b7;
+    color: #491217;
+}
+
+.close-btn:active {
+    background: #ea868f;
+    border-color: #e2818a;
+}
+
 .add-form {
     background: #e8f4fd;
     padding: 15px;
@@ -158,6 +194,7 @@ button:active {
     background: #f8f9fa;
     align-items: center;
     gap: 20px;
+    position: relative;
 }
 
 .container-header {
