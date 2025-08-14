@@ -122,11 +122,11 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
             render();
         },
     );
+    // Renders loading state
     render();
 }
 
 async function createMainDocument(username: string): Promise<void> {
-    console.log('Creating new main document');
     mainDocHandle = repo.create<GymLog>({
         completedSessions: {},
         sessionTemplates: [],
@@ -232,7 +232,7 @@ function registerSession(sessionHandle: DocHandle<Session>): void {
         d.currentSessionUrl = sessionHandle.url
     });
 
-    console.log('Started new session:', sessionHandle.url);
+    console.log('Set up session:', sessionHandle.url);
 }
 
 function isActive(participant: ParticipantInfo): boolean {
@@ -425,6 +425,7 @@ async function logSet(): Promise<void> {
 
 
 async function render(): Promise<void> {
+    console.log("Rendering")
     if (!mainDocHandle) {
         showLoginScreen();
         return;
