@@ -65,15 +65,15 @@
             </div>
         </div>
 
-        <div class="container" id="session-container">
-            <div id="session-setup-div">
+        <div id="management-div">
+            <div class="container" id="session-setup-div">
                 <h3 class="container-header">Start Session</h3>
                 <div style="display: flex; gap: 10px; margin-bottom: 15px;">
                     <button onclick="startNewSession()">New</button>
                     <button onclick="showTemplateSelector()">From Template</button>
                 </div>
 
-                <div class="container" id="template-selector">
+                <div class="container" id="template-selector" style="display: none;">
                     <h3 class="container-header">Select Template</h3>
                     <div id="template-list">
                         <!-- Templates will be populated here -->
@@ -92,97 +92,97 @@
                     <button id="join-session-btn" onclick="joinSessionBtnHandler()">Join</button>
                 </div>
             </div>
-            <div id="active-session-div" style="display: none;">
-                <div id="active-session-header" style="display: flex; align-items: center; gap: 10px;">
-                    <h2>Current Session</h2>
-                    <button id="copy-session-url-btn" onclick="copySessionUrl()">Copy Session Share URL</button>
-                    <button id="complete-session-btn" onclick="completeSession()">Complete Session</button>
-                </div>
 
-                <div>Date: <span id="session-date">-</span></div>
-                <div>Participants: <span id="participants">-</span></div>
+            <div class="container" id="template-container">
+                <h3 class="container-header">Template Setup</h3>
+                <button onclick="showTemplateCreator()">Create Template</button>
 
-                <div id="freeform-session-div" style="display: none;">
-                    <h3>Log Set</h3>
-                    <div class="form-row">
-                        <label>Exercise:</label>
-                        <input type="text" list="exercise-suggestions" placeholder="Start typing exercise name..."
-                            id="set-exercise" />
-                        <datalist id="exercise-suggestions">
-                            <!-- Populated dynamically -->
-                        </datalist>
-                    </div>
-                    <div class="form-row">
-                        <label>Performed By:</label>
-                        <select id="set-performed-by">
-                            <option value="">Select participant...</option>
-                        </select>
-                    </div>
-                    <div class="form-row">
-                        <label>Weight:</label>
-                        <input type="number" id="set-weight" placeholder="185" step="0.5" />
-                        <select id="weight-unit">
-                            <option value="kg" selected>Kg</option>
-                            <option value="lb">lb</option>
-                        </select>
-                    </div>
-                    <div class="form-row">
-                        <label>Reps:</label>
-                        <input type="number" id="set-reps" placeholder="8" />
-                    </div>
-                    <div class="form-row">
-                        <label>Duration:</label>
-                        <input type="number" id="set-duration" placeholder="30" />
-                        <select id="duration-unit">
-                            <option value="s">Seconds</option>
-                            <option value="m" selected>Minutes</option>
-                            <option value="h">Hours</option>
-                        </select>
-                    </div>
-                    <div class="form-row">
-                        <label>Notes:</label>
-                        <input type="text" id="set-notes" placeholder="Optional notes..." />
-                    </div>
-                    <div class="form-row">
-                        <button onclick="logSet()">Log Set</button>
-                    </div>
+                <div class="container" id="template-creator" style="display: none;">
+                    <h3 class="container-header">Create Workout Template</h2>
+                        <div class="form-row">
+                            <label>Template Name:</label>
+                            <input type="text" id="template-name-input" placeholder="Push Day" />
+                        </div>
 
+                        <div id="template-exercises-builder">
+                            <!-- Exercise builder will go here -->
+                        </div>
 
-                    <div id="exercises-container">
-                        <!-- Exercises will be rendered here -->
-                    </div>
-                </div>
-
-                <div id="template-session-div" style="display: none;">
-                    <div>Template: <span id="current-template-name">-</span></div>
-                    <div id="template-exercises-container">
-                        <!-- Template exercises will be rendered here -->
-                    </div>
+                        <button onclick="addExerciseToTemplate()">Add Exercise</button>
+                        <div style="margin-top: 20px;">
+                            <button onclick="saveTemplate()">Save Template</button>
+                            <button onclick="hideTemplateCreator()">Cancel</button>
+                        </div>
                 </div>
             </div>
         </div>
 
+        <div class="container" id="active-session-div" style="display: none;">
+            <div id="active-session-header" style="display: flex; align-items: center; gap: 10px;">
+                <h2>Current Session</h2>
+                <button id="copy-session-url-btn" onclick="copySessionUrl()">Copy Session Share URL</button>
+                <button id="complete-session-btn" onclick="completeSession()">Complete Session</button>
+            </div>
 
-        <div class="container" id="template-container">
-            <h3 class="container-header">Template Setup</h3>
-            <button onclick="showTemplateCreator()">Create Template</button>
+            <div>Date: <span id="session-date">-</span></div>
+            <div>Participants: <span id="participants">-</span></div>
 
-            <div class="container" id="template-creator">
-                <h3 class="container-header">Create Workout Template</h2>
-                    <div class="form-row">
-                        <label>Template Name:</label>
-                        <input type="text" id="template-name-input" placeholder="Push Day" />
-                    </div>
+            <div id="freeform-session-div" style="display: none;">
+                <h3>Log Set</h3>
+                <div class="form-row">
+                    <label>Exercise:</label>
+                    <input type="text" list="exercise-suggestions" placeholder="Start typing exercise name..."
+                        id="set-exercise" />
+                    <datalist id="exercise-suggestions">
+                        <!-- Populated dynamically -->
+                    </datalist>
+                </div>
+                <div class="form-row">
+                    <label>Performed By:</label>
+                    <select id="set-performed-by">
+                        <option value="">Select participant...</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <label>Weight:</label>
+                    <input type="number" id="set-weight" placeholder="185" step="0.5" />
+                    <select id="weight-unit">
+                        <option value="kg" selected>Kg</option>
+                        <option value="lb">lb</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <label>Reps:</label>
+                    <input type="number" id="set-reps" placeholder="8" />
+                </div>
+                <div class="form-row">
+                    <label>Duration:</label>
+                    <input type="number" id="set-duration" placeholder="30" />
+                    <select id="duration-unit">
+                        <option value="s">Seconds</option>
+                        <option value="m" selected>Minutes</option>
+                        <option value="h">Hours</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <label>Notes:</label>
+                    <input type="text" id="set-notes" placeholder="Optional notes..." />
+                </div>
+                <div class="form-row">
+                    <button onclick="logSet()">Log Set</button>
+                </div>
 
-                    <div id="template-exercises-builder">
-                        <!-- Exercise builder will go here -->
-                    </div>
 
-                    <button onclick="addExerciseToTemplate()">Add Exercise</button>
-                    <div style="margin-top: 20px;">
-                        <button onclick="saveTemplate()">Save Template</button>
-                        <button onclick="hideTemplateCreator()">Cancel</button>
-                    </div>
+                <div id="exercises-container">
+                    <!-- Exercises will be rendered here -->
+                </div>
+            </div>
+
+            <div id="template-session-div" style="display: none;">
+                <div>Template: <span id="current-template-name">-</span></div>
+                <div id="template-exercises-container">
+                    <!-- Template exercises will be rendered here -->
+                </div>
             </div>
         </div>
 

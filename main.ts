@@ -446,14 +446,14 @@ async function render(): Promise<void> {
     if (!sessionHandle || !sessionHandle.isReady()) {
         let activeSessionElement = document.getElementById('active-session-div');
         if (activeSessionElement) activeSessionElement.style.display = 'none';
-        let sessionSetupElement = document.getElementById('session-setup-div');
+        let sessionSetupElement = document.getElementById('management-div');
         if (sessionSetupElement) sessionSetupElement.style.display = 'inline-block';
         return;
     }
 
     let activeSessionElement = document.getElementById('active-session-div');
     if (activeSessionElement) activeSessionElement.style.display = 'inline-block';
-    let sessionSetupElement = document.getElementById('session-setup-div');
+    let sessionSetupElement = document.getElementById('management-div');
     if (sessionSetupElement) sessionSetupElement.style.display = 'none';
 
     const sessionDoc: Session = await sessionHandle.doc();
