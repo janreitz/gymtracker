@@ -79,8 +79,8 @@ declare global {
         copyMainDocumentUrl: () => void;
         showTemplateSelector: () => void;
         hideTemplateSelector: () => void;
-        showTemplateCreator: () => void;
-        hideTemplateCreator: () => void;
+        createTemplate: () => void;
+        stopEditingTemplate: () => void;
         addExerciseToTemplate: () => void;
         saveTemplate: () => void;
         loadTemplateFromUrl: () => void;
@@ -98,6 +98,7 @@ const repo = new Repo({
 
 let mainDocHandle: DocHandle<GymLog> | null = null;
 let sessionHandle: DocHandle<Session> | null = null;
+let editingTemplateHandle: DocHandle<SessionTemplate> | null = null;
 let templateExerciseCounter = 0;
 const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
 
@@ -445,6 +446,7 @@ async function render(): Promise<void> {
 
     document.getElementById('main-menu-div')!.style.display = 'none';
     document.getElementById('active-session-div')!.style.display = 'none';
+    document.getElementById('template-editor')!.style.display = 'none';
 
     if (sessionHandle && sessionHandle.isReady()) {
         document.getElementById('active-session-div')!.style.display = 'inline-block';
@@ -455,7 +457,8 @@ async function render(): Promise<void> {
     }
 
     // TODO editing workout plan
-    if (false) {
+    if (editingTemplateHandle) {
+        document.getElementById('template-editor')!.style.display = 'inline-block';
         return;
     }
 
@@ -743,20 +746,23 @@ function hideTemplateSelector(): void {
     }
 }
 
-function showTemplateCreator(): void {
-    const templateCreator = document.getElementById('template-creator');
-    if (templateCreator) {
-        templateCreator.style.display = 'block';
-        templateExerciseCounter = 0;
-        renderTemplateBuilder();
-    }
+async function createTemplate(): Promise<void> {
+    const templateNameInput = document.getElementById('new-template-name-input') as HTMLInputElement;
+    const name = templateNameInput.value.trim();
+
+    editingTemplateHandle = repo.create<SessionTemplate>();
+    editingTemplateHandle.change((d: SessionTemplate) => {
+        d.name = name
+    });
+
+    mainDocHandle!.change((d: GymLog) => {
+        d.sessionTemplates.push(editingTemplateHandle!.url)
+    })
 }
 
-function hideTemplateCreator(): void {
-    const templateCreator = document.getElementById('template-creator');
-    if (templateCreator) {
-        templateCreator.style.display = 'none';
-    }
+function stopEditingTemplate(): void {
+    editingTemplateHandle = null;
+    render();
 }
 
 async function renderTemplateList(): Promise<void> {
@@ -930,7 +936,7 @@ async function saveTemplate(): Promise<void> {
     });
 
     alert(`Template "${templateName}" created successfully!`);
-    hideTemplateCreator();
+    stopEditingTemplate();
 }
 
 async function loadTemplateFromUrl(): Promise<void> {
@@ -981,13 +987,6 @@ async function startSessionFromTemplate(templateUrl: AutomergeUrl): Promise<void
     });
 
     registerSession(sessionHandle);
-}
-
-function renderTemplateBuilder(): void {
-    const exercisesBuilder = document.getElementById('template-exercises-builder');
-    if (exercisesBuilder) {
-        exercisesBuilder.innerHTML = '';
-    }
 }
 
 function copyTemplateUrl(templateUrl: string): void {
@@ -1103,8 +1102,8 @@ window.copySessionUrl = copySessionUrl;
 window.copyMainDocumentUrl = copyMainDocumentUrl;
 window.showTemplateSelector = showTemplateSelector;
 window.hideTemplateSelector = hideTemplateSelector;
-window.showTemplateCreator = showTemplateCreator;
-window.hideTemplateCreator = hideTemplateCreator;
+window.createTemplate = createTemplate;
+window.stopEditingTemplate = stopEditingTemplate;
 window.addExerciseToTemplate = addExerciseToTemplate;
 window.saveTemplate = saveTemplate;
 window.loadTemplateFromUrl = loadTemplateFromUrl;
