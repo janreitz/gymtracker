@@ -75,15 +75,14 @@
                     <button onclick="showTemplateCreator()">Create Template</button>
                 </div>
 
-                <div id="template-selector"
-                    style="display: none; margin-bottom: 15px; padding: 15px; border: 2px solid #ddd; border-radius: 8px;">
-                    <h3>Select Template</h3>
+                <div class="container" id="template-selector">
+                    <h3 class="container-header">Select Template</h3>
                     <div id="template-list">
                         <!-- Templates will be populated here -->
                     </div>
                     <div style="margin-top: 10px;">
                         <label>Load Template URL:</label>
-                        <input type="text" id="template-url-input" placeholder="automerge:..." style="width: 300px;" />
+                        <input type="text" id="template-url-input" placeholder="automerge:..." />
                         <button onclick="loadTemplateFromUrl()">Load Template</button>
                     </div>
                     <button onclick="hideTemplateSelector()" style="margin-top: 10px;">Cancel</button>
