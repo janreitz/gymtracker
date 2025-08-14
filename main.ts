@@ -162,7 +162,7 @@ async function loadExistingDocument(): Promise<void> {
 async function createNewDocument(): Promise<void> {
     const usernameInput = document.getElementById('new-username-input') as HTMLInputElement;
 
-    if (!usernameInput) {
+    if (!usernameInput || usernameInput.value.trim().length === 0) {
         alert('Please enter both username and passphrase');
         return;
     }
