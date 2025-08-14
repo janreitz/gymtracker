@@ -684,6 +684,11 @@ async function showDebugInfo(): Promise<void> {
     if (sessionHandle) {
         debugInfo.currentSession = await sessionHandle.doc();
         debugInfo.currentSessionUrl = sessionHandle.url;
+
+        if (debugInfo.currentSession.template) {
+            const templateHandle = await repo.find<SessionTemplate>(debugInfo.currentSession.template);
+            debugInfo.currentTemplate = await templateHandle.doc();
+        }
     }
 
     if (Object.keys(debugInfo).length === 0) {
