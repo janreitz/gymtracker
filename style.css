@@ -142,6 +142,10 @@ button:active {
     gap: 20px;
 }
 
+.container-header {
+    margin-top: 0;
+}
+
 /* User info section responsive */
 #user-info {
     flex-wrap: wrap;
