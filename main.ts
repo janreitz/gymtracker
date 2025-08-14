@@ -28,6 +28,7 @@ interface Session {
     exercises: Record<string, Exercise>; // name -> Exercise
     startedAt: string;
     completedAt?: string;
+    template: AutomergeUrl | null;
 }
 
 // Templates for workout plans
@@ -97,7 +98,6 @@ const repo = new Repo({
 
 let mainDocHandle: DocHandle<GymLog> | null = null;
 let sessionHandle: DocHandle<Session> | null = null;
-let currentTemplateHandle: DocHandle<SessionTemplate> | null = null;
 let templateExerciseCounter = 0;
 const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
 
@@ -192,7 +192,8 @@ async function startNewSession(): Promise<void> {
             }
         },
         exercises: {},
-        startedAt: now
+        startedAt: now,
+        template: null,
     });
     registerSession(sessionHandle);
 }
@@ -238,7 +239,6 @@ function isActive(participant: ParticipantInfo): boolean {
     return participant.leftAt === null;
 }
 
-// Get active participants
 function getActiveParticipants(session: Session): string[] {
     return Object.entries(session.participants)
         .filter(([_, info]) => isActive(info))
@@ -264,7 +264,8 @@ async function completeSession(): Promise<void> {
             participants: sessionDoc.participants,
             exercises: sessionDoc.exercises, // I'm pretty sure no deep copying is neede, because docs are references to immutable values
             startedAt: sessionDoc.startedAt,
-            completedAt: now
+            completedAt: now,
+            template: sessionDoc.template,
         };
         d.currentSessionUrl = null
     });
@@ -276,7 +277,6 @@ async function completeSession(): Promise<void> {
     }
 
     sessionHandle = null;
-    currentTemplateHandle = null;
     console.log('Session completed and archived');
 }
 
@@ -456,26 +456,115 @@ async function render(): Promise<void> {
     if (sessionSetupElement) sessionSetupElement.style.display = 'none';
 
     const sessionDoc: Session = await sessionHandle.doc();
-    updateSessionInfo(sessionDoc);
+    renderSession(gymLog, sessionDoc);
+}
 
-    // Show template-based UI if we have a current template
-    if (currentTemplateHandle && currentTemplateHandle.isReady()) {
-        let templateSessionElement = document.getElementById('template-session-div');
-        if (templateSessionElement) templateSessionElement.style.display = 'inline-block';
-        let activeSessionElement = document.getElementById('freeform-session-div');
-        if (activeSessionElement) activeSessionElement.style.display = 'none';
+async function renderSession(gymLog: GymLog, session: Session): Promise<void> {
+    updateSessionInfo(session);
 
-        await renderTemplateBasedSession(sessionDoc);
+    if (session.template) {
+        const templateHandle = await repo.find<SessionTemplate>(session.template!);
+        const template = await templateHandle.doc();
+        renderTemplateBasedSession(gymLog, session, template);
     } else {
-        let templateSessionElement = document.getElementById('template-session-div');
-        if (templateSessionElement) templateSessionElement.style.display = 'none';
-        let activeSessionElement = document.getElementById('freeform-session-div');
-        if (activeSessionElement) activeSessionElement.style.display = 'inline-block';
-        renderFreeFormSession(gymLog, sessionDoc);
+        renderFreeFormSession(gymLog, session);
     }
 }
 
+function renderTemplateBasedSession(mainDoc: GymLog, session: Session, templateDoc: SessionTemplate) {
+
+    document.getElementById('template-session-div')!.style.display = 'inline-block';;
+    document.getElementById('freeform-session-div')!.style.display = 'none';
+    document.getElementById('current-template-name')!.textContent = templateDoc.name;
+
+    // Render template exercises in checkbox style
+    const container = document.getElementById('template-exercises-container')!;
+    container.innerHTML = '';
+
+    Object.entries(templateDoc.exercises).forEach(([exerciseName, exerciseTemplate]) => {
+        const exerciseDiv = document.createElement('div');
+        exerciseDiv.className = 'template-exercise-container';
+        exerciseDiv.style.cssText = 'margin: 20px 0; padding: 15px; border: 2px solid #ddd; border-radius: 8px; background: #f9f9f9;';
+
+        let html = `<h3>${exerciseName}</h3>`;
+
+        // Get completed sets for this exercise
+        const completedSets = session.exercises[exerciseName]?.sets || [];
+
+        exerciseTemplate.sets.forEach((setTemplate, setIndex) => {
+            const setId = `${exerciseName}-set-${setIndex}`;
+            const isCompleted = setIndex < completedSets.length;
+
+            html += `
+                <div class="template-set" style="margin: 10px 0; padding: 15px; border: 1px solid ${isCompleted ? '#28a745' : '#ccc'}; border-radius: 5px; background: ${isCompleted ? '#d4edda' : 'white'};">
+                    <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 10px;">
+                        <input type="checkbox" id="checkbox-${setId}" ${isCompleted ? 'checked disabled' : ''} 
+                               onchange="logTemplatedSet('${setId}', this.checked)" 
+                               style="transform: scale(1.5);" />
+                        <label for="checkbox-${setId}" style="font-weight: bold; ${isCompleted ? 'text-decoration: line-through; color: #6c757d;' : ''}">
+                            Set ${setIndex + 1}: ${formatTemplateSetInfo(setTemplate)}
+                        </label>
+                    </div>
+                    
+                    ${!isCompleted ? `
+                        <div id="inputs-${setId}" style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap; margin-left: 30px;">
+                            ${setTemplate.weight ? `
+                                <div>
+                                    <label>Weight:</label>
+                                    <input type="number" id="weight-${setId}" value="${setTemplate.weight}" step="0.5" style="width: 80px; margin-left: 5px;" />
+                                    <span>kg</span>
+                                </div>
+                            ` : ''}
+                            
+                            ${setTemplate.reps ? `
+                                <div>
+                                    <label>Reps:</label>
+                                    <input type="number" id="reps-${setId}" value="${setTemplate.reps}" style="width: 60px; margin-left: 5px;" />
+                                </div>
+                            ` : ''}
+                            
+                            ${setTemplate.duration_seconds ? `
+                                <div>
+                                    <label>Duration:</label>
+                                    <input type="number" id="duration-${setId}" value="${Math.floor(setTemplate.duration_seconds / 60)}" style="width: 80px; margin-left: 5px;" />
+                                    <span>minutes</span>
+                                </div>
+                            ` : ''}
+                            
+                            <div>
+                                <label>Notes:</label>
+                                <input type="text" id="notes-${setId}" value="${setTemplate.notes || ''}" placeholder="Optional notes..." style="width: 200px; margin-left: 5px;" />
+                            </div>
+                            
+                            <div>
+                                <label>Performed by:</label>
+                                <select id="performer-${setId}" style="margin-left: 5px;">
+                                    ${generateParticipantOptions(session, mainDoc.userId)}
+                                </select>
+                            </div>
+                        </div>
+                    ` : `
+                        <div style="margin-left: 30px; color: #6c757d; font-style: italic;">
+                            Completed: ${formatCompletedSet(completedSets[setIndex])}
+                            by ${session.participants[completedSets[setIndex].performedBy]?.displayName}
+                            at ${new Date(completedSets[setIndex].loggedAt).toLocaleTimeString()}
+                        </div>
+                    `}
+                </div>
+            `;
+        });
+
+        exerciseDiv.innerHTML = html;
+        container.appendChild(exerciseDiv);
+    });
+}
+
+
 function renderFreeFormSession(gymLog: GymLog, sessionDoc: Session) {
+
+    document.getElementById('template-session-div')!.style.display = 'none';
+    document.getElementById('freeform-session-div')!.style.display = 'inline-block';
+
     // Update exercise suggestions from completed sessions
     const exerciseInput = document.getElementById('set-exercise') as HTMLInputElement | null;
     const exerciseDatalist = document.getElementById('exercise-suggestions') as HTMLDataListElement | null;
@@ -630,7 +719,6 @@ function clearData(): void {
 
         sessionHandle = null;
         mainDocHandle = null;
-        currentTemplateHandle = null;
         render();
     }
 }
@@ -872,31 +960,23 @@ async function loadTemplateFromUrl(): Promise<void> {
 }
 
 async function startSessionFromTemplate(templateUrl: AutomergeUrl): Promise<void> {
-    try {
-        currentTemplateHandle = await repo.find<SessionTemplate>(templateUrl);
-        await currentTemplateHandle.whenReady();
+    const doc = await mainDocHandle!.doc();
+    const now = new Date().toISOString();
 
-        const doc = await mainDocHandle!.doc();
-        const now = new Date().toISOString();
+    sessionHandle = repo.create<Session>({
+        participants: {
+            [doc.userId]: {
+                displayName: doc.displayName,
+                joinedAt: now,
+                leftAt: null
+            }
+        },
+        exercises: {},
+        startedAt: now,
+        template: templateUrl,
+    });
 
-        sessionHandle = repo.create<Session>({
-            participants: {
-                [doc.userId]: {
-                    displayName: doc.displayName,
-                    joinedAt: now,
-                    leftAt: null
-                }
-            },
-            exercises: {},
-            startedAt: now
-        });
-
-        registerSession(sessionHandle);
-        hideTemplateSelector();
-    } catch (error) {
-        alert('Could not start session from template');
-        console.error(error);
-    }
+    registerSession(sessionHandle);
 }
 
 function renderTemplateBuilder(): void {
@@ -911,98 +991,6 @@ function copyTemplateUrl(templateUrl: string): void {
         alert('Template URL copied to clipboard!');
     }).catch((_err: unknown) => {
         prompt('Copy this template URL:', templateUrl);
-    });
-}
-
-// Template-based session rendering and logging
-async function renderTemplateBasedSession(sessionDoc: Session): Promise<void> {
-    const templateDoc = await currentTemplateHandle!.doc();
-    const mainDoc = await mainDocHandle!.doc();
-
-    const templateNameElement = document.getElementById('current-template-name');
-    if (templateNameElement) {
-        templateNameElement.textContent = templateDoc.name;
-    }
-
-    // Render template exercises in checkbox style
-    const container = document.getElementById('template-exercises-container')!;
-    container.innerHTML = '';
-
-    Object.entries(templateDoc.exercises).forEach(([exerciseName, exerciseTemplate]) => {
-        const exerciseDiv = document.createElement('div');
-        exerciseDiv.className = 'template-exercise-container';
-        exerciseDiv.style.cssText = 'margin: 20px 0; padding: 15px; border: 2px solid #ddd; border-radius: 8px; background: #f9f9f9;';
-
-        let html = `<h3>${exerciseName}</h3>`;
-
-        // Get completed sets for this exercise
-        const completedSets = sessionDoc.exercises[exerciseName]?.sets || [];
-
-        exerciseTemplate.sets.forEach((setTemplate, setIndex) => {
-            const setId = `${exerciseName}-set-${setIndex}`;
-            const isCompleted = setIndex < completedSets.length;
-
-            html += `
-                <div class="template-set" style="margin: 10px 0; padding: 15px; border: 1px solid ${isCompleted ? '#28a745' : '#ccc'}; border-radius: 5px; background: ${isCompleted ? '#d4edda' : 'white'};">
-                    <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 10px;">
-                        <input type="checkbox" id="checkbox-${setId}" ${isCompleted ? 'checked disabled' : ''} 
-                               onchange="logTemplatedSet('${setId}', this.checked)" 
-                               style="transform: scale(1.5);" />
-                        <label for="checkbox-${setId}" style="font-weight: bold; ${isCompleted ? 'text-decoration: line-through; color: #6c757d;' : ''}">
-                            Set ${setIndex + 1}: ${formatTemplateSetInfo(setTemplate)}
-                        </label>
-                    </div>
-                    
-                    ${!isCompleted ? `
-                        <div id="inputs-${setId}" style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap; margin-left: 30px;">
-                            ${setTemplate.weight ? `
-                                <div>
-                                    <label>Weight:</label>
-                                    <input type="number" id="weight-${setId}" value="${setTemplate.weight}" step="0.5" style="width: 80px; margin-left: 5px;" />
-                                    <span>kg</span>
-                                </div>
-                            ` : ''}
-                            
-                            ${setTemplate.reps ? `
-                                <div>
-                                    <label>Reps:</label>
-                                    <input type="number" id="reps-${setId}" value="${setTemplate.reps}" style="width: 60px; margin-left: 5px;" />
-                                </div>
-                            ` : ''}
-                            
-                            ${setTemplate.duration_seconds ? `
-                                <div>
-                                    <label>Duration:</label>
-                                    <input type="number" id="duration-${setId}" value="${Math.floor(setTemplate.duration_seconds / 60)}" style="width: 80px; margin-left: 5px;" />
-                                    <span>minutes</span>
-                                </div>
-                            ` : ''}
-                            
-                            <div>
-                                <label>Notes:</label>
-                                <input type="text" id="notes-${setId}" value="${setTemplate.notes || ''}" placeholder="Optional notes..." style="width: 200px; margin-left: 5px;" />
-                            </div>
-                            
-                            <div>
-                                <label>Performed by:</label>
-                                <select id="performer-${setId}" style="margin-left: 5px;">
-                                    ${generateParticipantOptions(sessionDoc, mainDoc.userId)}
-                                </select>
-                            </div>
-                        </div>
-                    ` : `
-                        <div style="margin-left: 30px; color: #6c757d; font-style: italic;">
-                            Completed: ${formatCompletedSet(completedSets[setIndex])}
-                            by ${sessionDoc.participants[completedSets[setIndex].performedBy]?.displayName}
-                            at ${new Date(completedSets[setIndex].loggedAt).toLocaleTimeString()}
-                        </div>
-                    `}
-                </div>
-            `;
-        });
-
-        exerciseDiv.innerHTML = html;
-        container.appendChild(exerciseDiv);
     });
 }
 
