@@ -66,9 +66,9 @@ declare global {
     interface Window {
         Automerge: typeof Automerge;
         repo: Repo;
+        logout: () => Promise<void>;
         loadExistingDocument: () => Promise<void>;
         createNewDocument: () => Promise<void>;
-        showLoginScreen: () => void;
         startNewSession: () => void;
         joinSessionBtnHandler: () => void;
         logSet: () => void;
@@ -168,6 +168,11 @@ async function createNewDocument(): Promise<void> {
         return;
     }
     createMainDocument(usernameInput.value.trim());
+}
+
+function logout(): void {
+    mainDocHandle = null;
+    render();
 }
 
 function copySessionUrl(): void {
@@ -427,13 +432,20 @@ async function logSet(): Promise<void> {
 
 async function render(): Promise<void> {
     console.log("Rendering")
+    document.getElementById('user-setup')!.style.display = 'none';
+    document.getElementById('main-menu-div')!.style.display = 'none';
+    document.getElementById('active-session-div')!.style.display = 'none';
+    document.getElementById('template-editor')!.style.display = 'none';
+    document.getElementById('loading-screen')!.style.display = 'none';
+    document.getElementById('app-content')!.style.display = 'none';
+
     if (!mainDocHandle) {
-        showLoginScreen();
+        document.getElementById('user-setup')!.style.display = 'block';
         return;
     }
 
     if (!mainDocHandle.isReady()) {
-        showLoadingScreen();
+        renderLoadingScreen();
         return;
     }
 
@@ -444,9 +456,7 @@ async function render(): Promise<void> {
     document.getElementById('current-user')!.textContent = gymLog.displayName;;
     (document.getElementById('main-document-url') as HTMLInputElement).value = mainDocHandle.url;
 
-    document.getElementById('main-menu-div')!.style.display = 'none';
-    document.getElementById('active-session-div')!.style.display = 'none';
-    document.getElementById('template-editor')!.style.display = 'none';
+
 
     if (sessionHandle && sessionHandle.isReady()) {
         document.getElementById('active-session-div')!.style.display = 'inline-block';
@@ -458,11 +468,18 @@ async function render(): Promise<void> {
 
     // TODO editing workout plan
     if (editingTemplateHandle) {
-        document.getElementById('template-editor')!.style.display = 'inline-block';
+        const editingTemplate = editingTemplateHandle.doc();
+        renderTemplateEditor(editingTemplate);
         return;
     }
 
     document.getElementById('main-menu-div')!.style.display = 'inline-block';
+}
+
+async function renderTemplateEditor(template: SessionTemplate): Promise<void> {
+    document.getElementById('template-editor')!.style.display = 'inline-block';
+
+
 }
 
 async function renderSession(gymLog: GymLog, session: Session): Promise<void> {
@@ -631,23 +648,9 @@ function renderFreeFormSession(gymLog: GymLog, sessionDoc: Session) {
     }
 }
 
-// State transition functions
-function showLoginScreen(): void {
+
+function renderLoadingScreen(message: string = 'Loading your gym data...'): void {
     const loadingScreen = document.getElementById('loading-screen');
-    const userSetup = document.getElementById('user-setup');
-    const appContent = document.getElementById('app-content');
-
-    if (loadingScreen) loadingScreen.style.display = 'none';
-    if (userSetup) userSetup.style.display = 'block';
-    if (appContent) appContent.style.display = 'none';
-
-    console.log('Showing login screen');
-}
-
-function showLoadingScreen(message: string = 'Loading your gym data...'): void {
-    const loadingScreen = document.getElementById('loading-screen');
-    const userSetup = document.getElementById('user-setup');
-    const appContent = document.getElementById('app-content');
 
     if (loadingScreen) {
         loadingScreen.innerHTML = `
@@ -657,10 +660,6 @@ function showLoadingScreen(message: string = 'Loading your gym data...'): void {
         `;
         loadingScreen.style.display = 'block';
     }
-    if (userSetup) userSetup.style.display = 'none';
-    if (appContent) appContent.style.display = 'none';
-
-    console.log('Showing loading screen:', message);
 }
 
 function showLoggedInApp(): void {
@@ -1091,8 +1090,8 @@ function formatCompletedSet(completedSet: ExerciseSet): string {
 // Make functions globally available for onclick handlers
 window.loadExistingDocument = loadExistingDocument;
 window.createNewDocument = createNewDocument;
-window.showLoginScreen = showLoginScreen;
 window.startNewSession = startNewSession;
+window.logout = logout;
 window.joinSessionBtnHandler = joinSessionBtnHandler;
 window.logSet = logSet;
 window.showDebugInfo = showDebugInfo;

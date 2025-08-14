@@ -57,11 +57,12 @@
 
     <div id="app-content" style="display: none;">
         <div class="container" id="user-info">
-            <div>User: <span id="current-user">-</span> <button onclick="showLoginScreen()">Change</button></div>
+            <div>User: <span id="current-user">-</span> </div>
             <div style="flex: 1; display: flex; align-items: center; gap: 10px;">
                 <label>Document URL:</label>
                 <input type="text" id="main-document-url" readonly />
                 <button onclick="copyMainDocumentUrl()">Copy</button>
+                <button onclick="logout()">Logout</button>
             </div>
         </div>
 
