@@ -61,15 +61,32 @@ body {
 
 .form-row {
     margin: 8px 0;
-    display: flex;
     align-items: center;
     gap: 10px;
 }
 
 .form-row label {
+    font-size: 14px;
     font-weight: bold;
-    min-width: 100px;
+    white-space: nowrap;
     flex-shrink: 0;
+}
+
+/* Base styles for all inputs */
+input[type="text"] {
+    padding: 8px;
+    font-family: monospace;
+    font-size: 12px;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+}
+
+/* Read-only specific styles */
+input[type="text"]:read-only {
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+    color: #6c757d;
+    cursor: default;
 }
 
 .form-row input,
@@ -148,7 +165,6 @@ button:active {
 
 /* User info section responsive */
 #user-info {
-    flex-wrap: wrap;
     display: flex;
 }
 
