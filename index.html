@@ -121,7 +121,6 @@
             <div id="active-session-header" style="display: flex; align-items: center; gap: 10px;">
                 <h2>Current Session</h2>
                 <button id="copy-session-url-btn" onclick="copySessionUrl()">Copy Session Share URL</button>
-                <button id="complete-session-btn" onclick="completeSession()">Complete Session</button>
             </div>
 
             <div>Date: <span id="session-date">-</span></div>
@@ -170,8 +169,9 @@
                 </div>
                 <div class="form-row">
                     <button onclick="logSet()">Log Set</button>
+                    <button id="complete-session-btn" style="background: #28a745" onclick="completeSession()">Complete
+                        Session</button>
                 </div>
-
 
                 <div id="exercises-container">
                     <!-- Exercises will be rendered here -->
@@ -183,6 +183,8 @@
                 <div id="template-exercises-container">
                     <!-- Template exercises will be rendered here -->
                 </div>
+                <button id="complete-session-btn" style="background: #28a745" onclick="completeSession()">Complete
+                    Session</button>
             </div>
         </div>
 

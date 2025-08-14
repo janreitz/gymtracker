@@ -596,33 +596,29 @@ function renderFreeFormSession(gymLog: GymLog, sessionDoc: Session) {
             const exerciseDiv = document.createElement('div');
             exerciseDiv.className = 'exercise';
 
-            let html = `<h3>${exerciseName}</h3>`;
+            let html = `<h3 class="container-header">${exerciseName}</h3>`;
 
-            if (exerciseData.sets && exerciseData.sets.length > 0) {
-                exerciseData.sets.forEach((set, index) => {
-                    const setInfo = formatCompletedSet(set);
+            exerciseData.sets.forEach((set, index) => {
+                const setInfo = formatCompletedSet(set);
 
-                    // Show performedBy if different from loggedBy
-                    const performedByName: string = sessionDoc.participants[set.performedBy].displayName;
-                    const loggedByName: string = sessionDoc.participants[set.loggedBy].displayName;
-                    const performedInfo = performedByName && performedByName !== loggedByName
-                        ? ` (logged by ${loggedByName}) `
-                        : '';
+                // Show performedBy if different from loggedBy
+                const performedByName: string = sessionDoc.participants[set.performedBy].displayName;
+                const loggedByName: string = sessionDoc.participants[set.loggedBy].displayName;
+                const performedInfo = performedByName && performedByName !== loggedByName
+                    ? ` (logged by ${loggedByName}) `
+                    : '';
 
-                    html += `
+                html += `
                                 <div class="set">
                                     <span>Set ${index + 1}: ${setInfo}${performedInfo}</span>
                                     <span>${performedByName} @ ${new Date(set.loggedAt).toLocaleTimeString()}</span>
                                 </div>
                             `;
 
-                    if (set.notes) {
-                        html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
-                    }
-                });
-            } else {
-                html += '<div style="color: #999;">No sets logged yet</div>';
-            }
+                if (set.notes) {
+                    html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
+                }
+            });
 
             exerciseDiv.innerHTML = html;
             container.appendChild(exerciseDiv);
