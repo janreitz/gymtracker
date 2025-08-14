@@ -9,7 +9,8 @@ body {
 @media (max-width: 768px) {
     body {
         padding: 10px;
-        font-size: 16px; /* Prevent zoom on iOS */
+        font-size: 16px;
+        /* Prevent zoom on iOS */
     }
 }
 
@@ -44,7 +45,7 @@ body {
         flex-direction: column;
         gap: 2px;
     }
-    
+
     .set span:last-child {
         font-size: 0.9em;
         color: #666;
@@ -76,7 +77,8 @@ body {
     flex: 1;
     min-width: 0;
     padding: 8px;
-    font-size: 16px; /* Prevent zoom on iOS */
+    font-size: 16px;
+    /* Prevent zoom on iOS */
     border: 1px solid #ccc;
     border-radius: 3px;
 }
@@ -88,11 +90,11 @@ body {
         align-items: stretch;
         gap: 5px;
     }
-    
+
     .form-row label {
         min-width: unset;
     }
-    
+
     .form-row input,
     .form-row select {
         width: 100%;
@@ -109,7 +111,8 @@ button {
     border-radius: 3px;
     background: #007bff;
     color: white;
-    min-height: 44px; /* Touch target size */
+    min-height: 44px;
+    /* Touch target size */
 }
 
 button:hover {
@@ -129,8 +132,19 @@ button:active {
     }
 }
 
+.container {
+    border: 2px solid #ddd;
+    border-radius: 8px;
+    padding: 15px;
+    margin-bottom: 20px;
+    background: #f8f9fa;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
 /* User info section responsive */
-.user-info {
+#user-info {
     flex-wrap: wrap;
 }
 
@@ -139,11 +153,11 @@ button:active {
         flex-direction: column;
         gap: 10px;
     }
-    
-    .user-info > div {
+
+    .user-info>div {
         width: 100%;
     }
-    
+
     .user-info input[readonly] {
         font-size: 12px;
     }
@@ -154,7 +168,7 @@ button:active {
     .session-header {
         padding: 15px 10px;
     }
-    
+
     #active-session-div h2,
     #session-setup-div h2 {
         margin-top: 0;
@@ -175,7 +189,7 @@ button:active {
     .debug {
         font-size: 10px;
     }
-    
+
     #debug-output {
         overflow-x: auto;
     }
@@ -183,17 +197,23 @@ button:active {
 
 /* General mobile improvements */
 @media (max-width: 768px) {
-    h1, h2, h3 {
+
+    h1,
+    h2,
+    h3 {
         margin: 15px 0 10px 0;
     }
-    
+
     /* Better spacing for mobile */
-    .add-form, .session-header, .exercise {
+    .add-form,
+    .session-header,
+    .exercise {
         margin: 15px 0;
     }
-    
+
     /* Ensure minimum touch targets */
-    select, input {
+    select,
+    input {
         min-height: 44px;
         box-sizing: border-box;
     }
