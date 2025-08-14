@@ -62,7 +62,7 @@
                 <label style="font-size: 14px; font-weight: bold; white-space: nowrap;">Document URL:</label>
                 <input type="text" id="main-document-url" readonly
                     style="flex: 1; padding: 8px; font-family: monospace; font-size: 12px; background: #f8f9fa; border: 1px solid #dee2e6; color: #6c757d; cursor: default;" />
-                <button onclick="copyMainDocumentUrl()" style="padding: 8px 12px; font-size: 14px;">Copy</button>
+                <button onclick="copyMainDocumentUrl()">Copy</button>
             </div>
         </div>
 
@@ -165,24 +165,23 @@
                 </div>
             </div>
 
-            <div id="template-creator"
-                style="display: none; margin: 20px 0; padding: 20px; border: 2px solid #ddd; border-radius: 8px;">
-                <h2>Create Workout Template</h2>
-                <div class="form-row">
-                    <label>Template Name:</label>
-                    <input type="text" id="template-name-input" placeholder="Push Day" />
-                </div>
+            <div class="container" id="template-creator">
+                <h3 class="container-header">Create Workout Template</h2>
+                    <div class="form-row">
+                        <label>Template Name:</label>
+                        <input type="text" id="template-name-input" placeholder="Push Day" />
+                    </div>
 
-                <h3>Exercises</h3>
-                <div id="template-exercises-builder">
-                    <!-- Exercise builder will go here -->
-                </div>
+                    <h3>Exercises</h3>
+                    <div id="template-exercises-builder">
+                        <!-- Exercise builder will go here -->
+                    </div>
 
-                <button onclick="addExerciseToTemplate()">Add Exercise</button>
-                <div style="margin-top: 20px;">
-                    <button onclick="saveTemplate()">Save Template</button>
-                    <button onclick="hideTemplateCreator()">Cancel</button>
-                </div>
+                    <button onclick="addExerciseToTemplate()">Add Exercise</button>
+                    <div style="margin-top: 20px;">
+                        <button onclick="saveTemplate()">Save Template</button>
+                        <button onclick="hideTemplateCreator()">Cancel</button>
+                    </div>
             </div>
         </div>
 
