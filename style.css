@@ -138,7 +138,6 @@ button:active {
     padding: 15px;
     margin-bottom: 20px;
     background: #f8f9fa;
-    display: flex;
     align-items: center;
     gap: 20px;
 }
@@ -146,6 +145,7 @@ button:active {
 /* User info section responsive */
 #user-info {
     flex-wrap: wrap;
+    display: flex;
 }
 
 @media (max-width: 768px) {
