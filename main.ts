@@ -460,14 +460,14 @@ async function render(): Promise<void> {
 
     // Show template-based UI if we have a current template
     if (currentTemplateHandle && currentTemplateHandle.isReady()) {
-        let templateSessionElement = document.getElementById('template-based-session-div');
+        let templateSessionElement = document.getElementById('template-session-div');
         if (templateSessionElement) templateSessionElement.style.display = 'inline-block';
         let activeSessionElement = document.getElementById('freeform-session-div');
         if (activeSessionElement) activeSessionElement.style.display = 'none';
 
         await renderTemplateBasedSession(sessionDoc);
     } else {
-        let templateSessionElement = document.getElementById('template-based-session-div');
+        let templateSessionElement = document.getElementById('template-session-div');
         if (templateSessionElement) templateSessionElement.style.display = 'none';
         let activeSessionElement = document.getElementById('freeform-session-div');
         if (activeSessionElement) activeSessionElement.style.display = 'inline-block';

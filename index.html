@@ -75,8 +75,9 @@
                     <button onclick="showTemplateSelector()">Start Session from Template</button>
                     <button onclick="showTemplateCreator()">Create Template</button>
                 </div>
-                
-                <div id="template-selector" style="display: none; margin-bottom: 15px; padding: 15px; border: 2px solid #ddd; border-radius: 8px;">
+
+                <div id="template-selector"
+                    style="display: none; margin-bottom: 15px; padding: 15px; border: 2px solid #ddd; border-radius: 8px;">
                     <h3>Select Template</h3>
                     <div id="template-list">
                         <!-- Templates will be populated here -->
@@ -97,112 +98,104 @@
                 </div>
             </div>
             <div id="active-session-div" style="display: none;">
-                <h2>Current Session</h2>
+                <div id="active-session-header" style="display: flex; align-items: center; gap: 10px;">
+                    <h2>Current Session</h2>
+                    <button id="copy-session-url-btn" onclick="copySessionUrl()">Copy Session Share URL</button>
+                    <button id="complete-session-btn" onclick="completeSession()">Complete Session</button>
+                </div>
+
                 <div>Date: <span id="session-date">-</span></div>
                 <div>Participants: <span id="participants">-</span></div>
-                <button id="copy-session-url-btn" onclick="copySessionUrl()">Copy Session Share
+
+                <div id="freeform-session-div" style="display: none;">
+                    <h3>Log Set</h3>
+                    <div class="form-row">
+                        <label>Exercise:</label>
+                        <input type="text" list="exercise-suggestions" placeholder="Start typing exercise name..."
+                            id="set-exercise" />
+                        <datalist id="exercise-suggestions">
+                            <!-- Populated dynamically -->
+                        </datalist>
+                    </div>
+                    <div class="form-row">
+                        <label>Performed By:</label>
+                        <select id="set-performed-by">
+                            <option value="">Select participant...</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label>Weight:</label>
+                        <input type="number" id="set-weight" placeholder="185" step="0.5" />
+                        <select id="weight-unit">
+                            <option value="kg" selected>Kg</option>
+                            <option value="lb">lb</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label>Reps:</label>
+                        <input type="number" id="set-reps" placeholder="8" />
+                    </div>
+                    <div class="form-row">
+                        <label>Duration:</label>
+                        <input type="number" id="set-duration" placeholder="30" />
+                        <select id="duration-unit">
+                            <option value="s">Seconds</option>
+                            <option value="m" selected>Minutes</option>
+                            <option value="h">Hours</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label>Notes:</label>
+                        <input type="text" id="set-notes" placeholder="Optional notes..." />
+                    </div>
+                    <div class="form-row">
+                        <button onclick="logSet()">Log Set</button>
+                    </div>
+
+
+                    <div id="exercises-container">
+                        <!-- Exercises will be rendered here -->
+                    </div>
+                </div>
+
+                <div id="template-session-div" style="display: none;">
+                    <div>Template: <span id="current-template-name">-</span></div>
+                    <div id="template-exercises-container">
+                        <!-- Template exercises will be rendered here -->
+                    </div>
+                </div>
+            </div>
+
+            <div id="template-creator"
+                style="display: none; margin: 20px 0; padding: 20px; border: 2px solid #ddd; border-radius: 8px;">
+                <h2>Create Workout Template</h2>
+                <div class="form-row">
+                    <label>Template Name:</label>
+                    <input type="text" id="template-name-input" placeholder="Push Day" />
+                </div>
+
+                <h3>Exercises</h3>
+                <div id="template-exercises-builder">
+                    <!-- Exercise builder will go here -->
+                </div>
+
+                <button onclick="addExerciseToTemplate()">Add Exercise</button>
+                <div style="margin-top: 20px;">
+                    <button onclick="saveTemplate()">Save Template</button>
+                    <button onclick="hideTemplateCreator()">Cancel</button>
+                </div>
+            </div>
+
+            <div class="debug">
+                <h3>Debug Info</h3>
+                <button onclick="showDebugInfo()">Show Current Document</button>
+                <button onclick="clearData()">Clear All Data</button>
+                <button id="copy-session-url" onclick="copySessionUrl()" style="display: none;">Copy Session
                     URL</button>
-                <button id="complete-session-btn" onclick="completeSession()">Complete
-                    Session</button>
-
-                <h3>Log Set</h3>
-                <div class="form-row">
-                    <label>Exercise:</label>
-                    <input type="text" list="exercise-suggestions" placeholder="Start typing exercise name..."
-                        id="set-exercise" />
-                    <datalist id="exercise-suggestions">
-                        <!-- Populated dynamically -->
-                    </datalist>
-                </div>
-                <div class="form-row">
-                    <label>Performed By:</label>
-                    <select id="set-performed-by">
-                        <option value="">Select participant...</option>
-                    </select>
-                </div>
-                <div class="form-row">
-                    <label>Weight:</label>
-                    <input type="number" id="set-weight" placeholder="185" step="0.5" />
-                    <select id="weight-unit">
-                        <option value="kg" selected>Kg</option>
-                        <option value="lb">lb</option>
-                    </select>
-                </div>
-                <div class="form-row">
-                    <label>Reps:</label>
-                    <input type="number" id="set-reps" placeholder="8" />
-                </div>
-                <div class="form-row">
-                    <label>Duration:</label>
-                    <input type="number" id="set-duration" placeholder="30" />
-                    <select id="duration-unit">
-                        <option value="s">Seconds</option>
-                        <option value="m" selected>Minutes</option>
-                        <option value="h">Hours</option>
-                    </select>
-                </div>
-                <div class="form-row">
-                    <label>Notes:</label>
-                    <input type="text" id="set-notes" placeholder="Optional notes..." />
-                </div>
-                <div class="form-row">
-                    <button onclick="logSet()">Log Set</button>
-                </div>
-
-
-                <div id="exercises-container">
-                    <!-- Exercises will be rendered here -->
-                </div>
-            </div>
-
-            <div id="template-based-session-div" style="display: none;">
-                <h2>Template-Based Session</h2>
-                <div>Date: <span id="template-session-date">-</span></div>
-                <div>Participants: <span id="template-participants">-</span></div>
-                <div>Template: <span id="current-template-name">-</span></div>
-                <button id="template-copy-session-url-btn" onclick="copySessionUrl()">Copy Session Share URL</button>
-                <button id="template-complete-session-btn" onclick="completeSession()">Complete Session</button>
-
-                <div id="template-exercises-container">
-                    <!-- Template exercises will be rendered here -->
-                </div>
+                <div>Info: <span id="doc-url" style="font-size: 0.8em; word-break: break-all;">-</span></div>
+                <pre id="debug-output"></pre>
             </div>
         </div>
-
-        <div id="template-creator" style="display: none; margin: 20px 0; padding: 20px; border: 2px solid #ddd; border-radius: 8px;">
-            <h2>Create Workout Template</h2>
-            <div class="form-row">
-                <label>Template Name:</label>
-                <input type="text" id="template-name-input" placeholder="Push Day" />
-            </div>
-            
-            <h3>Exercises</h3>
-            <div id="template-exercises-builder">
-                <!-- Exercise builder will go here -->
-            </div>
-            
-            <button onclick="addExerciseToTemplate()">Add Exercise</button>
-            <div style="margin-top: 20px;">
-                <button onclick="saveTemplate()">Save Template</button>
-                <button onclick="hideTemplateCreator()">Cancel</button>
-            </div>
-        </div>
-
-
-
-
-
-
-
-        <div class="debug">
-            <h3>Debug Info</h3>
-            <button onclick="showDebugInfo()">Show Current Document</button>
-            <button onclick="clearData()">Clear All Data</button>
-            <button id="copy-session-url" onclick="copySessionUrl()" style="display: none;">Copy Session URL</button>
-            <div>Info: <span id="doc-url" style="font-size: 0.8em; word-break: break-all;">-</span></div>
-            <pre id="debug-output"></pre>
-        </div>
-    </div>
 
 </body>
 
