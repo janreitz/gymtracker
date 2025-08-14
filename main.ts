@@ -466,7 +466,6 @@ async function render(): Promise<void> {
         return;
     }
 
-    // TODO editing workout plan
     if (editingTemplateHandle) {
         const editingTemplate = editingTemplateHandle.doc();
         renderTemplateEditor(editingTemplate);
@@ -479,6 +478,11 @@ async function render(): Promise<void> {
 async function renderTemplateEditor(template: SessionTemplate): Promise<void> {
     document.getElementById('template-editor')!.style.display = 'inline-block';
 
+    (document.getElementById('template-name-input') as HTMLInputElement).value = template.name
+
+    Object.entries(template.exercises).forEach((name, exerciseTemplate) => {
+        // TODO render as editable
+    });
 
 }
 
