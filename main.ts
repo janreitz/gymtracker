@@ -77,9 +77,8 @@ declare global {
         completeSession: () => void;
         copySessionUrl: () => void;
         copyMainDocumentUrl: () => void;
-        renderTemplateList: () => void;
-        renderCompletedSessionList: () => void;
         createTemplate: () => void;
+        removeSessionTemplate: (url: AutomergeUrl) => void;
         editSessionTemplate(url: AutomergeUrl): Promise<void>;
         stopEditingTemplate: () => void;
         addExerciseToTemplate: () => void;
@@ -473,9 +472,97 @@ async function render(): Promise<void> {
         return;
     }
 
-    document.getElementById('main-menu-div')!.style.display = 'inline-block';
+    const mainMenuDiv = document.getElementById('main-menu-div')!;
+    mainMenuDiv.style.display = 'inline-block';
+    mainMenuDiv.innerHTML = "";
+    mainMenuDiv.append(
+        renderSessionSetup(gymLog),
+        renderTemplateContainer(gymLog)
+    )
 }
 
+function renderSessionSetup(gymLog: GymLog): HTMLDivElement {
+    // Create main container
+    const container = document.createElement('div');
+    container.className = 'container';
+    container.id = 'session-setup-div';
+
+    // Create header
+    const header = document.createElement('h3');
+    header.className = 'container-header';
+    header.textContent = 'Start Session';
+
+    // Create New button
+    const newButton = document.createElement('button');
+    newButton.textContent = 'New';
+    newButton.onclick = () => startNewSession();
+
+    // Create Join button
+    const joinButton = document.createElement('button');
+    joinButton.textContent = 'Join...';
+    joinButton.onclick = () => joinSessionFromUrlPrompt();
+
+    // Create details element for completed sessions
+    const details = document.createElement('details');
+    details.ontoggle = async () => {
+        // Protect against multiple append
+        if (!details.open || details.querySelector('#completed-session-list')) {
+            return;
+        }
+        const completedSessionList = await renderCompletedSessionList(gymLog);
+        details.appendChild(completedSessionList);
+    }
+
+    const summary = document.createElement('summary');
+    summary.textContent = 'Completed Sessions';
+
+    details.append(summary);
+    container.append(header, newButton, joinButton, details);
+    return container;
+}
+
+function renderTemplateContainer(gymLog: GymLog): HTMLDivElement {
+    // Create main container
+    const container = document.createElement('div');
+    container.className = 'container';
+    container.id = 'template-container';
+
+    // Create header
+    const header = document.createElement('h3');
+    header.className = 'container-header';
+    header.textContent = 'Session Plans';
+
+    // Create New Plan button
+    const createButton = document.createElement('button');
+    createButton.textContent = 'Create New Plan';
+    createButton.onclick = () => createTemplate();
+
+    // Create Load button
+    const loadButton = document.createElement('button');
+    loadButton.textContent = 'Load...';
+    loadButton.onclick = () => loadTemplateFromUrlPrompt();
+
+    // Create details element for existing templates
+    const details = document.createElement('details');
+    details.ontoggle = async () => {
+        const templateList = await renderTemplateList(gymLog);
+        details.appendChild(templateList)
+    }
+
+    // Create summary
+    const summary = document.createElement('summary');
+    summary.textContent = 'Existing Session Plans';
+
+    // Create template list container
+    const templateList = document.createElement('div');
+    templateList.id = 'template-list';
+
+    // Assemble elements
+    details.append(summary, templateList);
+    container.append(header, createButton, loadButton, details);
+
+    return container;
+}
 
 // Helper function to create form rows
 function createFormRow(): HTMLDivElement {
@@ -484,7 +571,7 @@ function createFormRow(): HTMLDivElement {
     return row;
 }
 
-async function renderTemplateEditor(template: SessionTemplate): Promise<void> {
+function renderTemplateEditor(template: SessionTemplate) {
     let templateEditor = document.getElementById('template-editor') as HTMLDivElement;
     templateEditor.style.display = 'inline-block';
 
@@ -939,33 +1026,33 @@ async function renderFreeFormSession(gymLog: GymLog, sessionDoc: Session): Promi
 }
 
 function renderExercise(exerciseName: string, exerciseData: Exercise, session: Session): HTMLDivElement {
-        const exerciseDiv = document.createElement('div');
-        exerciseDiv.className = 'exercise';
-        let html = `<h3 class="container-header">${exerciseName}</h3>`;
-        exerciseData.sets.forEach((set, index) => {
-            const setInfo = formatCompletedSet(set);
+    const exerciseDiv = document.createElement('div');
+    exerciseDiv.className = 'exercise';
+    let html = `<h3 class="container-header">${exerciseName}</h3>`;
+    exerciseData.sets.forEach((set, index) => {
+        const setInfo = formatCompletedSet(set);
 
-            // Show performedBy if different from loggedBy
-            const performedByName: string = session.participants[set.performedBy].displayName;
-            const loggedByName: string = session.participants[set.loggedBy].displayName;
-            const performedInfo = performedByName && performedByName !== loggedByName
-                ? ` (logged by ${loggedByName}) `
-                : '';
+        // Show performedBy if different from loggedBy
+        const performedByName: string = session.participants[set.performedBy].displayName;
+        const loggedByName: string = session.participants[set.loggedBy].displayName;
+        const performedInfo = performedByName && performedByName !== loggedByName
+            ? ` (logged by ${loggedByName}) `
+            : '';
 
-            html += `
+        html += `
                                 <div class="set">
                                     <span>Set ${index + 1}: ${setInfo}${performedInfo}</span>
                                     <span>${performedByName} @ ${new Date(set.loggedAt).toLocaleTimeString()}</span>
                                 </div>
                             `;
 
-            if (set.notes) {
-                html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
-            }
-        });
+        if (set.notes) {
+            html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
+        }
+    });
 
-        exerciseDiv.innerHTML = html;
-        return exerciseDiv
+    exerciseDiv.innerHTML = html;
+    return exerciseDiv
 }
 
 
@@ -1068,29 +1155,34 @@ async function editSessionTemplate(url: AutomergeUrl): Promise<void> {
     render();
 }
 
+function removeSessionTemplate(url: AutomergeUrl) {
+    mainDocHandle?.change((d: GymLog) => {
+        d.sessionTemplates = d.sessionTemplates.filter(templateUrl => templateUrl !== url);
+    })
+}
+
 function stopEditingTemplate(): void {
     editingTemplateHandle = null;
     render();
 }
 
-async function renderTemplateList(): Promise<void> {
-    if (!mainDocHandle) return;
+async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
+    const templateListDiv = document.createElement('div');
+    templateListDiv.id = 'template-list';
 
-    const doc = await mainDocHandle.doc();
-    const templateListDiv = document.getElementById('template-list');
-    if (!templateListDiv) return;
+    if (gymLog.sessionTemplates.length == 0) {
+        templateListDiv.innerHTML = '<div style="color: #666; font-style: italic;">No templates created yet</div>';
+        return templateListDiv;
+    }
 
-    templateListDiv.innerHTML = '';
+    const templateDivs = await Promise.all(gymLog.sessionTemplates.map(async (templateUrl) => {
+        try {
+            const templateHandle = await repo.find<SessionTemplate>(templateUrl);
+            const template = await templateHandle.doc();
 
-    if (doc.sessionTemplates && doc.sessionTemplates.length > 0) {
-        for (const templateUrl of doc.sessionTemplates) {
-            try {
-                const templateHandle = await repo.find<SessionTemplate>(templateUrl);
-                const template = await templateHandle.doc();
-
-                const templateDiv = document.createElement('div');
-                templateDiv.style.cssText = 'margin: 10px 0; padding: 10px; border: 1px solid #ccc; border-radius: 5px;';
-                templateDiv.innerHTML = `
+            const templateDiv = document.createElement('div');
+            templateDiv.style.cssText = 'margin: 10px 0; padding: 10px; border: 1px solid #ccc; border-radius: 5px;';
+            templateDiv.innerHTML = `
                     <div style="font-weight: bold;">${template.name}</div>
                     <div style="font-size: 0.9em; color: #666;">
                         ${Object.keys(template.exercises).length} exercises
@@ -1099,58 +1191,52 @@ async function renderTemplateList(): Promise<void> {
                     <button onclick="startSessionFromTemplate('${templateUrl}')" style="margin-top: 5px;">Start Session</button>
                     <button onclick="editSessionTemplate('${templateUrl}')" style="margin-top: 5px;">Edit Plan</button>
                     <button onclick="copyTemplateUrl('${templateUrl}')" style="margin-left: 10px;">Copy URL</button>
+                    <button onclick="removeSessionTemplate('${templateUrl}')" style="margin-left: 10px;">Remove</button>
                 `;
-                templateListDiv.appendChild(templateDiv);
-            } catch (error) {
-                console.error('Error loading template:', error);
-            }
-        }
-    } else {
-        templateListDiv.innerHTML = '<div style="color: #666; font-style: italic;">No templates created yet</div>';
-    }
-}
-
-async function renderCompletedSessionList(): Promise<void> {
-    if (!mainDocHandle) return;
-
-    const doc = await mainDocHandle.doc();
-    const completedSessionListDiv = document.getElementById('completed-session-list');
-    if (!completedSessionListDiv) return;
-
-    completedSessionListDiv.innerHTML = '';
-
-    let sessionPromises = Object.values(doc.completedSessions).map(async (sessionUrl) => {
-        try {
-            const sessionHandle = await repo.find<Session>(sessionUrl);
-            return sessionHandle.doc();
+            templateDiv.dataset.createdAt = template.createdAt;
+            return templateDiv;
         } catch (error) {
-            console.warn('Failed to load session:', sessionUrl, error);
+            console.error('Error loading template:', error);
             return null;
         }
-    });
+    }));
 
-    // Map session promises to DOM element promises
-    const sessionDivPromises = sessionPromises.map(async (sessionPromise) => {
-        const session = await sessionPromise;
-        if (!session) return null;
-
-        return renderCompletedSession(session);
-    });
-
-    // Resolve all DOM elements and append them
-    const sessionDivs = await Promise.all(sessionDivPromises);
-
-    // Filter out nulls and sort by createdAt
-    const validSessions = sessionDivs
+    templateListDiv.append(...templateDivs
         .filter((div): div is HTMLDivElement => div !== null)
         .sort((a, b) => {
             const aDate = a.dataset.createdAt || '';
             const bDate = b.dataset.createdAt || '';
             return new Date(bDate).getTime() - new Date(aDate).getTime(); // Most recent first
-        });
+        }))
+    return templateListDiv;
+}
 
-    // Append all elements
-    validSessions.forEach(div => completedSessionListDiv.appendChild(div));
+async function renderCompletedSessionList(gymLog: GymLog): Promise<HTMLDivElement> {
+    const completedSessionList = document.createElement('div');
+    completedSessionList.id = 'completed-session-list';
+
+    const sessionDivs = await Promise.all(
+        Object.values(gymLog.completedSessions).map(async (sessionUrl) => {
+            try {
+                const sessionHandle = await repo.find<Session>(sessionUrl);
+                const session = await sessionHandle.doc();
+                if (!session) return null;
+                return renderCompletedSession(session);
+
+            } catch (error) {
+                console.warn('Failed to load session:', sessionUrl, error);
+                return null;
+            }
+        }));
+
+    completedSessionList.append(...sessionDivs
+        .filter((div): div is HTMLDivElement => div !== null)
+        .sort((a, b) => {
+            const aDate = a.dataset.createdAt || '';
+            const bDate = b.dataset.createdAt || '';
+            return new Date(bDate).getTime() - new Date(aDate).getTime(); // Most recent first
+        }))
+    return completedSessionList;
 }
 
 function renderCompletedSession(session: Session): HTMLDivElement {
@@ -1337,9 +1423,8 @@ window.clearData = clearData;
 window.completeSession = completeSession;
 window.copySessionUrl = copySessionUrl;
 window.copyMainDocumentUrl = copyMainDocumentUrl;
-window.renderTemplateList = renderTemplateList;
-window.renderCompletedSessionList = renderCompletedSessionList;
 window.createTemplate = createTemplate;
+window.removeSessionTemplate = removeSessionTemplate;
 window.editSessionTemplate = editSessionTemplate;
 window.stopEditingTemplate = stopEditingTemplate;
 window.addExerciseToTemplate = addExerciseToTemplate;

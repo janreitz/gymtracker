@@ -64,31 +64,7 @@
             </div>
         </div>
 
-        <div id="main-menu-div">
-            <div class="container" id="session-setup-div">
-                <h3 class="container-header">Start Session</h3>
-                    <button onclick="startNewSession()">New</button>
-                    <button onclick="joinSessionFromUrlPrompt()">Join...</button>
-                    <details ontoggle="renderCompletedSessionList()">
-                    <summary>Completed Sessions</summary>
-                    <div id="completed-session-list">
-                        <!-- will be populated here -->
-                    </div>
-                </details>
-            </div>
-
-            <div class="container" id="template-container">
-                <h3 class="container-header">Session Plans</h3>
-                <button onclick="createTemplate()">Create New Plan</button>
-                <button onclick="loadTemplateFromUrlPrompt()">Load...</button>
-                <details ontoggle="renderTemplateList()">
-                    <summary>Existing Session Plans</summary>
-                    <div id="template-list">
-                        <!-- Templates will be populated here -->
-                    </div>
-                </details>
-            </div>
-        </div>
+        <div id="main-menu-div"></div>
 
         <div class="container" id="template-editor" style="display: none;"></div>
 
