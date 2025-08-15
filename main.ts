@@ -474,39 +474,84 @@ async function render(): Promise<void> {
     document.getElementById('main-menu-div')!.style.display = 'inline-block';
 }
 
-async function renderTemplateEditor(template: SessionTemplate): Promise<void> {
-    document.getElementById('template-editor')!.style.display = 'inline-block';
 
-    // Render template as prefilled read-write input fields 
-
-    (document.getElementById('template-name-input') as HTMLInputElement).value = template.name
-
-    const exercisesBuilder = document.getElementById('template-exercises-builder');
-    if (exercisesBuilder) {
-        console.log('Exercise Builder exists')
-    } else {
-        console.log('Exercise Builder is gone')
-        return;
-    }
-
-    // Clear before re-rendering
-    exercisesBuilder.innerHTML = '';
-
-    template.exercises.forEach((exerciseTemplate, index) => {
-        renderEditableExerciseTemplate(exerciseTemplate, index, exercisesBuilder);
-    });
+// Helper function to create form rows
+function createFormRow(): HTMLDivElement {
+    const row = document.createElement('div');
+    row.className = 'form-row';
+    return row;
 }
 
-function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseIndex: number, exercisesContainer: HTMLElement): void {
+async function renderTemplateEditor(template: SessionTemplate): Promise<void> {
+    let templateEditor = document.getElementById('template-editor') as HTMLDivElement;
+    templateEditor.style.display = 'inline-block';
+
+    templateEditor.innerHTML = ""
+
+    // Create header
+    const header = document.createElement('h3');
+    header.className = 'container-header';
+    header.textContent = 'Edit Plan';
+
+    // Create close button
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'close-btn';
+    closeBtn.setAttribute('aria-label', 'Close');
+    closeBtn.textContent = '❌';
+    closeBtn.onclick = () => stopEditingTemplate();
+
+    // Create name input row
+    const nameRow = createFormRow();
+    const nameLabel = document.createElement('label');
+    nameLabel.textContent = 'Name:';
+
+    const nameInput = document.createElement('input') as HTMLInputElement;
+    nameInput.type = 'text';
+    nameInput.id = 'template-name-input';
+    nameInput.value = template.name;
+    nameInput.placeholder = 'Push Day';
+
+    // Attach live update listener
+    nameInput.addEventListener('input', () => {
+        editingTemplateHandle?.change((d: SessionTemplate) => {
+            d.name = nameInput.value;
+        });
+    });
+
+    nameRow.append(nameLabel, nameInput);
+
+    // Create exercises container
+    const exercisesBuilder = document.createElement('div');
+    exercisesBuilder.id = 'template-exercises-builder';
+
+    template.exercises.forEach((exerciseTemplate, index) => {
+        exercisesBuilder.appendChild(renderEditableExerciseTemplate(exerciseTemplate, index));
+    });
+
+    const actionsRow = createFormRow();
+
+    const addExerciseBtn = document.createElement('button');
+    addExerciseBtn.textContent = 'Add Exercise';
+    addExerciseBtn.onclick = () => addExerciseToTemplate();
+
+    const saveBtn = document.createElement('button');
+    saveBtn.textContent = 'Done';
+    saveBtn.onclick = () => stopEditingTemplate();
+
+    actionsRow.append(addExerciseBtn, saveBtn);
+
+    // Assemble the editor
+    templateEditor.append(header, closeBtn, nameRow, exercisesBuilder, actionsRow);
+}
+
+function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseIndex: number): HTMLDivElement {
 
     const exerciseId = `template-exercise-${exerciseIndex}`;
     const exerciseDiv = document.createElement('div');
     exerciseDiv.className = 'template-exercise';
     exerciseDiv.style.cssText = 'margin: 15px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #f9f9f9;';
 
-    // Create the form row
-    const exerciseHeader = document.createElement('div');
-    exerciseHeader.className = 'form-row';
+    const exerciseHeader = createFormRow()
 
     const nameLabel = document.createElement('label');
     nameLabel.textContent = 'Exercise Name:';
@@ -516,6 +561,11 @@ function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseInde
     nameInput.className = 'template-exercise-name';
     nameInput.placeholder = 'Bench Press';
     nameInput.value = exercise.name || '';
+    nameInput.addEventListener('input', () => {
+        editingTemplateHandle?.change((d: SessionTemplate) => {
+            d.exercises[exerciseIndex].name = nameInput.value;
+        });
+    });
 
     const removeButton = document.createElement('button');
     removeButton.textContent = 'Remove';
@@ -540,46 +590,132 @@ function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseInde
     addSetButton.style.marginTop = '5px';
     addSetButton.onclick = () => addSetToExerciseTemplate(exerciseIndex);
 
-    exercise.sets.forEach(setTemplate => {
-        renderEditableSetTemplate(setTemplate, setsContainerDiv);
+    exercise.sets.forEach((setTemplate, setIndex) => {
+        setsContainerDiv.append(renderEditableSetTemplate(setTemplate, exerciseIndex, setIndex));
     });
 
-    exerciseDiv.appendChild(exerciseHeader);
-    exercisesContainer.appendChild(exerciseDiv);
+    exerciseDiv.append(exerciseHeader, setsContainerDiv, addSetButton,);
+    return exerciseDiv
 }
 
-function renderEditableSetTemplate(setTemplate: SetTemplate, setsContainer: HTMLElement): void {
-    const valueOrPlaceholder = (value: any, placeholder: string) => {
-        if (value !== undefined && value !== null) {
-            return `value="${value}"`;
-        }
-        return `placeholder="${placeholder}"`;
-    };
-
-    const setDiv = document.createElement('div');
+function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: number, setIndex: number): HTMLDivElement {
+    const setDiv = document.createElement('div') as HTMLDivElement;
     setDiv.style.cssText = 'margin: 5px 0; padding: 10px; border: 1px solid #ccc; border-radius: 3px; background: white;';
-    setDiv.innerHTML = `
-        <div style="display: flex; gap: 10px; align-items: center;">
-            <label>Weight:</label>
-            <input type="number" class="template-set-weight" ${valueOrPlaceholder(setTemplate.weight, "80")} step="0.5" style="width: 80px;" />
-            <span>kg</span>
-            
-            <label>Reps:</label>
-            <input type="number" class="template-set-reps" ${valueOrPlaceholder(setTemplate.reps, "8")} style="width: 60px;" />
-            
-            <label>Duration:</label>
-            <input type="number" class="template-set-duration" ${valueOrPlaceholder(setTemplate.duration_seconds, "30")} style="width: 80px;" />
-            <span>seconds</span>
-            
-            <button onclick="this.parentElement.parentElement.remove()" style="margin-left: 10px;">Remove Set</button>
-        </div>
-        <div style="margin-top: 5px;">
-            <label>Notes:</label>
-            <input type="text" class="template-set-notes" ${valueOrPlaceholder(setTemplate.notes, "Optional notes...")} style="width: 300px;" />
-        </div>
-    `;
+    // Create main input row
+    const mainRow = document.createElement('div');
+    mainRow.style.cssText = 'display: flex; gap: 10px; align-items: center;';
 
-    setsContainer.appendChild(setDiv);
+    // Weight input section
+    const weightLabel = document.createElement('label');
+    weightLabel.textContent = 'Weight:';
+    
+    const weightInput = document.createElement('input') as HTMLInputElement;
+    weightInput.type = 'number';
+    weightInput.className = 'template-set-weight';
+    weightInput.step = '0.5';
+    weightInput.style.width = '80px';
+    weightInput.value = setTemplate.weight?.toString() || '';
+    weightInput.placeholder = '80';
+    
+    // Live update for weight
+    weightInput.addEventListener('input', () => {
+        editingTemplateHandle?.change((d: SessionTemplate) => {
+            d.exercises[exerciseIndex].sets[setIndex].weight = parseFloat(weightInput.value) || undefined;
+        });
+    });
+
+    const weightUnit = document.createElement('span');
+    weightUnit.textContent = 'kg';
+
+    // Reps input section
+    const repsLabel = document.createElement('label');
+    repsLabel.textContent = 'Reps:';
+    
+    const repsInput = document.createElement('input') as HTMLInputElement;
+    repsInput.type = 'number';
+    repsInput.className = 'template-set-reps';
+    repsInput.style.width = '60px';
+    repsInput.value = setTemplate.reps?.toString() || '';
+    repsInput.placeholder = '8';
+    
+    // Live update for reps
+    repsInput.addEventListener('input', () => {
+        editingTemplateHandle?.change((d: SessionTemplate) => {
+            d.exercises[exerciseIndex].sets[setIndex].reps = parseInt(repsInput.value) || undefined;
+        });
+    });
+
+    // Duration input section
+    const durationLabel = document.createElement('label');
+    durationLabel.textContent = 'Duration:';
+    
+    const durationInput = document.createElement('input') as HTMLInputElement;
+    durationInput.type = 'number';
+    durationInput.className = 'template-set-duration';
+    durationInput.style.width = '80px';
+    durationInput.value = setTemplate.duration_seconds?.toString() || '';
+    durationInput.placeholder = '30';
+    
+    // Live update for duration
+    durationInput.addEventListener('input', () => {
+        editingTemplateHandle?.change((d: SessionTemplate) => {
+            d.exercises[exerciseIndex].sets[setIndex].duration_seconds = parseInt(durationInput.value) || undefined;
+        });
+    });
+
+    const durationUnit = document.createElement('span');
+    durationUnit.textContent = 'seconds';
+
+    // Remove set button
+    const removeSetBtn = document.createElement('button');
+    removeSetBtn.textContent = 'Remove Set';
+    removeSetBtn.style.marginLeft = '10px';
+    removeSetBtn.onclick = () => removeSetTemplate(exerciseIndex, setIndex);
+
+    // Assemble main row
+    mainRow.append(
+        weightLabel, weightInput, weightUnit,
+        repsLabel, repsInput,
+        durationLabel, durationInput, durationUnit,
+        removeSetBtn
+    );
+
+    // Create notes row
+    const notesRow = document.createElement('div');
+    notesRow.style.marginTop = '5px';
+    
+    const notesLabel = document.createElement('label');
+    notesLabel.textContent = 'Notes:';
+    
+    const notesInput = document.createElement('input') as HTMLInputElement;
+    notesInput.type = 'text';
+    notesInput.className = 'template-set-notes';
+    notesInput.style.width = '300px';
+    notesInput.value = setTemplate.notes || '';
+    notesInput.placeholder = 'Optional notes...';
+    
+    // Live update for notes
+    notesInput.addEventListener('input', () => {
+        editingTemplateHandle?.change((d: SessionTemplate) => {
+            d.exercises[exerciseIndex].sets[setIndex].notes = notesInput.value.trim() || undefined;
+        });
+    });
+
+    notesRow.append(notesLabel, notesInput);
+
+    // Assemble the complete set div
+    setDiv.append(mainRow, notesRow);
+    
+    return setDiv;
+}
+
+// Supporting action functions that would be called by the buttons
+function removeSetTemplate(exerciseIndex: number, setIndex: number): void {
+    editingTemplateHandle?.change((d: SessionTemplate) => {
+        d.exercises[exerciseIndex].sets.splice(setIndex, 1);
+    });
+    
+    render();
 }
 
 function addExerciseToTemplate(exercise?: ExerciseTemplate): void {
