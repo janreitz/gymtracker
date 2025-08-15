@@ -723,7 +723,7 @@ function removeSetTemplate(exerciseIndex: number, setIndex: number): void {
 function addExerciseToTemplate(exercise?: ExerciseTemplate): void {
     editingTemplateHandle?.change((d: SessionTemplate) => {
         d.exercises.push(
-            exercise ? exercise : { name: "Default", sets: [{}] }
+            exercise ? exercise : { name: "", sets: [{}] }
         )
     })
     render();
