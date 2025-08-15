@@ -36,7 +36,7 @@ interface SessionTemplate {
     name: string;
     createdBy: string;
     createdAt: string;
-    exercises: Record<string, ExerciseTemplate>;
+    exercises: ExerciseTemplate[];
 }
 
 interface ExerciseTemplate {
@@ -66,7 +66,7 @@ declare global {
     interface Window {
         Automerge: typeof Automerge;
         repo: Repo;
-        logout: () => Promise<void>;
+        logout: () => void;
         loadExistingDocument: () => Promise<void>;
         createNewDocument: () => Promise<void>;
         startNewSession: () => void;
@@ -86,7 +86,7 @@ declare global {
         loadTemplateFromUrl: () => void;
         startSessionFromTemplate: (templateUrl: AutomergeUrl) => void;
         logTemplatedSet: (setId: string, isChecked: boolean) => Promise<void>;
-        addSetToTemplateExercise: (exerciseId: string) => void;
+        addSetToExerciseTemplate: (exerciseIndex: number, set?: SetTemplate) => void;
         copyTemplateUrl: (templateUrl: string) => void;
     }
 }
@@ -99,7 +99,6 @@ const repo = new Repo({
 let mainDocHandle: DocHandle<GymLog> | null = null;
 let sessionHandle: DocHandle<Session> | null = null;
 let editingTemplateHandle: DocHandle<SessionTemplate> | null = null;
-let templateExerciseCounter = 0;
 const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
 
 let maybeExistingMainDocUrl = localStorage.getItem(MAIN_DOC_URL_KEY);
@@ -478,13 +477,192 @@ async function render(): Promise<void> {
 async function renderTemplateEditor(template: SessionTemplate): Promise<void> {
     document.getElementById('template-editor')!.style.display = 'inline-block';
 
+    // Render template as prefilled read-write input fields 
+
     (document.getElementById('template-name-input') as HTMLInputElement).value = template.name
 
-    Object.entries(template.exercises).forEach((name, exerciseTemplate) => {
-        // TODO render as editable
+    const exercisesBuilder = document.getElementById('template-exercises-builder');
+    if (exercisesBuilder) {
+        console.log('Exercise Builder exists')
+    } else {
+        console.log('Exercise Builder is gone')
+        return;
+    }
+
+    // Clear before re-rendering
+    exercisesBuilder.innerHTML = '';
+
+    template.exercises.forEach((exerciseTemplate, index) => {
+        renderEditableExerciseTemplate(exerciseTemplate, index, exercisesBuilder);
+    });
+}
+
+function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseIndex: number, exercisesContainer: HTMLElement): void {
+
+    const exerciseId = `template-exercise-${exerciseIndex}`;
+    const exerciseDiv = document.createElement('div');
+    exerciseDiv.className = 'template-exercise';
+    exerciseDiv.style.cssText = 'margin: 15px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #f9f9f9;';
+
+    // Create the form row
+    const exerciseHeader = document.createElement('div');
+    exerciseHeader.className = 'form-row';
+
+    const nameLabel = document.createElement('label');
+    nameLabel.textContent = 'Exercise Name:';
+
+    const nameInput = document.createElement('input') as HTMLInputElement;
+    nameInput.type = 'text';
+    nameInput.className = 'template-exercise-name';
+    nameInput.placeholder = 'Bench Press';
+    nameInput.value = exercise.name || '';
+
+    const removeButton = document.createElement('button');
+    removeButton.textContent = 'Remove';
+    removeButton.style.marginLeft = '10px';
+    removeButton.onclick = () => exerciseDiv.remove();
+
+    exerciseHeader.append(nameLabel, nameInput, removeButton);
+
+    // Create the sets container section
+    const setsContainerDiv = document.createElement('div');
+    setsContainerDiv.className = 'template-sets-container';
+
+    const setsLabel = document.createElement('strong');
+    setsLabel.textContent = 'Sets:';
+
+    const setsListDiv = document.createElement('div');
+    setsListDiv.className = 'template-sets-list';
+    setsListDiv.id = `${exerciseId}-sets`;
+
+    const addSetButton = document.createElement('button');
+    addSetButton.textContent = 'Add Set';
+    addSetButton.style.marginTop = '5px';
+    addSetButton.onclick = () => addSetToExerciseTemplate(exerciseIndex);
+
+    exercise.sets.forEach(setTemplate => {
+        renderEditableSetTemplate(setTemplate, setsContainerDiv);
     });
 
+    exerciseDiv.appendChild(exerciseHeader);
+    exercisesContainer.appendChild(exerciseDiv);
 }
+
+function renderEditableSetTemplate(setTemplate: SetTemplate, setsContainer: HTMLElement): void {
+    const valueOrPlaceholder = (value: any, placeholder: string) => {
+        if (value !== undefined && value !== null) {
+            return `value="${value}"`;
+        }
+        return `placeholder="${placeholder}"`;
+    };
+
+    const setDiv = document.createElement('div');
+    setDiv.style.cssText = 'margin: 5px 0; padding: 10px; border: 1px solid #ccc; border-radius: 3px; background: white;';
+    setDiv.innerHTML = `
+        <div style="display: flex; gap: 10px; align-items: center;">
+            <label>Weight:</label>
+            <input type="number" class="template-set-weight" ${valueOrPlaceholder(setTemplate.weight, "80")} step="0.5" style="width: 80px;" />
+            <span>kg</span>
+            
+            <label>Reps:</label>
+            <input type="number" class="template-set-reps" ${valueOrPlaceholder(setTemplate.reps, "8")} style="width: 60px;" />
+            
+            <label>Duration:</label>
+            <input type="number" class="template-set-duration" ${valueOrPlaceholder(setTemplate.duration_seconds, "30")} style="width: 80px;" />
+            <span>seconds</span>
+            
+            <button onclick="this.parentElement.parentElement.remove()" style="margin-left: 10px;">Remove Set</button>
+        </div>
+        <div style="margin-top: 5px;">
+            <label>Notes:</label>
+            <input type="text" class="template-set-notes" ${valueOrPlaceholder(setTemplate.notes, "Optional notes...")} style="width: 300px;" />
+        </div>
+    `;
+
+    setsContainer.appendChild(setDiv);
+}
+
+function addExerciseToTemplate(exercise?: ExerciseTemplate): void {
+    editingTemplateHandle?.change((d: SessionTemplate) => {
+        d.exercises.push(
+            exercise ? exercise : { name: "Default", sets: [{}] }
+        )
+    })
+    render();
+}
+
+function addSetToExerciseTemplate(exerciseIndex: number, set?: SetTemplate): void {
+    editingTemplateHandle?.change((d: SessionTemplate) => {
+        d.exercises[exerciseIndex].sets.push(
+            set ? set : {}
+        )
+    })
+    render();
+}
+
+async function saveTemplate(): Promise<void> {
+    const templateNameInput = document.getElementById('template-name-input') as HTMLInputElement;
+    const templateName = templateNameInput.value.trim();
+
+    if (!templateName) {
+        alert('Please enter a template name');
+        return;
+    }
+
+    const doc = await mainDocHandle!.doc();
+
+    // Collect exercise data
+    const exerciseDivs = document.querySelectorAll('.template-exercise');
+    const exercises: ExerciseTemplate[] = Array.from(exerciseDivs).map((exerciseDiv) => {
+        const nameInput = exerciseDiv.querySelector('.template-exercise-name') as HTMLInputElement;
+        const exerciseName = nameInput.value.trim();
+        // Collect set data
+        const setDivs = exerciseDiv.querySelectorAll('.template-sets-list > div');
+        const sets: SetTemplate[] = Array.from(setDivs).map((setDiv) => {
+            const weightInput = setDiv.querySelector('.template-set-weight') as HTMLInputElement;
+            const repsInput = setDiv.querySelector('.template-set-reps') as HTMLInputElement;
+            const durationInput = setDiv.querySelector('.template-set-duration') as HTMLInputElement;
+            const notesInput = setDiv.querySelector('.template-set-notes') as HTMLInputElement;
+
+            const weight = parseFloat(weightInput.value) || undefined;
+            const reps = parseInt(repsInput.value) || undefined;
+            const duration = parseInt(durationInput.value) || undefined;
+            const notes = notesInput.value.trim() || undefined;
+
+            return {
+                weight: weight,
+                reps: reps,
+                duration_seconds: duration,
+                notes: notes,
+            }
+        });
+
+        return {
+            name: exerciseName,
+            sets: sets
+        };
+    });
+
+    // Create template document
+    const templateHandle = repo.create<SessionTemplate>({
+        name: templateName,
+        createdBy: doc.userId,
+        createdAt: new Date().toISOString(),
+        exercises: exercises
+    });
+
+    // Add to main document
+    mainDocHandle!.change((d: GymLog) => {
+        if (!d.sessionTemplates) {
+            d.sessionTemplates = [];
+        }
+        d.sessionTemplates.push(templateHandle.url);
+    });
+
+    alert(`Template "${templateName}" created successfully!`);
+    stopEditingTemplate();
+}
+
 
 async function renderSession(gymLog: GymLog, session: Session): Promise<void> {
     updateSessionInfo(session);
@@ -750,12 +928,12 @@ function hideTemplateSelector(): void {
 }
 
 async function createTemplate(): Promise<void> {
-    const templateNameInput = document.getElementById('new-template-name-input') as HTMLInputElement;
-    const name = templateNameInput.value.trim();
-
     editingTemplateHandle = repo.create<SessionTemplate>();
     editingTemplateHandle.change((d: SessionTemplate) => {
-        d.name = name
+        d.name = "";
+        d.exercises = [];
+        d.createdBy = "";
+        d.createdAt = new Date().toISOString();
     });
 
     mainDocHandle!.change((d: GymLog) => {
@@ -802,144 +980,6 @@ async function renderTemplateList(): Promise<void> {
     } else {
         templateListDiv.innerHTML = '<div style="color: #666; font-style: italic;">No templates created yet</div>';
     }
-}
-
-function addExerciseToTemplate(): void {
-    const exercisesBuilder = document.getElementById('template-exercises-builder');
-    if (!exercisesBuilder) return;
-
-    const exerciseId = `template-exercise-${templateExerciseCounter++}`;
-
-    const exerciseDiv = document.createElement('div');
-    exerciseDiv.className = 'template-exercise';
-    exerciseDiv.style.cssText = 'margin: 15px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #f9f9f9;';
-    exerciseDiv.innerHTML = `
-        <div class="form-row">
-            <label>Exercise Name:</label>
-            <input type="text" class="template-exercise-name" placeholder="Bench Press" />
-            <button onclick="this.parentElement.parentElement.remove()" style="margin-left: 10px;">Remove</button>
-        </div>
-        <div class="template-sets-container">
-            <strong>Sets:</strong>
-            <div class="template-sets-list" id="${exerciseId}-sets">
-                <!-- Sets will be added here -->
-            </div>
-            <button onclick="addSetToTemplateExercise('${exerciseId}')" style="margin-top: 5px;">Add Set</button>
-        </div>
-    `;
-
-    exercisesBuilder.appendChild(exerciseDiv);
-
-    // Add a default set
-    addSetToTemplateExercise(exerciseId);
-}
-
-function addSetToTemplateExercise(exerciseId: string): void {
-    const setsContainer = document.getElementById(`${exerciseId}-sets`);
-    if (!setsContainer) return;
-
-    const setDiv = document.createElement('div');
-    setDiv.style.cssText = 'margin: 5px 0; padding: 10px; border: 1px solid #ccc; border-radius: 3px; background: white;';
-    setDiv.innerHTML = `
-        <div style="display: flex; gap: 10px; align-items: center;">
-            <label>Weight:</label>
-            <input type="number" class="template-set-weight" placeholder="80" step="0.5" style="width: 80px;" />
-            <span>kg</span>
-            
-            <label>Reps:</label>
-            <input type="number" class="template-set-reps" placeholder="8" style="width: 60px;" />
-            
-            <label>Duration:</label>
-            <input type="number" class="template-set-duration" placeholder="30" style="width: 80px;" />
-            <span>seconds</span>
-            
-            <button onclick="this.parentElement.parentElement.remove()" style="margin-left: 10px;">Remove Set</button>
-        </div>
-        <div style="margin-top: 5px;">
-            <label>Notes:</label>
-            <input type="text" class="template-set-notes" placeholder="Optional notes..." style="width: 300px;" />
-        </div>
-    `;
-
-    setsContainer.appendChild(setDiv);
-}
-
-async function saveTemplate(): Promise<void> {
-    const templateNameInput = document.getElementById('template-name-input') as HTMLInputElement;
-    const templateName = templateNameInput.value.trim();
-
-    if (!templateName) {
-        alert('Please enter a template name');
-        return;
-    }
-
-    const doc = await mainDocHandle!.doc();
-
-    // Collect exercise data
-    const exercises: Record<string, ExerciseTemplate> = {};
-    const exerciseDivs = document.querySelectorAll('.template-exercise');
-
-    exerciseDivs.forEach((exerciseDiv) => {
-        const nameInput = exerciseDiv.querySelector('.template-exercise-name') as HTMLInputElement;
-        const exerciseName = nameInput.value.trim();
-
-        if (!exerciseName) return;
-
-        const sets: SetTemplate[] = [];
-        const setDivs = exerciseDiv.querySelectorAll('.template-sets-list > div');
-
-        setDivs.forEach((setDiv) => {
-            const weightInput = setDiv.querySelector('.template-set-weight') as HTMLInputElement;
-            const repsInput = setDiv.querySelector('.template-set-reps') as HTMLInputElement;
-            const durationInput = setDiv.querySelector('.template-set-duration') as HTMLInputElement;
-            const notesInput = setDiv.querySelector('.template-set-notes') as HTMLInputElement;
-
-            const weight = parseFloat(weightInput.value) || undefined;
-            const reps = parseInt(repsInput.value) || undefined;
-            const duration = parseInt(durationInput.value) || undefined;
-            const notes = notesInput.value.trim() || undefined;
-
-            if (weight || reps || duration) {
-                const setTemplate: SetTemplate = {};
-                if (weight) setTemplate.weight = weight;
-                if (reps) setTemplate.reps = reps;
-                if (duration) setTemplate.duration_seconds = duration;
-                if (notes) setTemplate.notes = notes;
-                sets.push(setTemplate);
-            }
-        });
-
-        if (sets.length > 0) {
-            exercises[exerciseName] = {
-                name: exerciseName,
-                sets: sets
-            };
-        }
-    });
-
-    if (Object.keys(exercises).length === 0) {
-        alert('Please add at least one exercise with sets');
-        return;
-    }
-
-    // Create template document
-    const templateHandle = repo.create<SessionTemplate>({
-        name: templateName,
-        createdBy: doc.userId,
-        createdAt: new Date().toISOString(),
-        exercises: exercises
-    });
-
-    // Add to main document
-    mainDocHandle!.change((d: GymLog) => {
-        if (!d.sessionTemplates) {
-            d.sessionTemplates = [];
-        }
-        d.sessionTemplates.push(templateHandle.url);
-    });
-
-    alert(`Template "${templateName}" created successfully!`);
-    stopEditingTemplate();
 }
 
 async function loadTemplateFromUrl(): Promise<void> {
@@ -1112,6 +1152,6 @@ window.saveTemplate = saveTemplate;
 window.loadTemplateFromUrl = loadTemplateFromUrl;
 window.startSessionFromTemplate = startSessionFromTemplate;
 window.logTemplatedSet = logTemplatedSet;
-window.addSetToTemplateExercise = addSetToTemplateExercise;
+window.addSetToExerciseTemplate = addSetToExerciseTemplate;
 window.copyTemplateUrl = copyTemplateUrl;
 
