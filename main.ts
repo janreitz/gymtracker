@@ -80,6 +80,7 @@ declare global {
         renderTemplateList: () => void;
         renderCompletedSessionList: () => void;
         createTemplate: () => void;
+        editSessionTemplate(url: AutomergeUrl): Promise<void>;
         stopEditingTemplate: () => void;
         addExerciseToTemplate: () => void;
         saveTemplate: () => void;
@@ -1065,6 +1066,11 @@ async function createTemplate(): Promise<void> {
     })
 }
 
+async function editSessionTemplate(url: AutomergeUrl): Promise<void> {
+    editingTemplateHandle = await repo.find<SessionTemplate>(url);
+    render();
+}
+
 function stopEditingTemplate(): void {
     editingTemplateHandle = null;
     render();
@@ -1094,6 +1100,7 @@ async function renderTemplateList(): Promise<void> {
                         • Created ${new Date(template.createdAt).toLocaleDateString()}
                     </div>
                     <button onclick="startSessionFromTemplate('${templateUrl}')" style="margin-top: 5px;">Start Session</button>
+                    <button onclick="editSessionTemplate('${templateUrl}')" style="margin-top: 5px;">Edit Plan</button>
                     <button onclick="copyTemplateUrl('${templateUrl}')" style="margin-left: 10px;">Copy URL</button>
                 `;
                 templateListDiv.appendChild(templateDiv);
@@ -1336,6 +1343,7 @@ window.copyMainDocumentUrl = copyMainDocumentUrl;
 window.renderTemplateList = renderTemplateList;
 window.renderCompletedSessionList = renderCompletedSessionList;
 window.createTemplate = createTemplate;
+window.editSessionTemplate = editSessionTemplate;
 window.stopEditingTemplate = stopEditingTemplate;
 window.addExerciseToTemplate = addExerciseToTemplate;
 window.saveTemplate = saveTemplate;
