@@ -458,9 +458,6 @@ async function render(): Promise<void> {
     const gymLog: GymLog = await mainDocHandle.doc();
 
     document.getElementById('current-user')!.textContent = gymLog.displayName;;
-    (document.getElementById('main-document-url') as HTMLInputElement).value = mainDocHandle.url;
-
-
 
     if (sessionHandle && sessionHandle.isReady()) {
         document.getElementById('active-session-div')!.style.display = 'inline-block';
