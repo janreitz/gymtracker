@@ -56,7 +56,7 @@ interface GymLog {
     userId: string;
     displayName: string;
     currentSessionUrl: AutomergeUrl | null;
-    completedSessions: Record<AutomergeUrl, Session>;
+    completedSessions: AutomergeUrl[];
     createdAt: string;
     sessionTemplates: AutomergeUrl[];
 }
@@ -78,6 +78,7 @@ declare global {
         copySessionUrl: () => void;
         copyMainDocumentUrl: () => void;
         renderTemplateList: () => void;
+        renderCompletedSessionList: () => void;
         createTemplate: () => void;
         stopEditingTemplate: () => void;
         addExerciseToTemplate: () => void;
@@ -127,7 +128,7 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
 
 async function createMainDocument(username: string): Promise<void> {
     mainDocHandle = repo.create<GymLog>({
-        completedSessions: {},
+        completedSessions: [],
         sessionTemplates: [],
         userId: crypto.randomUUID(),
         displayName: username,
@@ -269,38 +270,34 @@ async function completeSession(): Promise<void> {
         d.participants[mainDoc.userId].leftAt = now;
     })
 
-    const sessionDoc: Session = await sessionHandle.doc();
-
     mainDocHandle.change((d: GymLog) => {
-        d.completedSessions[sessionUrl] = {
-            participants: sessionDoc.participants,
-            exercises: sessionDoc.exercises, // I'm pretty sure no deep copying is neede, because docs are references to immutable values
-            startedAt: sessionDoc.startedAt,
-            completedAt: now,
-            template: sessionDoc.template,
-        };
+        d.completedSessions.push(sessionUrl)
         d.currentSessionUrl = null
     });
-
-    // Clean up document if no more active participants participant
-    // TODO this might be a problem if other participants joined in the meantime?
-    if (getActiveParticipants(sessionDoc).length === 0) {
-        sessionHandle.delete();
-    }
 
     sessionHandle = null;
     console.log('Session completed and archived');
 }
 
-function getKnownExercises(mainDoc: GymLog, sessionDoc: Session | null): string[] {
+async function getKnownExercises(mainDoc: GymLog, sessionDoc: Session | null): Promise<string[]> {
     const exerciseNames = new Set<string>();
 
     // Extract from completed sessions
     if (mainDoc.completedSessions) {
-        Object.values(mainDoc.completedSessions).forEach(session => {
-            Object.keys(session.exercises).forEach(name => {
-                exerciseNames.add(name);
-            });
+        const sessionPromises = Object.values(mainDoc.completedSessions).map(async (sessionUrl) => {
+            try {
+                const sessionHandle = await repo.find<Session>(sessionUrl);
+                const session = await sessionHandle.doc();
+                return Object.keys(session.exercises);
+            } catch (error) {
+                console.warn('Failed to load session:', sessionUrl, error);
+                return [];
+            }
+        });
+
+        const allExerciseArrays = await Promise.all(sessionPromises);
+        allExerciseArrays.flat().forEach(name => {
+            exerciseNames.add(name);
         });
     }
 
@@ -908,7 +905,7 @@ function renderTemplateBasedSession(mainDoc: GymLog, session: Session, templateD
 }
 
 
-function renderFreeFormSession(gymLog: GymLog, sessionDoc: Session) {
+async function renderFreeFormSession(gymLog: GymLog, sessionDoc: Session): Promise<void> {
 
     document.getElementById('template-session-div')!.style.display = 'none';
     document.getElementById('freeform-session-div')!.style.display = 'inline-block';
@@ -918,14 +915,14 @@ function renderFreeFormSession(gymLog: GymLog, sessionDoc: Session) {
     const exerciseDatalist = document.getElementById('exercise-suggestions') as HTMLDataListElement | null;
 
     if (exerciseInput && exerciseDatalist) {
-        const knownExercises = getKnownExercises(gymLog, sessionDoc);
-
         exerciseDatalist.innerHTML = '';
-        knownExercises.forEach(exerciseName => {
-            const option = document.createElement('option');
-            option.value = exerciseName;
-            exerciseDatalist.appendChild(option);
-        });
+        getKnownExercises(gymLog, sessionDoc).then(knownExercises => {
+            knownExercises.forEach(exerciseName => {
+                const option = document.createElement('option');
+                option.value = exerciseName;
+                exerciseDatalist.appendChild(option);
+            });
+        })
     }
 
     // Update "Performed By" dropdown with session participants
@@ -938,39 +935,39 @@ function renderFreeFormSession(gymLog: GymLog, sessionDoc: Session) {
     const container = document.getElementById('exercises-container')!;
     container.innerHTML = '';
 
-    if (sessionDoc.exercises) {
-        Object.entries(sessionDoc.exercises).forEach(([exerciseName, exerciseData]) => {
-            const exerciseDiv = document.createElement('div');
-            exerciseDiv.className = 'exercise';
+    Object.entries(sessionDoc.exercises).forEach(([exerciseName, exerciseData]) => {
+        container.appendChild(renderExercise(exerciseName, exerciseData, sessionDoc));
+    });
+}
 
-            let html = `<h3 class="container-header">${exerciseName}</h3>`;
+function renderExercise(exerciseName: string, exerciseData: Exercise, session: Session): HTMLDivElement {
+        const exerciseDiv = document.createElement('div');
+        exerciseDiv.className = 'exercise';
+        let html = `<h3 class="container-header">${exerciseName}</h3>`;
+        exerciseData.sets.forEach((set, index) => {
+            const setInfo = formatCompletedSet(set);
 
-            exerciseData.sets.forEach((set, index) => {
-                const setInfo = formatCompletedSet(set);
+            // Show performedBy if different from loggedBy
+            const performedByName: string = session.participants[set.performedBy].displayName;
+            const loggedByName: string = session.participants[set.loggedBy].displayName;
+            const performedInfo = performedByName && performedByName !== loggedByName
+                ? ` (logged by ${loggedByName}) `
+                : '';
 
-                // Show performedBy if different from loggedBy
-                const performedByName: string = sessionDoc.participants[set.performedBy].displayName;
-                const loggedByName: string = sessionDoc.participants[set.loggedBy].displayName;
-                const performedInfo = performedByName && performedByName !== loggedByName
-                    ? ` (logged by ${loggedByName}) `
-                    : '';
-
-                html += `
+            html += `
                                 <div class="set">
                                     <span>Set ${index + 1}: ${setInfo}${performedInfo}</span>
                                     <span>${performedByName} @ ${new Date(set.loggedAt).toLocaleTimeString()}</span>
                                 </div>
                             `;
 
-                if (set.notes) {
-                    html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
-                }
-            });
-
-            exerciseDiv.innerHTML = html;
-            container.appendChild(exerciseDiv);
+            if (set.notes) {
+                html += `<div style="font-style: italic; color: #666; margin-left: 10px;">Notes: ${set.notes}</div>`;
+            }
         });
-    }
+
+        exerciseDiv.innerHTML = html;
+        return exerciseDiv
 }
 
 
@@ -1107,6 +1104,80 @@ async function renderTemplateList(): Promise<void> {
     } else {
         templateListDiv.innerHTML = '<div style="color: #666; font-style: italic;">No templates created yet</div>';
     }
+}
+
+async function renderCompletedSessionList(): Promise<void> {
+    if (!mainDocHandle) return;
+
+    const doc = await mainDocHandle.doc();
+    const completedSessionListDiv = document.getElementById('completed-session-list');
+    if (!completedSessionListDiv) return;
+
+    completedSessionListDiv.innerHTML = '';
+
+    let sessionPromises = Object.values(doc.completedSessions).map(async (sessionUrl) => {
+        try {
+            const sessionHandle = await repo.find<Session>(sessionUrl);
+            return sessionHandle.doc();
+        } catch (error) {
+            console.warn('Failed to load session:', sessionUrl, error);
+            return null;
+        }
+    });
+
+    // Map session promises to DOM element promises
+    const sessionDivPromises = sessionPromises.map(async (sessionPromise) => {
+        const session = await sessionPromise;
+        if (!session) return null;
+
+        return renderCompletedSession(session);
+    });
+
+    // Resolve all DOM elements and append them
+    const sessionDivs = await Promise.all(sessionDivPromises);
+
+    // Filter out nulls and sort by createdAt
+    const validSessions = sessionDivs
+        .filter((div): div is HTMLDivElement => div !== null)
+        .sort((a, b) => {
+            const aDate = a.dataset.createdAt || '';
+            const bDate = b.dataset.createdAt || '';
+            return new Date(bDate).getTime() - new Date(aDate).getTime(); // Most recent first
+        });
+
+    // Append all elements
+    validSessions.forEach(div => completedSessionListDiv.appendChild(div));
+}
+
+function renderCompletedSession(session: Session): HTMLDivElement {
+    const sessionDiv = document.createElement('div');
+    sessionDiv.className = 'completed-session';
+    sessionDiv.dataset.createdAt = session.startedAt;
+    sessionDiv.style.cssText = 'margin: 10px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #f9f9f9;';
+
+    // Create session content
+    const date = document.createElement('h4');
+    date.style.color = '#666';
+    date.textContent = `${new Date(session.startedAt).toISOString()} (${Object.values(session.participants).map(p => p.displayName).join(', ')})`;
+
+    const exerciseDetailsList = document.createElement('details');
+    exerciseDetailsList.ontoggle = () => {
+        if (!exerciseDetailsList.open) {
+            return;
+        }
+        const exerciseDivs = Object.entries(session.exercises).map(([name, exercise]): HTMLDivElement => {
+            return renderExercise(name, exercise, session);
+        })
+        // Guard against multiple insertion on repeated toggle by clearing and re-rendering
+        exerciseDetailsList.innerHTML = '';
+        exerciseDetailsList.append(...exerciseDivs)
+    };
+    const exerciseSummary = document.createElement('summary');
+    exerciseSummary.innerHTML = `${Object.keys(session.exercises).length} Exercises`
+    exerciseDetailsList.append(exerciseSummary);
+
+    sessionDiv.append(date, exerciseDetailsList);
+    return sessionDiv;
 }
 
 async function loadTemplateFromUrlPrompt(): Promise<void> {
@@ -1263,6 +1334,7 @@ window.completeSession = completeSession;
 window.copySessionUrl = copySessionUrl;
 window.copyMainDocumentUrl = copyMainDocumentUrl;
 window.renderTemplateList = renderTemplateList;
+window.renderCompletedSessionList = renderCompletedSessionList;
 window.createTemplate = createTemplate;
 window.stopEditingTemplate = stopEditingTemplate;
 window.addExerciseToTemplate = addExerciseToTemplate;

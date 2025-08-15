@@ -71,6 +71,12 @@
                 <h3 class="container-header">Start Session</h3>
                     <button onclick="startNewSession()">New</button>
                     <button onclick="joinSessionFromUrlPrompt()">Join...</button>
+                    <details ontoggle="renderCompletedSessionList()">
+                    <summary>Completed Sessions</summary>
+                    <div id="completed-session-list">
+                        <!-- will be populated here -->
+                    </div>
+                </details>
             </div>
 
             <div class="container" id="template-container">
