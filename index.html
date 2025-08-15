@@ -69,42 +69,24 @@
         <div id="main-menu-div">
             <div class="container" id="session-setup-div">
                 <h3 class="container-header">Start Session</h3>
-                <div style="display: flex; gap: 10px; margin-bottom: 15px;">
                     <button onclick="startNewSession()">New</button>
-                    <button onclick="showTemplateSelector()">From Template</button>
-                </div>
-
-                <div class="container" id="template-selector" style="display: none;">
-                    <h3 class="container-header">Select Template</h3>
-                    <div id="template-list">
-                        <!-- Templates will be populated here -->
-                    </div>
-                    <div style="margin-top: 10px;">
-                        <label>Load Template URL:</label>
-                        <input type="text" id="template-url-input" placeholder="automerge:..." />
-                        <button onclick="loadTemplateFromUrl()">Load Template</button>
-                    </div>
-                    <button class="close-btn" onclick="hideTemplateSelector()" aria-label="Close">❌</button>
-                </div>
-
-                <div>
-                    <label>Session Share URL:</label>
-                    <input type="text" id="join-session-url-input" placeholder="automerge:..." />
-                    <button id="join-session-btn" onclick="joinSessionBtnHandler()">Join</button>
-                </div>
+                    <button onclick="joinSessionFromUrlPrompt()">Join...</button>
             </div>
 
             <div class="container" id="template-container">
-                <h3 class="container-header">Workout Plans</h3>
-                <div id="existing-template-container">
-                    <!-- Existing templates will go here -->
-                </div>
+                <h3 class="container-header">Session Plans</h3>
                 <button onclick="createTemplate()">Create New Plan</button>
+                <button onclick="loadTemplateFromUrlPrompt()">Load...</button>
+                <details ontoggle="renderTemplateList()">
+                    <summary>Existing Session Plans</summary>
+                    <div id="template-list">
+                        <!-- Templates will be populated here -->
+                    </div>
+                </details>
             </div>
         </div>
 
-        <div class="container" id="template-editor" style="display: none;">
-        </div>
+        <div class="container" id="template-editor" style="display: none;"></div>
 
         <div class="container" id="active-session-div" style="display: none;">
             <div id="active-session-header" style="display: flex; align-items: center; gap: 10px;">

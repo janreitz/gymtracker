@@ -70,20 +70,19 @@ declare global {
         loadExistingDocument: () => Promise<void>;
         createNewDocument: () => Promise<void>;
         startNewSession: () => void;
-        joinSessionBtnHandler: () => void;
+        joinSessionFromUrlPrompt: () => void;
         logSet: () => void;
         showDebugInfo: () => void;
         clearData: () => void;
         completeSession: () => void;
         copySessionUrl: () => void;
         copyMainDocumentUrl: () => void;
-        showTemplateSelector: () => void;
-        hideTemplateSelector: () => void;
+        renderTemplateList: () => void;
         createTemplate: () => void;
         stopEditingTemplate: () => void;
         addExerciseToTemplate: () => void;
         saveTemplate: () => void;
-        loadTemplateFromUrl: () => void;
+        loadTemplateFromUrlPrompt: () => void;
         startSessionFromTemplate: (templateUrl: AutomergeUrl) => void;
         logTemplatedSet: (setId: string, isChecked: boolean) => Promise<void>;
         addSetToExerciseTemplate: (exerciseIndex: number, set?: SetTemplate) => void;
@@ -203,14 +202,22 @@ async function startNewSession(): Promise<void> {
     registerSession(sessionHandle);
 }
 
-async function joinSessionBtnHandler() {
-    const joinSessionUrlInputElement = document.getElementById('join-session-url-input') as HTMLInputElement;
-    const joinSessionUrlInput = joinSessionUrlInputElement.value.trim();
-    if (!isValidAutomergeUrl(joinSessionUrlInput)) {
+async function joinSessionFromUrlPrompt() {
+    const url = prompt(
+        'Enter session URL to join:',
+        'automerge:...'
+    );
+
+    if (!url) {
+        return;
+    }
+    const trimmed = url.trim();
+
+    if (!isValidAutomergeUrl(trimmed)) {
         alert('Please enter a session URL with shape: `automerge:<uuid>)');
         return;
     }
-    joinSession(joinSessionUrlInput);
+    joinSession(trimmed);
 }
 
 async function joinSession(sessionUrl: AutomergeUrl): Promise<void> {
@@ -608,7 +615,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     // Weight input section
     const weightLabel = document.createElement('label');
     weightLabel.textContent = 'Weight:';
-    
+
     const weightInput = document.createElement('input') as HTMLInputElement;
     weightInput.type = 'number';
     weightInput.className = 'template-set-weight';
@@ -616,7 +623,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     weightInput.style.width = '80px';
     weightInput.value = setTemplate.weight?.toString() || '';
     weightInput.placeholder = '80';
-    
+
     // Live update for weight
     weightInput.addEventListener('input', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
@@ -630,14 +637,14 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     // Reps input section
     const repsLabel = document.createElement('label');
     repsLabel.textContent = 'Reps:';
-    
+
     const repsInput = document.createElement('input') as HTMLInputElement;
     repsInput.type = 'number';
     repsInput.className = 'template-set-reps';
     repsInput.style.width = '60px';
     repsInput.value = setTemplate.reps?.toString() || '';
     repsInput.placeholder = '8';
-    
+
     // Live update for reps
     repsInput.addEventListener('input', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
@@ -648,14 +655,14 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     // Duration input section
     const durationLabel = document.createElement('label');
     durationLabel.textContent = 'Duration:';
-    
+
     const durationInput = document.createElement('input') as HTMLInputElement;
     durationInput.type = 'number';
     durationInput.className = 'template-set-duration';
     durationInput.style.width = '80px';
     durationInput.value = setTemplate.duration_seconds?.toString() || '';
     durationInput.placeholder = '30';
-    
+
     // Live update for duration
     durationInput.addEventListener('input', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
@@ -683,17 +690,17 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     // Create notes row
     const notesRow = document.createElement('div');
     notesRow.style.marginTop = '5px';
-    
+
     const notesLabel = document.createElement('label');
     notesLabel.textContent = 'Notes:';
-    
+
     const notesInput = document.createElement('input') as HTMLInputElement;
     notesInput.type = 'text';
     notesInput.className = 'template-set-notes';
     notesInput.style.width = '300px';
     notesInput.value = setTemplate.notes || '';
     notesInput.placeholder = 'Optional notes...';
-    
+
     // Live update for notes
     notesInput.addEventListener('input', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
@@ -705,7 +712,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
 
     // Assemble the complete set div
     setDiv.append(mainRow, notesRow);
-    
+
     return setDiv;
 }
 
@@ -714,7 +721,7 @@ function removeSetTemplate(exerciseIndex: number, setIndex: number): void {
     editingTemplateHandle?.change((d: SessionTemplate) => {
         d.exercises[exerciseIndex].sets.splice(setIndex, 1);
     });
-    
+
     render();
 }
 
@@ -1047,22 +1054,6 @@ function clearData(): void {
     }
 }
 
-// Template management functions
-function showTemplateSelector(): void {
-    const templateSelector = document.getElementById('template-selector');
-    if (templateSelector) {
-        templateSelector.style.display = 'block';
-        renderTemplateList();
-    }
-}
-
-function hideTemplateSelector(): void {
-    const templateSelector = document.getElementById('template-selector');
-    if (templateSelector) {
-        templateSelector.style.display = 'none';
-    }
-}
-
 async function createTemplate(): Promise<void> {
     editingTemplateHandle = repo.create<SessionTemplate>();
     editingTemplateHandle.change((d: SessionTemplate) => {
@@ -1118,34 +1109,26 @@ async function renderTemplateList(): Promise<void> {
     }
 }
 
-async function loadTemplateFromUrl(): Promise<void> {
-    const templateUrlInput = document.getElementById('template-url-input') as HTMLInputElement;
-    const templateUrl = templateUrlInput.value.trim();
+async function loadTemplateFromUrlPrompt(): Promise<void> {
+    const templateUrlInput = prompt("Enter Plan URL", "automerge:...");
+    if (!templateUrlInput) {
+        return;
+    }
 
+    const templateUrl = templateUrlInput.trim();
     if (!isValidAutomergeUrl(templateUrl)) {
         alert('Please enter a valid template URL');
         return;
     }
 
-    try {
-        const templateHandle = await repo.find<SessionTemplate>(templateUrl);
-        await templateHandle.whenReady();
-
-        // Add to main document
-        mainDocHandle!.change((d: GymLog) => {
-            if (!d.sessionTemplates) {
-                d.sessionTemplates = [];
-            }
-            if (!d.sessionTemplates.includes(templateUrl)) {
-                d.sessionTemplates.push(templateUrl);
-            }
-        });
-
-        renderTemplateList();
-        templateUrlInput.value = '';
-    } catch (error) {
-        alert('Could not load template. Please check the URL.');
-    }
+    mainDocHandle!.change((d: GymLog) => {
+        if (!d.sessionTemplates) {
+            d.sessionTemplates = [];
+        }
+        if (!d.sessionTemplates.includes(templateUrl)) {
+            d.sessionTemplates.push(templateUrl);
+        }
+    });
 }
 
 async function startSessionFromTemplate(templateUrl: AutomergeUrl): Promise<void> {
@@ -1272,20 +1255,19 @@ window.loadExistingDocument = loadExistingDocument;
 window.createNewDocument = createNewDocument;
 window.startNewSession = startNewSession;
 window.logout = logout;
-window.joinSessionBtnHandler = joinSessionBtnHandler;
+window.joinSessionFromUrlPrompt = joinSessionFromUrlPrompt;
 window.logSet = logSet;
 window.showDebugInfo = showDebugInfo;
 window.clearData = clearData;
 window.completeSession = completeSession;
 window.copySessionUrl = copySessionUrl;
 window.copyMainDocumentUrl = copyMainDocumentUrl;
-window.showTemplateSelector = showTemplateSelector;
-window.hideTemplateSelector = hideTemplateSelector;
+window.renderTemplateList = renderTemplateList;
 window.createTemplate = createTemplate;
 window.stopEditingTemplate = stopEditingTemplate;
 window.addExerciseToTemplate = addExerciseToTemplate;
 window.saveTemplate = saveTemplate;
-window.loadTemplateFromUrl = loadTemplateFromUrl;
+window.loadTemplateFromUrlPrompt = loadTemplateFromUrlPrompt;
 window.startSessionFromTemplate = startSessionFromTemplate;
 window.logTemplatedSet = logTemplatedSet;
 window.addSetToExerciseTemplate = addSetToExerciseTemplate;
