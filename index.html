@@ -64,80 +64,11 @@
             </div>
         </div>
 
-        <div id="main-menu-div"></div>
+        <div id="main-menu-div" style="display: none;"></div>
 
         <div class="container" id="template-editor" style="display: none;"></div>
 
-        <div class="container" id="active-session-div" style="display: none;">
-            <div id="active-session-header" style="display: flex; align-items: center; gap: 10px;">
-                <h2>Current Session</h2>
-                <button id="copy-session-url-btn" onclick="copySessionUrl()">Copy Session Share URL</button>
-            </div>
-
-            <div>Date: <span id="session-date">-</span></div>
-            <div>Participants: <span id="participants">-</span></div>
-
-            <div id="freeform-session-div" style="display: none;">
-                <h3>Log Set</h3>
-                <div class="form-row">
-                    <label>Exercise:</label>
-                    <input type="text" list="exercise-suggestions" placeholder="Start typing exercise name..."
-                        id="set-exercise" />
-                    <datalist id="exercise-suggestions">
-                        <!-- Populated dynamically -->
-                    </datalist>
-                </div>
-                <div class="form-row">
-                    <label>Performed By:</label>
-                    <select id="set-performed-by">
-                        <option value="">Select participant...</option>
-                    </select>
-                </div>
-                <div class="form-row">
-                    <label>Weight:</label>
-                    <input type="number" id="set-weight" placeholder="185" step="0.5" />
-                    <select id="weight-unit">
-                        <option value="kg" selected>Kg</option>
-                        <option value="lb">lb</option>
-                    </select>
-                </div>
-                <div class="form-row">
-                    <label>Reps:</label>
-                    <input type="number" id="set-reps" placeholder="8" />
-                </div>
-                <div class="form-row">
-                    <label>Duration:</label>
-                    <input type="number" id="set-duration" placeholder="30" />
-                    <select id="duration-unit">
-                        <option value="s">Seconds</option>
-                        <option value="m" selected>Minutes</option>
-                        <option value="h">Hours</option>
-                    </select>
-                </div>
-                <div class="form-row">
-                    <label>Notes:</label>
-                    <input type="text" id="set-notes" placeholder="Optional notes..." />
-                </div>
-                <div class="form-row">
-                    <button onclick="logSet()">Log Set</button>
-                    <button id="complete-session-btn" style="background: #28a745" onclick="completeSession()">Complete
-                        Session</button>
-                </div>
-
-                <div id="exercises-container">
-                    <!-- Exercises will be rendered here -->
-                </div>
-            </div>
-
-            <div id="template-session-div" style="display: none;">
-                <div>Template: <span id="current-template-name">-</span></div>
-                <div id="template-exercises-container">
-                    <!-- Template exercises will be rendered here -->
-                </div>
-                <button id="complete-session-btn" style="background: #28a745" onclick="completeSession()">Complete
-                    Session</button>
-            </div>
-        </div>
+        <div class="container" id="active-session-div" style="display: none;"></div>
 
         <div class="container" id="debug-container">
             <h3 class="container-header">Debug Info</h3>
