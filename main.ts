@@ -70,7 +70,6 @@ declare global {
         createNewDocument: () => Promise<void>;
         startNewSession: () => void;
         joinSessionFromUrlPrompt: () => void;
-        showDebugInfo: () => void;
         clearData: () => void;
         completeSession: () => void;
         copySessionUrl: () => void;
@@ -376,6 +375,8 @@ async function render(): Promise<void> {
         renderSessionSetup(gymLog),
         renderTemplateContainer(gymLog)
     )
+
+    showDebugInfo()
 }
 
 function renderSessionSetup(gymLog: GymLog): HTMLDivElement {
@@ -1573,7 +1574,6 @@ window.loadExistingDocument = loadExistingDocument;
 window.createNewDocument = createNewDocument;
 window.startNewSession = startNewSession;
 window.joinSessionFromUrlPrompt = joinSessionFromUrlPrompt;
-window.showDebugInfo = showDebugInfo;
 window.clearData = clearData;
 window.completeSession = completeSession;
 window.copySessionUrl = copySessionUrl;
