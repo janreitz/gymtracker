@@ -60,7 +60,7 @@
             <div>User: <span id="current-user">-</span> </div>
             <div style="flex: 1; display: flex; align-items: center; gap: 10px;">
                 <button onclick="copyMainDocumentUrl()">Copy URL</button>
-                <button onclick="logout()">Logout</button>
+                <button onclick="clearData()">Logout</button>
             </div>
         </div>
 
@@ -73,7 +73,6 @@
         <div class="container" id="debug-container">
             <h3 class="container-header">Debug Info</h3>
             <button onclick="showDebugInfo()">Show Current Document</button>
-            <button onclick="clearData()">Clear All Data</button>
             <button id="copy-session-url" onclick="copySessionUrl()" style="display: none;">Copy Session
                 URL</button>
             <div>Info: <span id="doc-url" style="font-size: 0.8em; word-break: break-all;">-</span></div>

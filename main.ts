@@ -66,7 +66,6 @@ declare global {
     interface Window {
         Automerge: typeof Automerge;
         repo: Repo;
-        logout: () => void;
         loadExistingDocument: () => Promise<void>;
         createNewDocument: () => Promise<void>;
         startNewSession: () => void;
@@ -166,11 +165,6 @@ async function createNewDocument(): Promise<void> {
         return;
     }
     createMainDocument(usernameInput.value.trim());
-}
-
-function logout(): void {
-    mainDocHandle = null;
-    render();
 }
 
 function copySessionUrl(): void {
@@ -1578,7 +1572,6 @@ function formatCompletedSet(completedSet: ExerciseSet): string {
 window.loadExistingDocument = loadExistingDocument;
 window.createNewDocument = createNewDocument;
 window.startNewSession = startNewSession;
-window.logout = logout;
 window.joinSessionFromUrlPrompt = joinSessionFromUrlPrompt;
 window.showDebugInfo = showDebugInfo;
 window.clearData = clearData;
