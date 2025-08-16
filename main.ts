@@ -1162,8 +1162,6 @@ async function handleTemplatedSetLog(setId: string, isChecked: boolean): Promise
         }
         d.exercises[exerciseName].sets.push(setData);
     });
-
-    render();
 }
 
 async function handleFreeFormSetLog(): Promise<void> {
@@ -1226,8 +1224,6 @@ async function handleFreeFormSetLog(): Promise<void> {
     repsInput.value = '';
     durationInput.value = '';
     notesInput.value = '';
-
-    render();
 }
 
 
