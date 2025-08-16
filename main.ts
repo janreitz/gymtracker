@@ -964,8 +964,6 @@ async function renderFreeFormSessionContent(session: Session, gymLog: GymLog): P
 
     // Log set form
     const logSetSection = document.createElement('div');
-    const logSetTitle = document.createElement('h3');
-    logSetTitle.textContent = 'Log Set';
 
     const form = document.createElement('div');
     form.className = 'form-row';
@@ -1053,17 +1051,8 @@ async function renderFreeFormSessionContent(session: Session, gymLog: GymLog): P
     populateParticipantsDropdown(performedBySelect, session, gymLog.userId);
     performedByRow.append(performedByLabel, performedBySelect);
 
-    // Log set button
-    const logSetButton = document.createElement('button');
-    logSetButton.textContent = 'Log Set';
-    logSetButton.addEventListener('click', handleFreeFormSetLog);
-
-    const buttonRow = document.createElement('div');
-    buttonRow.className = 'form-row';
-    buttonRow.appendChild(logSetButton);
-
-    form.append(exerciseRow, weightRow, repsRow, durationRow, notesRow, performedByRow, buttonRow);
-    logSetSection.append(logSetTitle, form);
+    form.append(exerciseRow, weightRow, repsRow, durationRow, notesRow, performedByRow);
+    logSetSection.append(form);
 
     // Exercises display
     const exercisesContainer = document.createElement('div');
@@ -1072,13 +1061,20 @@ async function renderFreeFormSessionContent(session: Session, gymLog: GymLog): P
         exercisesContainer.appendChild(renderExerciseDisplay(exerciseName, exerciseData, session));
     });
 
-    // Complete session button
+    const logSetButton = document.createElement('button');
+    logSetButton.textContent = 'Log Set';
+    logSetButton.addEventListener('click', handleFreeFormSetLog);
+
     const completeButton = document.createElement('button');
     completeButton.textContent = 'Complete Session';
     completeButton.style.background = '#28a745';
     completeButton.addEventListener('click', completeSession);
 
-    contentDiv.append(logSetSection, exercisesContainer, completeButton);
+    const buttonRow = document.createElement('div');
+    buttonRow.className = 'form-row';
+    buttonRow.append(logSetButton, completeButton);
+
+    contentDiv.append(logSetSection, buttonRow, exercisesContainer,);
     return contentDiv;
 }
 
