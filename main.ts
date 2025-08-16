@@ -911,18 +911,18 @@ function renderTemplateBasedSession(mainDoc: GymLog, session: Session, templateD
     const container = document.getElementById('template-exercises-container')!;
     container.innerHTML = '';
 
-    Object.entries(templateDoc.exercises).forEach(([exerciseName, exerciseTemplate]) => {
+    templateDoc.exercises.forEach((exerciseTemplate, index) => {
         const exerciseDiv = document.createElement('div');
         exerciseDiv.className = 'template-exercise-container';
         exerciseDiv.style.cssText = 'margin: 20px 0; padding: 15px; border: 2px solid #ddd; border-radius: 8px; background: #f9f9f9;';
 
-        let html = `<h3>${exerciseName}</h3>`;
+        let html = `<h3>${exerciseTemplate.name}</h3>`;
 
         // Get completed sets for this exercise
-        const completedSets = session.exercises[exerciseName]?.sets || [];
+        const completedSets = session.exercises[exerciseTemplate.name]?.sets || [];
 
         exerciseTemplate.sets.forEach((setTemplate, setIndex) => {
-            const setId = `${exerciseName}-set-${setIndex}`;
+            const setId = `${exerciseTemplate.name}-set-${setIndex}`;
             const isCompleted = setIndex < completedSets.length;
 
             html += `
@@ -1185,7 +1185,7 @@ async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
             templateDiv.innerHTML = `
                     <div style="font-weight: bold;">${template.name}</div>
                     <div style="font-size: 0.9em; color: #666;">
-                        ${Object.keys(template.exercises).length} exercises
+                        ${template.exercises.length} exercises
                         • Created ${new Date(template.createdAt).toLocaleDateString()}
                     </div>
                     <button onclick="startSessionFromTemplate('${templateUrl}')" style="margin-top: 5px;">Start Session</button>
