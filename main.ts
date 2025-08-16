@@ -353,7 +353,7 @@ async function render(): Promise<void> {
         return;
     }
 
-    document.getElementById('app-content')!.style.display = 'inline-block';
+    document.getElementById('app-content')!.style.display = 'block';
 
     const gymLog: GymLog = await mainDocHandle.doc();
 
@@ -372,7 +372,7 @@ async function render(): Promise<void> {
     }
 
     const mainMenuDiv = document.getElementById('main-menu-div')!;
-    mainMenuDiv.style.display = 'inline-block';
+    mainMenuDiv.style.display = 'block';
     mainMenuDiv.innerHTML = "";
     mainMenuDiv.append(
         renderSessionSetup(gymLog),
@@ -472,7 +472,7 @@ function createFormRow(): HTMLDivElement {
 
 function renderTemplateEditor(template: SessionTemplate) {
     let templateEditor = document.getElementById('template-editor') as HTMLDivElement;
-    templateEditor.style.display = 'inline-block';
+    templateEditor.style.display = 'block';
 
     templateEditor.innerHTML = ""
 
@@ -790,7 +790,7 @@ async function saveTemplate(): Promise<void> {
 
 async function renderActiveSession(gymLog: GymLog, session: Session): Promise<void> {
     const activeSessionDiv = document.getElementById('active-session-div')! as HTMLDivElement;
-    activeSessionDiv.style.display = 'inline-block';
+    activeSessionDiv.style.display = 'block';
     activeSessionDiv.innerHTML = '';
 
     // Create header
