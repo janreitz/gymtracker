@@ -1217,13 +1217,6 @@ async function handleFreeFormSetLog(): Promise<void> {
         }
         d.exercises[exerciseName].sets.push(setData);
     });
-
-    // Clear form inputs
-    exerciseInput.value = '';
-    weightInput.value = '';
-    repsInput.value = '';
-    durationInput.value = '';
-    notesInput.value = '';
 }
 
 
