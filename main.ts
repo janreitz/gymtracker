@@ -999,12 +999,15 @@ async function renderFreeFormSessionContent(session: Session, gymLog: GymLog): P
     const weightRow = document.createElement('div');
     weightRow.className = 'form-row';
     const weightLabel = document.createElement('label');
-    weightLabel.textContent = 'Weight (kg):';
+    weightLabel.textContent = 'Weight:';
     const weightInput = document.createElement('input');
     weightInput.type = 'number';
     weightInput.id = 'set-weight';
     weightInput.step = '0.5';
-    weightRow.append(weightLabel, weightInput);
+    const weightUnitSelect = document.createElement('select');
+    weightUnitSelect.id = 'weight-unit';
+    weightUnitSelect.innerHTML = '<option value="kg">kg</option><option value="lb">lb</option>';
+    weightRow.append(weightLabel, weightInput, weightUnitSelect);
 
     // Reps input
     const repsRow = document.createElement('div');
@@ -1020,11 +1023,14 @@ async function renderFreeFormSessionContent(session: Session, gymLog: GymLog): P
     const durationRow = document.createElement('div');
     durationRow.className = 'form-row';
     const durationLabel = document.createElement('label');
-    durationLabel.textContent = 'Duration (minutes):';
+    durationLabel.textContent = 'Duration:';
     const durationInput = document.createElement('input');
     durationInput.type = 'number';
     durationInput.id = 'set-duration';
-    durationRow.append(durationLabel, durationInput);
+    const durationUnitSelect = document.createElement('select');
+    durationUnitSelect.id = 'duration-unit';
+    durationUnitSelect.innerHTML = '<option value="s">seconds</option><option value="m" selected>minutes</option><option value="h">hours</option>';
+    durationRow.append(durationLabel, durationInput, durationUnitSelect);
 
     // Notes input
     const notesRow = document.createElement('div');
@@ -1174,16 +1180,24 @@ async function handleFreeFormSetLog(): Promise<void> {
     }
 
     const weightInput = document.getElementById('set-weight') as HTMLInputElement;
+    const weightUnitSelect = document.getElementById('weight-unit') as HTMLSelectElement;
     const repsInput = document.getElementById('set-reps') as HTMLInputElement;
     const durationInput = document.getElementById('set-duration') as HTMLInputElement;
+    const durationUnitSelect = document.getElementById('duration-unit') as HTMLSelectElement;
     const notesInput = document.getElementById('set-notes') as HTMLInputElement;
     const performerSelect = document.getElementById('set-performed-by') as HTMLSelectElement;
 
-    const weight = parseFloat(weightInput.value) || undefined;
+    const weightValue = parseFloat(weightInput.value);
+    const weightUnit = weightUnitSelect.value;
     const reps = parseInt(repsInput.value) || undefined;
-    const duration = parseFloat(durationInput.value) * 60 || undefined;
+    const durationValue = parseFloat(durationInput.value);
+    const durationUnit = durationUnitSelect.value;
     const notes = notesInput.value.trim() || undefined;
     const performedBy = performerSelect.value;
+
+    // Convert to SI units
+    const weight = weightValue ? convertWeightToKg(weightValue, weightUnit) : undefined;
+    const duration = durationValue ? convertDurationToSeconds(durationValue, durationUnit) : undefined;
 
     if (!weight && !reps && !duration) {
         alert("Enter at least weight, reps, or duration!");
