@@ -353,21 +353,21 @@ async function render(): Promise<void> {
         return;
     }
 
-    showLoggedInApp();
+    document.getElementById('app-content')!.style.display = 'inline-block';
 
     const gymLog: GymLog = await mainDocHandle.doc();
 
     document.getElementById('current-user')!.textContent = gymLog.displayName;;
 
-    if (sessionHandle && sessionHandle.isReady()) {
-        const sessionDoc: Session = await sessionHandle.doc();
-        await renderActiveSession(gymLog, sessionDoc);
-        return;
-    }
-
     if (editingTemplateHandle) {
         const editingTemplate = editingTemplateHandle.doc();
         renderTemplateEditor(editingTemplate);
+        return;
+    }
+
+    if (sessionHandle && sessionHandle.isReady()) {
+        const sessionDoc: Session = await sessionHandle.doc();
+        await renderActiveSession(gymLog, sessionDoc);
         return;
     }
 
@@ -1232,18 +1232,6 @@ function renderLoadingScreen(message: string = 'Loading your gym data...'): void
         `;
         loadingScreen.style.display = 'block';
     }
-}
-
-function showLoggedInApp(): void {
-    const loadingScreen = document.getElementById('loading-screen');
-    const userSetup = document.getElementById('user-setup');
-    const appContent = document.getElementById('app-content');
-
-    if (loadingScreen) loadingScreen.style.display = 'none';
-    if (userSetup) userSetup.style.display = 'none';
-    if (appContent) appContent.style.display = 'block';
-
-    console.log('Showing logged-in app');
 }
 
 async function showDebugInfo(): Promise<void> {
