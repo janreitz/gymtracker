@@ -97,8 +97,9 @@ const repo = new Repo({
 let mainDocHandle: DocHandle<GymLog> | null = null;
 let sessionHandle: DocHandle<Session> | null = null;
 let editingTemplateHandle: DocHandle<SessionTemplate> | null = null;
-const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
+let knownExerciseNames: string[];
 
+const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
 let maybeExistingMainDocUrl = localStorage.getItem(MAIN_DOC_URL_KEY);
 if (maybeExistingMainDocUrl && isValidAutomergeUrl(maybeExistingMainDocUrl)) {
     loadMainDocument(maybeExistingMainDocUrl)
@@ -356,8 +357,12 @@ async function render(): Promise<void> {
     document.getElementById('app-content')!.style.display = 'block';
 
     const gymLog: GymLog = await mainDocHandle.doc();
+    const sessionDoc: Session | null = sessionHandle?.isReady() ? await sessionHandle.doc() : null;
 
-    document.getElementById('current-user')!.textContent = gymLog.displayName;;
+    // Update derived state
+    knownExerciseNames = await getKnownExercises(gymLog, sessionDoc);
+
+    document.getElementById('current-user')!.textContent = gymLog.displayName;
 
     if (editingTemplateHandle) {
         const editingTemplate = editingTemplateHandle.doc();
@@ -365,8 +370,7 @@ async function render(): Promise<void> {
         return;
     }
 
-    if (sessionHandle && sessionHandle.isReady()) {
-        const sessionDoc: Session = await sessionHandle.doc();
+    if (sessionDoc) {
         await renderActiveSession(gymLog, sessionDoc);
         return;
     }
@@ -544,15 +548,23 @@ function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseInde
     const nameLabel = document.createElement('label');
     nameLabel.textContent = 'Exercise Name:';
 
-    const nameInput = document.createElement('input') as HTMLInputElement;
+    const nameInput = document.createElement('input');
     nameInput.type = 'text';
     nameInput.className = 'template-exercise-name';
-    nameInput.placeholder = 'Bench Press';
-    nameInput.value = exercise.name || '';
+    nameInput.placeholder = 'Start typing exercise name...';
+    nameInput.setAttribute('list', 'exercise-suggestions');
     nameInput.addEventListener('input', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
             d.exercises[exerciseIndex].name = nameInput.value;
         });
+    });
+
+    const exerciseDatalist = document.createElement('datalist');
+    exerciseDatalist.id = 'exercise-suggestions';
+    knownExerciseNames.forEach(exerciseName => {
+        const option = document.createElement('option');
+        option.value = exerciseName;
+        exerciseDatalist.appendChild(option);
     });
 
     const removeButton = document.createElement('button');
@@ -822,7 +834,7 @@ async function renderActiveSession(gymLog: GymLog, session: Session): Promise<vo
         const template = await templateHandle.doc();
         mainContent = renderTemplateBasedSessionContent(session, template, gymLog);
     } else {
-        mainContent = await renderFreeFormSessionContent(session, gymLog);
+        mainContent = renderFreeFormSessionContent(session, gymLog);
     }
 
     activeSessionDiv.append(header, sessionInfo, mainContent);
@@ -959,7 +971,7 @@ function createSetInput(type: string, setId: string, value: any, unit: string, i
 }
 
 
-async function renderFreeFormSessionContent(session: Session, gymLog: GymLog): Promise<HTMLDivElement> {
+function renderFreeFormSessionContent(session: Session, gymLog: GymLog): HTMLDivElement {
     const contentDiv = document.createElement('div');
 
     // Log set form
@@ -972,18 +984,17 @@ async function renderFreeFormSessionContent(session: Session, gymLog: GymLog): P
     const exerciseLabel = document.createElement('label');
     exerciseLabel.textContent = 'Exercise:';
 
-    const exerciseInput = document.createElement('input');
-    exerciseInput.type = 'text';
-    exerciseInput.id = 'set-exercise';
-    exerciseInput.placeholder = 'Start typing exercise name...';
-    exerciseInput.setAttribute('list', 'exercise-suggestions');
+    const exerciseNameInput = document.createElement('input');
+    exerciseNameInput.type = 'text';
+    exerciseNameInput.id = 'set-exercise';
+    exerciseNameInput.placeholder = 'Start typing exercise name...';
+    exerciseNameInput.setAttribute('list', 'exercise-suggestions');
 
     const exerciseDatalist = document.createElement('datalist');
     exerciseDatalist.id = 'exercise-suggestions';
 
     // Populate exercise suggestions
-    const knownExercises = await getKnownExercises(gymLog, session);
-    knownExercises.forEach(exerciseName => {
+    knownExerciseNames.forEach(exerciseName => {
         const option = document.createElement('option');
         option.value = exerciseName;
         exerciseDatalist.appendChild(option);
@@ -991,7 +1002,7 @@ async function renderFreeFormSessionContent(session: Session, gymLog: GymLog): P
 
     const exerciseRow = document.createElement('div');
     exerciseRow.className = 'form-row';
-    exerciseRow.append(exerciseLabel, exerciseInput, exerciseDatalist);
+    exerciseRow.append(exerciseLabel, exerciseNameInput, exerciseDatalist);
 
     // Weight input
     const weightRow = document.createElement('div');
