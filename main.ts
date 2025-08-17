@@ -72,7 +72,7 @@ declare global {
         copyMainDocumentUrl: () => void;
         createTemplate: () => void;
         removeSessionTemplate: (url: AutomergeUrl) => void;
-        editSessionTemplate(url: AutomergeUrl): Promise<void>;
+        editSession(url: AutomergeUrl): Promise<void>;
         stopEditingTemplate: () => void;
         addExerciseToTemplate: (sessionHandle: DocHandle<Session>, exercise?: Exercise) => void;
         loadTemplateFromUrlPrompt: () => void;
@@ -392,12 +392,14 @@ function renderSessionSetup(gymLog: GymLog): HTMLDivElement {
     if (gymLog.completedSessions.length > 1) {
         const details = document.createElement('details');
         details.ontoggle = async () => {
+            if (!details.open) { return; }
             // Protect against multiple append
-            if (!details.open || details.querySelector('#completed-session-list')) {
-                return;
-            }
+            if (details.dataset.loaded === 'true') return;
+
             const completedSessionList = await renderCompletedSessionList(gymLog);
             details.appendChild(completedSessionList);
+
+            details.dataset.loaded = 'true';
         }
 
         const summary = document.createElement('summary');
@@ -438,8 +440,14 @@ function renderTemplateContainer(gymLog: GymLog): HTMLDivElement {
     if (gymLog.sessionTemplates.length > 0) {
         const details = document.createElement('details');
         details.ontoggle = async () => {
+            if (!details.open) { return; }
+            // Protect against multiple append
+            if (details.dataset.loaded === 'true') return;
+
             const templateList = await renderTemplateList(gymLog);
             details.appendChild(templateList)
+
+            details.dataset.loaded = 'true'; // Mark as loaded
         }
 
         // Create summary
@@ -1375,40 +1383,71 @@ async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
         return templateListDiv;
     }
 
-    const templateDivs = await Promise.all(gymLog.sessionTemplates.map(async (templateUrl) => {
+    const templatesWithUrls = await Promise.all(gymLog.sessionTemplates.map(async (templateUrl) => {
         try {
             const templateHandle = await repo.find<Session>(templateUrl);
             const template = await templateHandle.doc();
-
-            const templateDiv = document.createElement('div');
-            templateDiv.style.cssText = 'margin: 10px 0; padding: 10px; border: 1px solid #ccc; border-radius: 5px;';
-            templateDiv.innerHTML = `
-                    <div style="font-weight: bold;">${template.name}</div>
-                    <div style="font-size: 0.9em; color: #666;">
-                        ${template.exercises.length} exercises
-                        • Created ${new Date(template.startedAt).toLocaleString()}
-                    </div>
-                    <button onclick="startSessionFromTemplate('${templateUrl}')" style="margin-top: 5px;">Start Session</button>
-                    <button onclick="editSessionTemplate('${templateUrl}')" style="margin-top: 5px;">Edit Plan</button>
-                    <button onclick="copyTemplateUrl('${templateUrl}')" style="margin-left: 10px;">Copy URL</button>
-                    <button onclick="removeSessionTemplate('${templateUrl}')" style="margin-left: 10px;">Remove</button>
-                `;
-            templateDiv.dataset.createdAt = template.startedAt;
-            return templateDiv;
+            return { template, templateUrl };
         } catch (error) {
             console.error('Error loading template:', error);
             return null;
         }
     }));
 
-    templateListDiv.append(...templateDivs
-        .filter((div): div is HTMLDivElement => div !== null)
+    templateListDiv.append(...templatesWithUrls
+        .filter((item): item is { template: Session; templateUrl: AutomergeUrl } => item !== null)
         .sort((a, b) => {
-            const aDate = a.dataset.createdAt || '';
-            const bDate = b.dataset.createdAt || '';
-            return new Date(bDate).getTime() - new Date(aDate).getTime(); // Most recent first
-        }))
+            return new Date(b.template.startedAt).getTime() - new Date(a.template.startedAt).getTime();
+        })
+        .map(({ template, templateUrl }) => renderTemplateListElement(template, templateUrl))
+    );
+
     return templateListDiv;
+}
+
+function renderTemplateListElement(template: Session, templateUrl: AutomergeUrl): HTMLDivElement {
+    const templateDiv = document.createElement('div');
+    templateDiv.style.cssText = 'margin: 10px 0; padding: 10px; border: 1px solid #ccc; border-radius: 5px;';
+    templateDiv.dataset.createdAt = template.startedAt;
+
+    // Template name
+    const nameDiv = document.createElement('div');
+    nameDiv.style.fontWeight = 'bold';
+    nameDiv.textContent = template.name;
+
+    // Template details
+    const detailsDiv = document.createElement('div');
+    detailsDiv.style.cssText = 'font-size: 0.9em; color: #666;';
+    detailsDiv.textContent = `${template.exercises.length} exercises • Created ${new Date(template.startedAt).toLocaleString()}`;
+
+    // Button container
+    const buttonContainer = document.createElement('div');
+    buttonContainer.style.cssText = 'margin-top: 10px; display: flex; gap: 10px; flex-wrap: wrap;';
+
+    // Start Session button
+    const startButton = document.createElement('button');
+    startButton.textContent = 'Start Session';
+    startButton.addEventListener('click', () => startSessionFromTemplate(templateUrl));
+
+    // Edit Plan button
+    const editButton = document.createElement('button');
+    editButton.textContent = 'Edit Plan';
+    editButton.addEventListener('click', () => editSession(templateUrl));
+
+    // Copy URL button
+    const copyButton = document.createElement('button');
+    copyButton.textContent = 'Copy URL';
+    copyButton.addEventListener('click', () => copyTemplateUrl(templateUrl));
+
+    // Remove button
+    const removeButton = document.createElement('button');
+    removeButton.textContent = 'Remove';
+    removeButton.addEventListener('click', () => removeSessionTemplate(templateUrl));
+
+    buttonContainer.append(startButton, editButton, copyButton, removeButton);
+    templateDiv.append(nameDiv, detailsDiv, buttonContainer);
+
+    return templateDiv;
 }
 
 async function renderCompletedSessionList(gymLog: GymLog): Promise<HTMLDivElement> {
@@ -1588,7 +1627,7 @@ window.copySessionUrl = copySessionUrl;
 window.copyMainDocumentUrl = copyMainDocumentUrl;
 window.createTemplate = createTemplate;
 window.removeSessionTemplate = removeSessionTemplate;
-window.editSessionTemplate = editSession;
+window.editSession = editSession;
 window.stopEditingTemplate = stopEditingSession;
 window.addExerciseToTemplate = addExerciseToTemplate;
 window.loadTemplateFromUrlPrompt = loadTemplateFromUrlPrompt;
