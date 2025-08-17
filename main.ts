@@ -396,22 +396,27 @@ function renderSessionSetup(gymLog: GymLog): HTMLDivElement {
     joinButton.textContent = 'Join...';
     joinButton.onclick = () => joinSessionFromUrlPrompt();
 
+    container.append(header, newButton, joinButton)
+
     // Create details element for completed sessions
-    const details = document.createElement('details');
-    details.ontoggle = async () => {
-        // Protect against multiple append
-        if (!details.open || details.querySelector('#completed-session-list')) {
-            return;
+    if (gymLog.completedSessions.length > 1) {
+        const details = document.createElement('details');
+        details.ontoggle = async () => {
+            // Protect against multiple append
+            if (!details.open || details.querySelector('#completed-session-list')) {
+                return;
+            }
+            const completedSessionList = await renderCompletedSessionList(gymLog);
+            details.appendChild(completedSessionList);
         }
-        const completedSessionList = await renderCompletedSessionList(gymLog);
-        details.appendChild(completedSessionList);
+
+        const summary = document.createElement('summary');
+        summary.textContent = `${gymLog.completedSessions.length} completed sessions`;
+
+        details.append(summary);
+        container.append(details);
     }
 
-    const summary = document.createElement('summary');
-    summary.textContent = 'Completed Sessions';
-
-    details.append(summary);
-    container.append(header, newButton, joinButton, details);
     return container;
 }
 
@@ -439,25 +444,22 @@ function renderTemplateContainer(gymLog: GymLog): HTMLDivElement {
     loadButton.textContent = 'Load...';
     loadButton.onclick = () => loadTemplateFromUrlPrompt();
 
+    container.append(header, createButton, loadButton);
+
     // Create details element for existing templates
-    const details = document.createElement('details');
-    details.ontoggle = async () => {
-        const templateList = await renderTemplateList(gymLog);
-        details.appendChild(templateList)
+    if (gymLog.sessionTemplates.length > 0) {
+        const details = document.createElement('details');
+        details.ontoggle = async () => {
+            const templateList = await renderTemplateList(gymLog);
+            details.appendChild(templateList)
+        }
+
+        // Create summary
+        const summary = document.createElement('summary');
+        summary.textContent = `${gymLog.sessionTemplates.length} session plans`;
+        details.append(summary);
+        container.append(details);
     }
-
-    // Create summary
-    const summary = document.createElement('summary');
-    summary.textContent = 'Existing Session Plans';
-
-    // Create template list container
-    const templateList = document.createElement('div');
-    templateList.id = 'template-list';
-
-    // Assemble elements
-    details.append(summary, templateList);
-    container.append(header, createButton, loadButton, details);
-
     return container;
 }
 
@@ -640,7 +642,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     // Weight input section
     const weightGroup = document.createElement('div');
     weightGroup.className = 'set-input-group';
-    
+
     const weightLabel = document.createElement('label');
     weightLabel.className = 'set-input-label';
     weightLabel.textContent = 'Weight:';
@@ -666,13 +668,13 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     const weightUnit = document.createElement('span');
     weightUnit.className = 'set-input-unit';
     weightUnit.textContent = 'kg';
-    
+
     weightGroup.append(weightLabel, weightInput, weightUnit);
 
     // Reps input section
     const repsGroup = document.createElement('div');
     repsGroup.className = 'set-input-group';
-    
+
     const repsLabel = document.createElement('label');
     repsLabel.className = 'set-input-label';
     repsLabel.textContent = 'Reps:';
@@ -682,7 +684,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     repsInput.className = 'set-input-field set-input-field--reps';
     repsInput.value = setTemplate.reps?.toString() || '';
     repsInput.placeholder = '8';
-    
+
     repsGroup.append(repsLabel, repsInput);
 
     // Update reps on blur
@@ -699,7 +701,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     // Duration input section
     const durationGroup = document.createElement('div');
     durationGroup.className = 'set-input-group';
-    
+
     const durationLabel = document.createElement('label');
     durationLabel.className = 'set-input-label';
     durationLabel.textContent = '⏱️';
@@ -724,7 +726,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     const durationUnit = document.createElement('span');
     durationUnit.className = 'set-input-unit';
     durationUnit.textContent = 'seconds';
-    
+
     durationGroup.append(durationLabel, durationInput, durationUnit);
 
     // Add close button in top right corner
@@ -747,7 +749,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
 
     const notesGroup = document.createElement('div');
     notesGroup.className = 'set-input-group';
-    
+
     const notesLabel = document.createElement('label');
     notesLabel.className = 'set-input-label';
     notesLabel.textContent = '📝';
@@ -757,7 +759,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     notesInput.className = 'set-input-field set-input-field--notes';
     notesInput.value = setTemplate.notes || '';
     notesInput.placeholder = 'Optional notes...';
-    
+
     notesGroup.append(notesLabel, notesInput);
 
     // Update notes on blur
@@ -1154,7 +1156,7 @@ function renderFreeFormSessionContent(session: Session, gymLog: GymLog): HTMLDiv
     logSetButton.addEventListener('click', handleFreeFormSetLog);
 
     form.append(exerciseRow, setInputsRow, notesRow, performedByRow, logSetButton);
-    
+
     logSetSection.append(form);
 
 
