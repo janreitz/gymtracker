@@ -476,9 +476,23 @@ function renderTemplateEditor(template: SessionTemplate) {
     templateEditor.innerHTML = ""
 
     // Create header
-    const header = document.createElement('h3');
+    const headerRow = createFormRow();
+    const header = document.createElement('label');
     header.className = 'container-header';
     header.textContent = 'Edit Plan';
+
+    const nameInput = document.createElement('input') as HTMLInputElement;
+    nameInput.type = 'text';
+    nameInput.id = 'template-name-input';
+    nameInput.value = template.name;
+    nameInput.placeholder = 'Push Day';
+    nameInput.addEventListener('input', () => {
+        editingTemplateHandle?.change((d: SessionTemplate) => {
+            d.name = nameInput.value;
+        });
+    });
+
+    headerRow.append(header, nameInput);
 
     // Create close button
     const closeBtn = document.createElement('button');
@@ -486,26 +500,6 @@ function renderTemplateEditor(template: SessionTemplate) {
     closeBtn.setAttribute('aria-label', 'Close');
     closeBtn.textContent = '❌';
     closeBtn.onclick = () => stopEditingTemplate();
-
-    // Create name input row
-    const nameRow = createFormRow();
-    const nameLabel = document.createElement('label');
-    nameLabel.textContent = 'Name:';
-
-    const nameInput = document.createElement('input') as HTMLInputElement;
-    nameInput.type = 'text';
-    nameInput.id = 'template-name-input';
-    nameInput.value = template.name;
-    nameInput.placeholder = 'Push Day';
-
-    // Attach live update listener
-    nameInput.addEventListener('input', () => {
-        editingTemplateHandle?.change((d: SessionTemplate) => {
-            d.name = nameInput.value;
-        });
-    });
-
-    nameRow.append(nameLabel, nameInput);
 
     // Create exercises container
     const exercisesBuilder = document.createElement('div');
@@ -528,7 +522,7 @@ function renderTemplateEditor(template: SessionTemplate) {
     actionsRow.append(addExerciseBtn, saveBtn);
 
     // Assemble the editor
-    templateEditor.append(header, closeBtn, nameRow, exercisesBuilder, actionsRow);
+    templateEditor.append(headerRow, closeBtn, exercisesBuilder, actionsRow);
 }
 
 function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseIndex: number): HTMLDivElement {
