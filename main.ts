@@ -867,7 +867,7 @@ async function saveTemplate(): Promise<void> {
 function renderParticipantsList(session: Session): HTMLSpanElement {
     const participantsList = document.createElement('span');
     participantsList.className = 'session-info-item';
-    
+
     let participantsString = Object.entries(session.participants)
         .filter(([_, info]) => info.leftAt === null)
         .map(([_, info]) => `${info.displayName}${isActive(info) ? '' : `(left)`}`)
@@ -880,7 +880,7 @@ function renderParticipantsList(session: Session): HTMLSpanElement {
 function renderSessionInfo(session: Session): HTMLDivElement {
     const sessionInfoDiv = document.createElement('div');
     sessionInfoDiv.className = 'session-info-container';
-    
+
     const startTimeSpan = document.createElement('span');
     const startedAt = new Date(session.startedAt);
     startTimeSpan.className = 'session-info-item';
@@ -954,29 +954,22 @@ function renderTemplateBasedSessionContent(session: Session, template: SessionTe
             setDiv.className = 'template-set';
             setDiv.style.cssText = `margin: 10px 0; padding: 15px; border: 1px solid ${isCompleted ? '#28a745' : '#ccc'}; border-radius: 5px; background: ${isCompleted ? '#d4edda' : 'white'};`;
 
-            // Checkbox and label container
-            const checkboxContainer = document.createElement('div');
-            checkboxContainer.style.cssText = 'display: flex; align-items: center; gap: 15px; margin-bottom: 10px;';
-
-            const checkbox = document.createElement('input');
-            checkbox.type = 'checkbox';
-            checkbox.id = `checkbox-${setId}`;
-            checkbox.checked = isCompleted;
-            checkbox.disabled = isCompleted;
-            checkbox.style.cssText = 'transform: scale(1.5);';
-            checkbox.addEventListener('change', () => handleTemplatedSetLog(setId, checkbox.checked));
-
-            const label = document.createElement('label');
-            label.htmlFor = `checkbox-${setId}`;
-            label.style.cssText = `font-weight: bold; ${isCompleted ? 'text-decoration: line-through; color: #6c757d;' : ''}`;
-            label.textContent = `Set ${setIndex + 1}: ${formatTemplateSetInfo(setTemplate)}`;
-
-            checkboxContainer.append(checkbox, label);
-            setDiv.appendChild(checkboxContainer);
-
             if (!isCompleted) {
+                // Single container for checkbox + inputs
+                const mainContainer = document.createElement('div');
+                mainContainer.style.cssText = 'display: flex; align-items: center; gap: 15px;';
+
+                // Checkbox on the left
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.id = `checkbox-${setId}`;
+                checkbox.checked = false;
+                checkbox.style.cssText = 'transform: scale(1.5); flex-shrink: 0;';
+                checkbox.addEventListener('change', () => handleTemplatedSetLog(setId, checkbox.checked));
+
+                // Inputs container on the right
                 const inputsContainer = document.createElement('div');
-                inputsContainer.style.cssText = 'display: flex; gap: 15px; align-items: center; flex-wrap: wrap; margin-left: 30px;';
+                inputsContainer.style.cssText = 'display: flex; gap: 15px; align-items: center; flex-wrap: wrap;';
 
                 if (setTemplate.weight) {
                     inputsContainer.appendChild(createSetInput('weight', setId, setTemplate.weight, 'kg', 'number', 80));
@@ -1002,16 +995,31 @@ function renderTemplateBasedSessionContent(session: Session, template: SessionTe
                 performerContainer.append(performerLabel, performerSelect);
 
                 inputsContainer.appendChild(performerContainer);
-                setDiv.appendChild(inputsContainer);
+
+                // Combine checkbox and inputs
+                mainContainer.append(checkbox, inputsContainer);
+                setDiv.appendChild(mainContainer);
             } else {
+                // For completed sets, same layout
+                const mainContainer = document.createElement('div');
+                mainContainer.style.cssText = 'display: flex; align-items: center; gap: 15px;';
+
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = true;
+                checkbox.disabled = true;
+                checkbox.style.cssText = 'transform: scale(1.5); flex-shrink: 0;';
+
                 const completedInfo = document.createElement('div');
-                completedInfo.style.cssText = 'margin-left: 30px; color: #6c757d; font-style: italic;';
+                completedInfo.style.cssText = 'color: #6c757d; font-style: italic;';
                 completedInfo.innerHTML = `
-                    Completed: ${formatCompletedSet(completedSets[setIndex])}
-                    by ${session.participants[completedSets[setIndex].performedBy]?.displayName}
-                    at ${new Date(completedSets[setIndex].loggedAt).toLocaleTimeString()}
-                `;
-                setDiv.appendChild(completedInfo);
+        Completed: ${formatCompletedSet(completedSets[setIndex])}
+        by ${session.participants[completedSets[setIndex].performedBy]?.displayName}
+        at ${new Date(completedSets[setIndex].loggedAt).toLocaleTimeString()}
+    `;
+
+                mainContainer.append(checkbox, completedInfo);
+                setDiv.appendChild(mainContainer);
             }
 
             exerciseDiv.appendChild(setDiv);
