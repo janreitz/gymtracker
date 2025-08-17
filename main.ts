@@ -433,7 +433,10 @@ function renderTemplateContainer(gymLog: GymLog): HTMLDivElement {
     // Create New Plan button
     const createButton = document.createElement('button');
     createButton.textContent = 'Create New Plan';
-    createButton.onclick = () => createTemplate();
+    createButton.onclick = () => {
+        createTemplate();
+        addExerciseToTemplate(); // Add one default exercise
+    }
 
     // Create Load button
     const loadButton = document.createElement('button');
