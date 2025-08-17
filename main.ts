@@ -1004,7 +1004,7 @@ function renderFreeFormSessionContent(session: Session, gymLog: GymLog): HTMLDiv
     const logSetSection = document.createElement('div');
 
     const form = document.createElement('div');
-    form.className = 'form-row';
+    form.className = 'container';
 
     // Exercise input with datalist
     const exerciseLabel = document.createElement('label');
@@ -1031,8 +1031,7 @@ function renderFreeFormSessionContent(session: Session, gymLog: GymLog): HTMLDiv
     exerciseRow.append(exerciseLabel, exerciseNameInput, exerciseDatalist);
 
     // Weight input
-    const weightRow = document.createElement('div');
-    weightRow.className = 'form-row';
+    const weightRow = createFormRow();
     const weightLabel = document.createElement('label');
     weightLabel.textContent = 'Weight:';
     const weightInput = document.createElement('input');
@@ -1045,8 +1044,7 @@ function renderFreeFormSessionContent(session: Session, gymLog: GymLog): HTMLDiv
     weightRow.append(weightLabel, weightInput, weightUnitSelect);
 
     // Reps input
-    const repsRow = document.createElement('div');
-    repsRow.className = 'form-row';
+    const repsRow = createFormRow();
     const repsLabel = document.createElement('label');
     repsLabel.textContent = 'Reps:';
     const repsInput = document.createElement('input');
@@ -1055,8 +1053,7 @@ function renderFreeFormSessionContent(session: Session, gymLog: GymLog): HTMLDiv
     repsRow.append(repsLabel, repsInput);
 
     // Duration input
-    const durationRow = document.createElement('div');
-    durationRow.className = 'form-row';
+    const durationRow = createFormRow();
     const durationLabel = document.createElement('label');
     durationLabel.textContent = 'Duration:';
     const durationInput = document.createElement('input');
@@ -1068,8 +1065,7 @@ function renderFreeFormSessionContent(session: Session, gymLog: GymLog): HTMLDiv
     durationRow.append(durationLabel, durationInput, durationUnitSelect);
 
     // Notes input
-    const notesRow = document.createElement('div');
-    notesRow.className = 'form-row';
+    const notesRow = createFormRow();
     const notesLabel = document.createElement('label');
     notesLabel.textContent = 'Notes:';
     const notesInput = document.createElement('input');
@@ -1079,8 +1075,7 @@ function renderFreeFormSessionContent(session: Session, gymLog: GymLog): HTMLDiv
     notesRow.append(notesLabel, notesInput);
 
     // Performed by dropdown
-    const performedByRow = document.createElement('div');
-    performedByRow.className = 'form-row';
+    const performedByRow = createFormRow();
     const performedByLabel = document.createElement('label');
     performedByLabel.textContent = 'Performed by:';
     const performedBySelect = document.createElement('select');
