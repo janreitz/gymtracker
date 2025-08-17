@@ -5,10 +5,12 @@
     "@automerge/automerge": "^3.1.1",
     "@automerge/automerge-repo": "^2.0.8",
     "@automerge/automerge-repo-network-websocket": "^2.2.0",
-    "@automerge/automerge-repo-storage-indexeddb": "^2.2.0"
+    "@automerge/automerge-repo-storage-indexeddb": "^2.2.0",
+    "sortablejs": "^1.15.6"
   },
   "devDependencies": {
     "@types/node": "^24.2.1",
+    "@types/sortablejs": "^1.15.8",
     "typescript": "^5.9.2",
     "vite": "^5.0.0",
     "vite-plugin-top-level-await": "^1.6.0",

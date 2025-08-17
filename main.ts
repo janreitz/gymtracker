@@ -3,6 +3,8 @@ import { DocHandle, AutomergeUrl, isValidAutomergeUrl, Repo } from "@automerge/a
 import { WebSocketClientAdapter } from "@automerge/automerge-repo-network-websocket"
 import { IndexedDBStorageAdapter } from "@automerge/automerge-repo-storage-indexeddb"
 
+import Sortable from 'sortablejs';
+
 interface ExerciseSet {
     loggedAt: string;
     loggedBy: string;
@@ -489,7 +491,7 @@ function renderTemplateEditor(template: SessionTemplate) {
     nameInput.id = 'template-name-input';
     nameInput.value = template.name;
     nameInput.placeholder = 'Push Day';
-    nameInput.addEventListener('input', () => {
+    nameInput.addEventListener('blur', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
             d.name = nameInput.value;
         });
@@ -510,6 +512,28 @@ function renderTemplateEditor(template: SessionTemplate) {
 
     template.exercises.forEach((exerciseTemplate, index) => {
         exercisesBuilder.appendChild(renderEditableExerciseTemplate(exerciseTemplate, index));
+    });
+
+    // Initialize sortable for exercises
+    Sortable.create(exercisesBuilder, {
+        animation: 150,
+        onEnd: (evt) => {
+            const oldIndex = evt.oldIndex!;
+            const newIndex = evt.newIndex!;
+
+            if (oldIndex == newIndex) {
+                return;
+            }
+
+            editingTemplateHandle?.change((d: SessionTemplate) => {
+                // Deep copy the exercise
+                const exerciseToMove = JSON.parse(JSON.stringify(d.exercises[oldIndex]))
+                // Remove and insert
+                d.exercises.splice(oldIndex, 1);
+                d.exercises.splice(newIndex, 0, exerciseToMove);
+            });
+
+        }
     });
 
     const actionsRow = createFormRow();
@@ -537,6 +561,7 @@ function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseInde
 
     const exerciseHeader = createFormRow()
 
+
     const nameLabel = document.createElement('label');
     nameLabel.textContent = 'Exercise Name:';
 
@@ -544,8 +569,9 @@ function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseInde
     nameInput.type = 'text';
     nameInput.className = 'template-exercise-name';
     nameInput.placeholder = 'Start typing exercise name...';
+    nameInput.value = exercise.name;
     nameInput.setAttribute('list', 'exercise-suggestions');
-    nameInput.addEventListener('input', () => {
+    nameInput.addEventListener('blur', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
             d.exercises[exerciseIndex].name = nameInput.value;
         });
@@ -577,16 +603,40 @@ function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseInde
     setsListDiv.className = 'template-sets-list';
     setsListDiv.id = `${exerciseId}-sets`;
 
+    exercise.sets.forEach((setTemplate, setIndex) => {
+        setsListDiv.appendChild(renderEditableSetTemplate(setTemplate, exerciseIndex, setIndex));
+    });
+
+    // Initialize sortable for sets within this exercise
+    Sortable.create(setsListDiv, {
+        animation: 150,
+        onEnd: (evt) => {
+            const oldIndex = evt.oldIndex!;
+            const newIndex = evt.newIndex!;
+
+            if (oldIndex == newIndex) {
+                return;
+            }
+
+            editingTemplateHandle?.change((d: SessionTemplate) => {
+                const exercise = d.exercises[exerciseIndex];
+                // Create a shallow copy using spread
+                const setToMove = JSON.parse(JSON.stringify(exercise.sets[oldIndex]));
+                // Remove and insert
+                exercise.sets.splice(oldIndex, 1);
+                exercise.sets.splice(newIndex, 0, setToMove);
+            });
+        }
+    });
+
     const addSetButton = document.createElement('button');
     addSetButton.textContent = 'Add Set';
     addSetButton.style.marginTop = '5px';
     addSetButton.onclick = () => addSetToExerciseTemplate(exerciseIndex);
 
-    exercise.sets.forEach((setTemplate, setIndex) => {
-        setsContainerDiv.append(renderEditableSetTemplate(setTemplate, exerciseIndex, setIndex));
-    });
+    setsContainerDiv.append(setsLabel, setsListDiv, addSetButton);
 
-    exerciseDiv.append(exerciseHeader, setsContainerDiv, addSetButton,);
+    exerciseDiv.append(exerciseHeader, setsContainerDiv);
     return exerciseDiv
 }
 
@@ -596,6 +646,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     // Create main input row
     const mainRow = document.createElement('div');
     mainRow.style.cssText = 'display: flex; gap: 10px; align-items: center;';
+
 
     // Weight input section
     const weightLabel = document.createElement('label');
@@ -609,8 +660,8 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     weightInput.value = setTemplate.weight?.toString() || '';
     weightInput.placeholder = '80';
 
-    // Live update for weight
-    weightInput.addEventListener('input', () => {
+    // Update weight on blur
+    weightInput.addEventListener('blur', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
             d.exercises[exerciseIndex].sets[setIndex].weight = parseFloat(weightInput.value) || undefined;
         });
@@ -630,8 +681,8 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     repsInput.value = setTemplate.reps?.toString() || '';
     repsInput.placeholder = '8';
 
-    // Live update for reps
-    repsInput.addEventListener('input', () => {
+    // Update reps on blur
+    repsInput.addEventListener('blur', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
             d.exercises[exerciseIndex].sets[setIndex].reps = parseInt(repsInput.value) || undefined;
         });
@@ -648,8 +699,8 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     durationInput.value = setTemplate.duration_seconds?.toString() || '';
     durationInput.placeholder = '30';
 
-    // Live update for duration
-    durationInput.addEventListener('input', () => {
+    // Update duration on blur
+    durationInput.addEventListener('blur', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
             d.exercises[exerciseIndex].sets[setIndex].duration_seconds = parseInt(durationInput.value) || undefined;
         });
@@ -686,8 +737,8 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     notesInput.value = setTemplate.notes || '';
     notesInput.placeholder = 'Optional notes...';
 
-    // Live update for notes
-    notesInput.addEventListener('input', () => {
+    // Update notes on blur
+    notesInput.addEventListener('blur', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
             d.exercises[exerciseIndex].sets[setIndex].notes = notesInput.value.trim() || undefined;
         });
@@ -706,8 +757,6 @@ function removeSetTemplate(exerciseIndex: number, setIndex: number): void {
     editingTemplateHandle?.change((d: SessionTemplate) => {
         d.exercises[exerciseIndex].sets.splice(setIndex, 1);
     });
-
-    render();
 }
 
 function addExerciseToTemplate(exercise?: ExerciseTemplate): void {
@@ -716,7 +765,6 @@ function addExerciseToTemplate(exercise?: ExerciseTemplate): void {
             exercise ? exercise : { name: "", sets: [{}] }
         )
     })
-    render();
 }
 
 function addSetToExerciseTemplate(exerciseIndex: number, set?: SetTemplate): void {
@@ -725,7 +773,6 @@ function addSetToExerciseTemplate(exerciseIndex: number, set?: SetTemplate): voi
             set ? set : {}
         )
     })
-    render();
 }
 
 async function saveTemplate(): Promise<void> {
@@ -1298,6 +1345,10 @@ async function createTemplate(): Promise<void> {
         d.exercises = [];
         d.createdBy = "";
         d.createdAt = new Date().toISOString();
+    });
+    editingTemplateHandle.on('change', (_change: { doc: SessionTemplate }) => {
+        console.log('Session template changed, re-rendering');
+        render();
     });
 
     mainDocHandle!.change((d: GymLog) => {
