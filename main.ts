@@ -544,7 +544,7 @@ function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseInde
     const exerciseId = `template-exercise-${exerciseIndex}`;
     const exerciseDiv = document.createElement('div');
     exerciseDiv.className = 'template-exercise';
-    exerciseDiv.style.cssText = 'margin: 15px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #f9f9f9;';
+    exerciseDiv.style.cssText = 'margin: 15px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #F6F6F6;';
 
     const exerciseHeader = createFormRow()
 
