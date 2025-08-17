@@ -177,6 +177,18 @@ button:active {
     background: #004085;
 }
 
+.ok-btn {
+    background: #28a745;
+}
+
+.ok-btn:hover {
+    background: #228f3c;
+}
+
+.ok-btn:active {
+    background: #1c7430;
+}
+
 /* Mobile responsive for buttons */
 @media (max-width: 768px) {
     button {

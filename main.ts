@@ -531,6 +531,7 @@ function renderTemplateEditor(template: SessionTemplate) {
 
     const saveBtn = document.createElement('button');
     saveBtn.textContent = 'Done';
+    saveBtn.className = "ok-btn";
     saveBtn.onclick = () => stopEditingTemplate();
 
     actionsRow.append(addExerciseBtn, saveBtn);
@@ -961,10 +962,9 @@ function renderTemplateBasedSessionContent(session: Session, template: SessionTe
         exercisesContainer.appendChild(exerciseDiv);
     });
 
-    // Complete session button
     const completeButton = document.createElement('button');
     completeButton.textContent = 'Complete Session';
-    completeButton.style.background = '#28a745';
+    completeButton.className = 'ok-btn';
     completeButton.addEventListener('click', completeSession);
 
     contentDiv.append(templateInfo, exercisesContainer, completeButton);
