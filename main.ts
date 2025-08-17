@@ -493,13 +493,6 @@ function renderTemplateEditor(template: SessionTemplate) {
 
     headerRow.append(header, nameInput);
 
-    // Create close button
-    const closeBtn = document.createElement('button');
-    closeBtn.className = 'close-btn';
-    closeBtn.setAttribute('aria-label', 'Close');
-    closeBtn.textContent = '❌';
-    closeBtn.onclick = () => stopEditingTemplate();
-
     // Create exercises container
     const exercisesBuilder = document.createElement('div');
     exercisesBuilder.id = 'template-exercises-builder';
@@ -543,7 +536,7 @@ function renderTemplateEditor(template: SessionTemplate) {
     actionsRow.append(addExerciseBtn, saveBtn);
 
     // Assemble the editor
-    templateEditor.append(headerRow, closeBtn, exercisesBuilder, actionsRow);
+    templateEditor.append(headerRow, exercisesBuilder, actionsRow);
 }
 
 function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseIndex: number): HTMLDivElement {
