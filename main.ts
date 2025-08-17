@@ -264,29 +264,29 @@ async function completeSession(): Promise<void> {
 async function getKnownExercises(mainDoc: GymLog, sessionDoc: Session | null): Promise<string[]> {
     const exerciseNames = new Set<string>();
 
-    // Extract from completed sessions
-    if (mainDoc.completedSessions) {
-        const sessionPromises = Object.values(mainDoc.completedSessions).map(async (sessionUrl) => {
-            try {
-                const sessionHandle = await repo.find<Session>(sessionUrl);
-                const session = await sessionHandle.doc();
-                return Object.keys(session.exercises);
-            } catch (error) {
-                console.warn('Failed to load session:', sessionUrl, error);
-                return [];
-            }
-        });
+    const allUrls = [
+        ...(mainDoc.completedSessions ? Object.values(mainDoc.completedSessions) : []),
+        ...(mainDoc.sessionTemplates || [])
+    ];
 
-        const allExerciseArrays = await Promise.all(sessionPromises);
-        allExerciseArrays.flat().forEach(name => {
-            exerciseNames.add(name);
-        });
-    }
+    const allExerciseNames = await Promise.all(allUrls.map(async (sessionUrl) => {
+        try {
+            const sessionHandle = await repo.find<Session>(sessionUrl);
+            const session = await sessionHandle.doc();
+            return session.exercises.map(exercise => exercise.name);
+        } catch (error) {
+            console.warn('Failed to load session:', sessionUrl, error);
+            return [];
+        }
+    }));
 
-    // Also include exercises from current session if available
+    allExerciseNames.flat().forEach(name => {
+        exerciseNames.add(name);
+    });
+
     if (sessionDoc) {
-        Object.keys(sessionDoc.exercises).forEach(name => {
-            exerciseNames.add(name);
+        sessionDoc.exercises.forEach(exercise => {
+            exerciseNames.add(exercise.name);
         });
     }
 
@@ -1476,7 +1476,6 @@ async function renderCompletedSessionList(gymLog: GymLog): Promise<HTMLDivElemen
 function renderCompletedSession(session: Session): HTMLDivElement {
     const sessionDiv = document.createElement('div');
     sessionDiv.className = 'completed-session';
-    sessionDiv.dataset.createdAt = session.startedAt;
     sessionDiv.style.cssText = 'margin: 10px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #f9f9f9;';
 
     // Create session content
@@ -1486,14 +1485,13 @@ function renderCompletedSession(session: Session): HTMLDivElement {
 
     const exerciseDetailsList = document.createElement('details');
     exerciseDetailsList.ontoggle = () => {
-        if (!exerciseDetailsList.open) {
-            return;
-        }
+        if (!exerciseDetailsList.open) { return; }
+        if (exerciseDetailsList.dataset.populated == 'true') { return; }
+
         const exerciseDivs = session.exercises.map((exercise): HTMLDivElement => {
             return renderExerciseDisplay(exercise, session);
         })
-        // Guard against multiple insertion on repeated toggle by clearing and re-rendering
-        exerciseDetailsList.innerHTML = '';
+        exerciseDetailsList.dataset.populated = 'true'
         exerciseDetailsList.append(...exerciseDivs)
     };
     const exerciseSummary = document.createElement('summary');
