@@ -651,7 +651,11 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     // Update weight on blur
     weightInput.addEventListener('blur', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
-            d.exercises[exerciseIndex].sets[setIndex].weight = parseFloat(weightInput.value) || undefined;
+            const parsedValue = parseFloat(weightInput.value.trim());
+            if (isNaN(parsedValue)) {
+                return;
+            }
+            d.exercises[exerciseIndex].sets[setIndex].weight = parsedValue;
         });
     });
 
@@ -672,7 +676,11 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     // Update reps on blur
     repsInput.addEventListener('blur', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
-            d.exercises[exerciseIndex].sets[setIndex].reps = parseInt(repsInput.value) || undefined;
+            const parsedValue = parseInt(repsInput.value.trim());
+            if (isNaN(parsedValue)) {
+                return;
+            }
+            d.exercises[exerciseIndex].sets[setIndex].reps = parsedValue;
         });
     });
 
@@ -690,7 +698,11 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     // Update duration on blur
     durationInput.addEventListener('blur', () => {
         editingTemplateHandle?.change((d: SessionTemplate) => {
-            d.exercises[exerciseIndex].sets[setIndex].duration_seconds = parseInt(durationInput.value) || undefined;
+            const parsedValue = parseInt(durationInput.value.trim());
+            if (isNaN(parsedValue)) {
+                return;
+            }
+            d.exercises[exerciseIndex].sets[setIndex].duration_seconds = parsedValue;
         });
     });
 
