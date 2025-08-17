@@ -864,6 +864,32 @@ async function saveTemplate(): Promise<void> {
 }
 
 
+function renderParticipantsList(session: Session): HTMLSpanElement {
+    const participantsList = document.createElement('span');
+    participantsList.className = 'session-info-item';
+    
+    let participantsString = Object.entries(session.participants)
+        .filter(([_, info]) => info.leftAt === null)
+        .map(([_, info]) => `${info.displayName}${isActive(info) ? '' : `(left)`}`)
+        .join(', ');
+
+    participantsList.textContent = `Participants: ${participantsString}`;
+    return participantsList;
+}
+
+function renderSessionInfo(session: Session): HTMLDivElement {
+    const sessionInfoDiv = document.createElement('div');
+    sessionInfoDiv.className = 'session-info-container';
+    
+    const startTimeSpan = document.createElement('span');
+    const startedAt = new Date(session.startedAt);
+    startTimeSpan.className = 'session-info-item';
+    startTimeSpan.textContent = `Started: ${startedAt.toLocaleString()}`;
+
+    sessionInfoDiv.append(renderParticipantsList(session), startTimeSpan);
+    return sessionInfoDiv;
+}
+
 async function renderActiveSession(gymLog: GymLog, session: Session): Promise<void> {
     const activeSessionDiv = document.getElementById('active-session-div')! as HTMLDivElement;
     activeSessionDiv.style.display = 'block';
@@ -884,12 +910,7 @@ async function renderActiveSession(gymLog: GymLog, session: Session): Promise<vo
     header.append(title, copyBtn);
 
     // Create session info
-    const sessionInfo = document.createElement('div');
-    const participantsList = Object.entries(session.participants)
-        .filter(([_, info]) => info.leftAt === null)
-        .map(([_, info]) => info.displayName)
-        .join(', ') || 'None';
-    sessionInfo.innerHTML = `<div>Participants: <span>${participantsList}</span></div>`;
+    const sessionInfo = renderSessionInfo(session);
 
     // Create main content based on session type
     let mainContent: HTMLDivElement;
