@@ -572,12 +572,14 @@ function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseInde
         exerciseDatalist.appendChild(option);
     });
 
+    // Add close button in top right corner
     const removeButton = document.createElement('button');
-    removeButton.textContent = 'Remove';
-    removeButton.style.marginLeft = '10px';
+    removeButton.className = 'close-btn';
+    removeButton.textContent = '×';
+    removeButton.title = 'Remove exercise';
     removeButton.onclick = () => exerciseDiv.remove();
 
-    exerciseHeader.append(nameLabel, nameInput, removeButton);
+    exerciseHeader.append(nameLabel, nameInput);
 
     // Create the sets container section
     const setsContainerDiv = document.createElement('div');
@@ -623,7 +625,7 @@ function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseInde
 
     setsContainerDiv.append(setsLabel, setsListDiv, addSetButton);
 
-    exerciseDiv.append(exerciseHeader, setsContainerDiv);
+    exerciseDiv.append(exerciseHeader, setsContainerDiv, removeButton);
     return exerciseDiv
 }
 
@@ -725,18 +727,18 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     
     durationGroup.append(durationLabel, durationInput, durationUnit);
 
-    // Remove set button
+    // Add close button in top right corner
     const removeSetBtn = document.createElement('button');
-    removeSetBtn.textContent = 'Remove Set';
-    removeSetBtn.style.marginLeft = '10px';
+    removeSetBtn.className = 'close-btn';
+    removeSetBtn.textContent = '×';
+    removeSetBtn.title = 'Remove set';
     removeSetBtn.onclick = () => removeSetTemplate(exerciseIndex, setIndex);
 
     // Assemble main row
     mainRow.append(
         weightGroup,
         repsGroup,
-        durationGroup,
-        removeSetBtn
+        durationGroup
     );
 
     // Create notes row
@@ -768,7 +770,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     notesRow.append(notesGroup);
 
     // Assemble the complete set div
-    setDiv.append(mainRow, notesRow);
+    setDiv.append(mainRow, notesRow, removeSetBtn);
 
     return setDiv;
 }

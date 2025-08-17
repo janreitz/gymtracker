@@ -55,27 +55,27 @@ body {
 
 .close-btn {
     position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
-    width: 1.5rem;
-    height: 1.5rem;
+    top: 0.3125rem;
+    right: 0.3125rem;
+    width: 1.25rem;
+    height: 1.25rem;
     border: 0.0625rem solid #f5c6cb;
     background: #f8d7da;
-    font-size: 1rem;
+    font-size: 0.875rem;
     font-weight: bold;
     color: #721c24;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 0.25rem;
+    border-radius: 0.1875rem;
     transition: all 0.2s ease;
     box-sizing: border-box;
-    margin: 0.5rem;
     line-height: 1;
     min-width: auto;
     min-height: auto;
-    /* Override any global button min-width */
+    padding: 0;
+    margin: 0;
 }
 
 .close-btn:hover {
@@ -353,6 +353,7 @@ button:active {
     border: 0.0625rem solid #ddd;
     border-radius: 0.3125rem;
     background: #f6f6f6;
+    position: relative;
 }
 
 .template-set {
@@ -361,6 +362,7 @@ button:active {
     border: 0.0625rem solid #ccc;
     border-radius: 0.1875rem;
     background: white;
+    position: relative;
 }
 
 .template-set-notes-row {
