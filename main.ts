@@ -1564,20 +1564,6 @@ function formatSetInfo(setData: SetDisplayData): string {
 }
 
 // Common session rendering utilities
-function updateSessionInfo(sessionDoc: Session): void {
-    const sessionDateElement = document.getElementById('session-date');
-    const participantsElement = document.getElementById('participants');
-
-    if (sessionDateElement) {
-        sessionDateElement.textContent = new Date(sessionDoc.startedAt).toLocaleString();
-    }
-    if (participantsElement) {
-        participantsElement.textContent = Object.values(sessionDoc.participants)
-            .map(info => info.leftAt === null ? info.displayName : `${info.displayName} (left)`)
-            .join(', ');
-    }
-}
-
 function populateParticipantsDropdown(selectElement: HTMLSelectElement, sessionDoc: Session, currentUserId: string): void {
     selectElement.innerHTML = '<option value="">Select participant...</option>';
 
