@@ -1419,10 +1419,7 @@ async function renderCompletedSessionList(gymLog: GymLog): Promise<HTMLDivElemen
         Object.values(gymLog.completedSessions).map(async (sessionUrl) => {
             try {
                 const sessionHandle = await repo.find<Session>(sessionUrl);
-                const session = await sessionHandle.doc();
-                if (!session) return null;
-                return renderCompletedSession(session);
-
+                return await sessionHandle.doc();
             } catch (error) {
                 console.warn('Failed to load session:', sessionUrl, error);
                 return null;
@@ -1430,12 +1427,10 @@ async function renderCompletedSessionList(gymLog: GymLog): Promise<HTMLDivElemen
         }));
 
     completedSessionList.append(...sessionDivs
-        .filter((div): div is HTMLDivElement => div !== null)
+        .filter((maybeSession: (Session | null)) => maybeSession !== null)
         .sort((a, b) => {
-            const aDate = a.dataset.createdAt || '';
-            const bDate = b.dataset.createdAt || '';
-            return new Date(bDate).getTime() - new Date(aDate).getTime(); // Most recent first
-        }))
+            return new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime(); // Most recent first
+        }).map(session => renderCompletedSession(session)))
     return completedSessionList;
 }
 
@@ -1470,7 +1465,7 @@ function renderCompletedSession(session: Session): HTMLDivElement {
     return sessionDiv;
 }
 
-async function loadTemplateFromUrlPrompt(): Promise<void> {
+function loadTemplateFromUrlPrompt() {
     const templateUrlInput = prompt("Enter Plan URL", "automerge:...");
     if (!templateUrlInput) {
         return;
