@@ -1437,7 +1437,7 @@ async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
                     <div style="font-weight: bold;">${template.name}</div>
                     <div style="font-size: 0.9em; color: #666;">
                         ${template.exercises.length} exercises
-                        • Created ${new Date(template.createdAt).toLocaleDateString()}
+                        • Created ${new Date(template.createdAt).toLocaleString()}
                     </div>
                     <button onclick="startSessionFromTemplate('${templateUrl}')" style="margin-top: 5px;">Start Session</button>
                     <button onclick="editSessionTemplate('${templateUrl}')" style="margin-top: 5px;">Edit Plan</button>
@@ -1499,7 +1499,7 @@ function renderCompletedSession(session: Session): HTMLDivElement {
     // Create session content
     const date = document.createElement('h4');
     date.style.color = '#666';
-    date.textContent = `${new Date(session.startedAt).toISOString()} (${Object.values(session.participants).map(p => p.displayName).join(', ')})`;
+    date.textContent = `${new Date(session.startedAt).toLocaleString()} (${Object.values(session.participants).map(p => p.displayName).join(', ')})`;
 
     const exerciseDetailsList = document.createElement('details');
     exerciseDetailsList.ontoggle = () => {
