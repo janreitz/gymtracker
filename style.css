@@ -288,3 +288,95 @@ button:active {
         box-sizing: border-box;
     }
 }
+
+/* Set input styling - unified compact horizontal layout */
+.set-input-row {
+    display: flex;
+    gap: 0.625rem;
+    align-items: center;
+    margin: 0.3125rem 0;
+}
+
+.set-input-group {
+    display: flex;
+    align-items: center;
+    gap: 0.3125rem;
+}
+
+.set-input-label {
+    font-size: 0.875rem;
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.set-input-field {
+    padding: 0.5rem;
+    border: 0.0625rem solid #ccc;
+    border-radius: 0.1875rem;
+    font-size: 1rem;
+}
+
+.set-input-select {
+    padding: 0.5rem;
+    border: 0.0625rem solid #ccc;
+    border-radius: 0.1875rem;
+    font-size: 1rem;
+    background: white;
+    cursor: pointer;
+}
+
+.set-input-field--weight {
+    width: 5rem;
+}
+
+.set-input-field--reps {
+    width: 3.75rem;
+}
+
+.set-input-field--duration {
+    width: 5rem;
+}
+
+.set-input-field--notes {
+    width: 18.75rem;
+}
+
+.set-input-unit {
+    font-size: 0.875rem;
+    color: #666;
+    margin-left: 0.1875rem;
+}
+
+.template-exercise {
+    margin: 0.9375rem 0;
+    padding: 0.9375rem;
+    border: 0.0625rem solid #ddd;
+    border-radius: 0.3125rem;
+    background: #f6f6f6;
+}
+
+.template-set {
+    margin: 0.3125rem 0;
+    padding: 0.625rem;
+    border: 0.0625rem solid #ccc;
+    border-radius: 0.1875rem;
+    background: white;
+}
+
+.template-set-notes-row {
+    margin-top: 0.3125rem;
+}
+
+/* Mobile responsive for set inputs */
+@media (max-width: 768px) {
+    .set-input-row {
+        flex-wrap: wrap;
+        gap: 0.3125rem;
+    }
+    
+    .set-input-field--notes {
+        width: 100%;
+        order: 1;
+        margin-top: 0.3125rem;
+    }
+}

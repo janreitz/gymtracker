@@ -545,7 +545,6 @@ function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseInde
     const exerciseId = `template-exercise-${exerciseIndex}`;
     const exerciseDiv = document.createElement('div');
     exerciseDiv.className = 'template-exercise';
-    exerciseDiv.style.cssText = 'margin: 15px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #F6F6F6;';
 
     const exerciseHeader = createFormRow()
 
@@ -630,21 +629,24 @@ function renderEditableExerciseTemplate(exercise: ExerciseTemplate, exerciseInde
 
 function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: number, setIndex: number): HTMLDivElement {
     const setDiv = document.createElement('div') as HTMLDivElement;
-    setDiv.style.cssText = 'margin: 5px 0; padding: 10px; border: 1px solid #ccc; border-radius: 3px; background: white;';
+    setDiv.className = 'template-set';
     // Create main input row
     const mainRow = document.createElement('div');
-    mainRow.style.cssText = 'display: flex; gap: 10px; align-items: center;';
+    mainRow.className = 'set-input-row';
 
 
     // Weight input section
+    const weightGroup = document.createElement('div');
+    weightGroup.className = 'set-input-group';
+    
     const weightLabel = document.createElement('label');
+    weightLabel.className = 'set-input-label';
     weightLabel.textContent = 'Weight:';
 
     const weightInput = document.createElement('input') as HTMLInputElement;
     weightInput.type = 'number';
-    weightInput.className = 'template-set-weight';
+    weightInput.className = 'set-input-field set-input-field--weight';
     weightInput.step = '0.5';
-    weightInput.style.width = '80px';
     weightInput.value = setTemplate.weight?.toString() || '';
     weightInput.placeholder = '80';
 
@@ -660,18 +662,26 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     });
 
     const weightUnit = document.createElement('span');
+    weightUnit.className = 'set-input-unit';
     weightUnit.textContent = 'kg';
+    
+    weightGroup.append(weightLabel, weightInput, weightUnit);
 
     // Reps input section
+    const repsGroup = document.createElement('div');
+    repsGroup.className = 'set-input-group';
+    
     const repsLabel = document.createElement('label');
+    repsLabel.className = 'set-input-label';
     repsLabel.textContent = 'Reps:';
 
     const repsInput = document.createElement('input') as HTMLInputElement;
     repsInput.type = 'number';
-    repsInput.className = 'template-set-reps';
-    repsInput.style.width = '60px';
+    repsInput.className = 'set-input-field set-input-field--reps';
     repsInput.value = setTemplate.reps?.toString() || '';
     repsInput.placeholder = '8';
+    
+    repsGroup.append(repsLabel, repsInput);
 
     // Update reps on blur
     repsInput.addEventListener('blur', () => {
@@ -685,13 +695,16 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     });
 
     // Duration input section
+    const durationGroup = document.createElement('div');
+    durationGroup.className = 'set-input-group';
+    
     const durationLabel = document.createElement('label');
+    durationLabel.className = 'set-input-label';
     durationLabel.textContent = 'Duration:';
 
     const durationInput = document.createElement('input') as HTMLInputElement;
     durationInput.type = 'number';
-    durationInput.className = 'template-set-duration';
-    durationInput.style.width = '80px';
+    durationInput.className = 'set-input-field set-input-field--duration';
     durationInput.value = setTemplate.duration_seconds?.toString() || '';
     durationInput.placeholder = '30';
 
@@ -707,7 +720,10 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     });
 
     const durationUnit = document.createElement('span');
+    durationUnit.className = 'set-input-unit';
     durationUnit.textContent = 'seconds';
+    
+    durationGroup.append(durationLabel, durationInput, durationUnit);
 
     // Remove set button
     const removeSetBtn = document.createElement('button');
@@ -717,25 +733,30 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
 
     // Assemble main row
     mainRow.append(
-        weightLabel, weightInput, weightUnit,
-        repsLabel, repsInput,
-        durationLabel, durationInput, durationUnit,
+        weightGroup,
+        repsGroup,
+        durationGroup,
         removeSetBtn
     );
 
     // Create notes row
     const notesRow = document.createElement('div');
-    notesRow.style.marginTop = '5px';
+    notesRow.className = 'template-set-notes-row set-input-row';
 
+    const notesGroup = document.createElement('div');
+    notesGroup.className = 'set-input-group';
+    
     const notesLabel = document.createElement('label');
+    notesLabel.className = 'set-input-label';
     notesLabel.textContent = 'Notes:';
 
     const notesInput = document.createElement('input') as HTMLInputElement;
     notesInput.type = 'text';
-    notesInput.className = 'template-set-notes';
-    notesInput.style.width = '300px';
+    notesInput.className = 'set-input-field set-input-field--notes';
     notesInput.value = setTemplate.notes || '';
     notesInput.placeholder = 'Optional notes...';
+    
+    notesGroup.append(notesLabel, notesInput);
 
     // Update notes on blur
     notesInput.addEventListener('blur', () => {
@@ -744,7 +765,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
         });
     });
 
-    notesRow.append(notesLabel, notesInput);
+    notesRow.append(notesGroup);
 
     // Assemble the complete set div
     setDiv.append(mainRow, notesRow);
@@ -985,15 +1006,17 @@ function renderTemplateBasedSessionContent(session: Session, template: SessionTe
 
 function createSetInput(type: string, setId: string, value: any, unit: string, inputType: string, width: number, placeholder?: string): HTMLDivElement {
     const container = document.createElement('div');
+    container.className = 'set-input-group';
 
     const label = document.createElement('label');
+    label.className = 'set-input-label';
     label.textContent = type.charAt(0).toUpperCase() + type.slice(1) + ':';
 
     const input = document.createElement('input');
     input.type = inputType;
     input.id = `${type}-${setId}`;
+    input.className = `set-input-field set-input-field--${type}`;
     input.value = value?.toString() || '';
-    input.style.cssText = `width: ${width}px; margin-left: 5px;`;
     if (placeholder) input.placeholder = placeholder;
 
     container.appendChild(label);
@@ -1001,6 +1024,7 @@ function createSetInput(type: string, setId: string, value: any, unit: string, i
 
     if (unit) {
         const unitSpan = document.createElement('span');
+        unitSpan.className = 'set-input-unit';
         unitSpan.textContent = unit;
         container.appendChild(unitSpan);
     }
@@ -1042,60 +1066,84 @@ function renderFreeFormSessionContent(session: Session, gymLog: GymLog): HTMLDiv
     exerciseRow.className = 'form-row';
     exerciseRow.append(exerciseLabel, exerciseNameInput, exerciseDatalist);
 
-    // Weight input
-    const weightRow = createFormRow();
+    // Set inputs in compact horizontal layout
+    const setInputsRow = document.createElement('div');
+    setInputsRow.className = 'set-input-row';
+
+    // Weight input group
+    const weightGroup = document.createElement('div');
+    weightGroup.className = 'set-input-group';
     const weightLabel = document.createElement('label');
+    weightLabel.className = 'set-input-label';
     weightLabel.textContent = 'Weight:';
     const weightInput = document.createElement('input');
     weightInput.type = 'number';
+    weightInput.className = 'set-input-field set-input-field--weight';
     weightInput.id = 'set-weight';
     weightInput.step = '0.5';
     const weightUnitSelect = document.createElement('select');
+    weightUnitSelect.className = 'set-input-select';
     weightUnitSelect.id = 'weight-unit';
     weightUnitSelect.innerHTML = '<option value="kg">kg</option><option value="lb">lb</option>';
-    weightRow.append(weightLabel, weightInput, weightUnitSelect);
+    weightGroup.append(weightLabel, weightInput, weightUnitSelect);
 
-    // Reps input
-    const repsRow = createFormRow();
+    // Reps input group
+    const repsGroup = document.createElement('div');
+    repsGroup.className = 'set-input-group';
     const repsLabel = document.createElement('label');
+    repsLabel.className = 'set-input-label';
     repsLabel.textContent = 'Reps:';
     const repsInput = document.createElement('input');
     repsInput.type = 'number';
+    repsInput.className = 'set-input-field set-input-field--reps';
     repsInput.id = 'set-reps';
-    repsRow.append(repsLabel, repsInput);
+    repsGroup.append(repsLabel, repsInput);
 
-    // Duration input
-    const durationRow = createFormRow();
+    // Duration input group
+    const durationGroup = document.createElement('div');
+    durationGroup.className = 'set-input-group';
     const durationLabel = document.createElement('label');
+    durationLabel.className = 'set-input-label';
     durationLabel.textContent = 'Duration:';
     const durationInput = document.createElement('input');
     durationInput.type = 'number';
+    durationInput.className = 'set-input-field set-input-field--duration';
     durationInput.id = 'set-duration';
     const durationUnitSelect = document.createElement('select');
+    durationUnitSelect.className = 'set-input-select';
     durationUnitSelect.id = 'duration-unit';
     durationUnitSelect.innerHTML = '<option value="s">seconds</option><option value="m" selected>minutes</option><option value="h">hours</option>';
-    durationRow.append(durationLabel, durationInput, durationUnitSelect);
+    durationGroup.append(durationLabel, durationInput, durationUnitSelect);
 
-    // Notes input
-    const notesRow = createFormRow();
+    setInputsRow.append(weightGroup, repsGroup, durationGroup);
+
+    // Notes input row
+    const notesRow = document.createElement('div');
+    notesRow.className = 'set-input-row';
+    const notesGroup = document.createElement('div');
+    notesGroup.className = 'set-input-group';
     const notesLabel = document.createElement('label');
+    notesLabel.className = 'set-input-label';
     notesLabel.textContent = 'Notes:';
     const notesInput = document.createElement('input');
     notesInput.type = 'text';
+    notesInput.className = 'set-input-field set-input-field--notes';
     notesInput.id = 'set-notes';
     notesInput.placeholder = 'Optional notes...';
-    notesRow.append(notesLabel, notesInput);
+    notesGroup.append(notesLabel, notesInput);
+    notesRow.append(notesGroup);
 
     // Performed by dropdown
     const performedByRow = createFormRow();
     const performedByLabel = document.createElement('label');
     performedByLabel.textContent = 'Performed by:';
     const performedBySelect = document.createElement('select');
+    performedBySelect.className = 'set-input-select';
     performedBySelect.id = 'set-performed-by';
     performedBySelect.append(...generateParticipantOptions(session, gymLog.userId));
     performedByRow.append(performedByLabel, performedBySelect);
 
-    form.append(exerciseRow, weightRow, repsRow, durationRow, notesRow, performedByRow);
+    form.append(exerciseRow, setInputsRow, notesRow, performedByRow);
     logSetSection.append(form);
 
     // Exercises display
