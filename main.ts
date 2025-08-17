@@ -246,12 +246,6 @@ function isActive(participant: ParticipantInfo): boolean {
     return participant.leftAt === null;
 }
 
-function getActiveParticipants(session: Session): string[] {
-    return Object.entries(session.participants)
-        .filter(([_, info]) => isActive(info))
-        .map(([userId, _]) => userId);
-}
-
 async function completeSession(): Promise<void> {
     if (!sessionHandle || !mainDocHandle) return;
 
@@ -952,7 +946,7 @@ function renderTemplateBasedSessionContent(session: Session, template: SessionTe
                 const performerSelect = document.createElement('select');
                 performerSelect.id = `performer-${setId}`;
                 performerSelect.style.marginLeft = '5px';
-                performerSelect.innerHTML = generateParticipantOptions(session, gymLog.userId);
+                performerSelect.append(...generateParticipantOptions(session, gymLog.userId));
                 performerContainer.append(performerLabel, performerSelect);
 
                 inputsContainer.appendChild(performerContainer);
@@ -1098,7 +1092,7 @@ function renderFreeFormSessionContent(session: Session, gymLog: GymLog): HTMLDiv
     performedByLabel.textContent = 'Performed by:';
     const performedBySelect = document.createElement('select');
     performedBySelect.id = 'set-performed-by';
-    populateParticipantsDropdown(performedBySelect, session, gymLog.userId);
+    performedBySelect.append(...generateParticipantOptions(session, gymLog.userId));
     performedByRow.append(performedByLabel, performedBySelect);
 
     form.append(exerciseRow, weightRow, repsRow, durationRow, notesRow, performedByRow);
@@ -1564,26 +1558,17 @@ function formatSetInfo(setData: SetDisplayData): string {
 }
 
 // Common session rendering utilities
-function populateParticipantsDropdown(selectElement: HTMLSelectElement, sessionDoc: Session, currentUserId: string): void {
-    selectElement.innerHTML = '<option value="">Select participant...</option>';
-
-    Object.entries(sessionDoc.participants).filter(([_, info]) => info.leftAt === null)
-        .forEach(([userId, info]) => {
+function generateParticipantOptions(sessionDoc: Session, currentUserId: string): HTMLOptionElement[] {
+    return Object.entries(sessionDoc.participants).filter(([_, info]) => isActive(info))
+        .map(([userId, info]): HTMLOptionElement => {
             const option = document.createElement('option');
             option.value = userId;
             option.textContent = info.displayName;
             if (userId === currentUserId) {
                 option.selected = true;
             }
-            selectElement.appendChild(option);
+            return option;
         });
-}
-
-function generateParticipantOptions(sessionDoc: Session, currentUserId: string): string {
-    return Object.entries(sessionDoc.participants)
-        .filter(([_, info]) => info.leftAt === null)
-        .map(([userId, info]) => `<option value="${userId}" ${userId === currentUserId ? 'selected' : ''}>${info.displayName}</option>`)
-        .join('');
 }
 
 function formatTemplateSetInfo(setTemplate: SetTemplate): string {
