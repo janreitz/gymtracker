@@ -702,7 +702,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     
     const durationLabel = document.createElement('label');
     durationLabel.className = 'set-input-label';
-    durationLabel.textContent = 'Duration:';
+    durationLabel.textContent = '⏱️';
 
     const durationInput = document.createElement('input') as HTMLInputElement;
     durationInput.type = 'number';
@@ -750,7 +750,7 @@ function renderEditableSetTemplate(setTemplate: SetTemplate, exerciseIndex: numb
     
     const notesLabel = document.createElement('label');
     notesLabel.className = 'set-input-label';
-    notesLabel.textContent = 'Notes:';
+    notesLabel.textContent = '📝';
 
     const notesInput = document.createElement('input') as HTMLInputElement;
     notesInput.type = 'text';
@@ -1106,7 +1106,7 @@ function renderFreeFormSessionContent(session: Session, gymLog: GymLog): HTMLDiv
     durationGroup.className = 'set-input-group';
     const durationLabel = document.createElement('label');
     durationLabel.className = 'set-input-label';
-    durationLabel.textContent = 'Duration:';
+    durationLabel.textContent = '⏱️';
     const durationInput = document.createElement('input');
     durationInput.type = 'number';
     durationInput.className = 'set-input-field set-input-field--duration';
@@ -1126,7 +1126,7 @@ function renderFreeFormSessionContent(session: Session, gymLog: GymLog): HTMLDiv
     notesGroup.className = 'set-input-group';
     const notesLabel = document.createElement('label');
     notesLabel.className = 'set-input-label';
-    notesLabel.textContent = 'Notes:';
+    notesLabel.textContent = '📝';
     const notesInput = document.createElement('input');
     notesInput.type = 'text';
     notesInput.className = 'set-input-field set-input-field--notes';
@@ -1142,33 +1142,34 @@ function renderFreeFormSessionContent(session: Session, gymLog: GymLog): HTMLDiv
     const performedBySelect = document.createElement('select');
     performedBySelect.className = 'set-input-select';
     performedBySelect.id = 'set-performed-by';
-    performedBySelect.append(...generateParticipantOptions(session, gymLog.userId));
+    const participantOptions = generateParticipantOptions(session, gymLog.userId);
+    performedBySelect.append(...participantOptions);
     performedByRow.append(performedByLabel, performedBySelect);
-
-    form.append(exerciseRow, setInputsRow, notesRow, performedByRow);
-    logSetSection.append(form);
-
-    // Exercises display
-    const exercisesContainer = document.createElement('div');
-
-    Object.entries(session.exercises).forEach(([exerciseName, exerciseData]) => {
-        exercisesContainer.appendChild(renderExerciseDisplay(exerciseName, exerciseData, session));
-    });
+    if (participantOptions.length === 1) {
+        performedByRow.style.display = 'none';
+    }
 
     const logSetButton = document.createElement('button');
     logSetButton.textContent = 'Log Set';
     logSetButton.addEventListener('click', handleFreeFormSetLog);
 
+    form.append(exerciseRow, setInputsRow, notesRow, performedByRow, logSetButton);
+    
+    logSetSection.append(form);
+
+
     const completeButton = document.createElement('button');
-    completeButton.textContent = 'Complete Session';
+    completeButton.textContent = 'Done';
     completeButton.style.background = '#28a745';
     completeButton.addEventListener('click', completeSession);
 
-    const buttonRow = document.createElement('div');
-    buttonRow.className = 'form-row';
-    buttonRow.append(logSetButton, completeButton);
+    // Exercises display
+    const completedExercisesContainer = document.createElement('div');
+    Object.entries(session.exercises).forEach(([exerciseName, exerciseData]) => {
+        completedExercisesContainer.appendChild(renderExerciseDisplay(exerciseName, exerciseData, session));
+    });
 
-    contentDiv.append(logSetSection, buttonRow, exercisesContainer,);
+    contentDiv.append(logSetSection, completeButton, completedExercisesContainer,);
     return contentDiv;
 }
 
