@@ -1443,9 +1443,14 @@ async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
     return templateListDiv;
 }
 
+
 function renderSessionListElement(session: Session, sessionHandle: DocHandle<Session>): HTMLDivElement {
     const templateDiv = document.createElement('div');
-    templateDiv.style.cssText = 'margin: 10px 0; padding: 10px; border: 1px solid #ccc; border-radius: 5px;';
+    templateDiv.className = 'session-list-element-container';
+
+    const sessionHeader = document.createElement('div');
+    sessionHeader.style.cssText = 'display: flex; justify-content: space-between; align-items: center;';
+
 
     // Template name
     const nameDiv = document.createElement('div');
@@ -1472,7 +1477,7 @@ function renderSessionListElement(session: Session, sessionHandle: DocHandle<Ses
     // Copy URL button
     const copyButton = document.createElement('button');
     copyButton.textContent = 'Copy URL';
-    copyButton.addEventListener('click', () => copyTemplateUrl(sessionHandle.url));
+    copyButton.addEventListener('click', () => copyToClipboard(sessionHandle.url));
 
     // Remove button
     const removeButton = document.createElement('button');
@@ -1480,16 +1485,16 @@ function renderSessionListElement(session: Session, sessionHandle: DocHandle<Ses
     removeButton.addEventListener('click', () => removeSessionTemplate(sessionHandle.url));
 
     buttonContainer.append(startButton, editButton, copyButton, removeButton);
-    templateDiv.append(nameDiv, detailsDiv, buttonContainer);
+
+    sessionHeader.append(nameDiv, buttonContainer)
+    templateDiv.append(sessionHeader, detailsDiv,);
 
     return templateDiv;
 }
 
-
 function renderCompletedSession(session: Session, sessionHandle: DocHandle<Session>): HTMLDivElement {
     const sessionDiv = document.createElement('div');
-    sessionDiv.className = 'completed-session';
-    sessionDiv.style.cssText = 'margin: 10px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #f9f9f9;';
+    sessionDiv.className = 'session-list-element-container';
 
     // Create session content
 
@@ -1509,7 +1514,7 @@ function renderCompletedSession(session: Session, sessionHandle: DocHandle<Sessi
     // Copy URL button
     const copyButton = document.createElement('button');
     copyButton.textContent = 'Copy URL';
-    copyButton.addEventListener('click', () => copyTemplateUrl(sessionHandle.url));
+    copyButton.addEventListener('click', () => copyToClipboard(sessionHandle.url));
 
     const removeButton = document.createElement('button');
     removeButton.textContent = 'Remove';
@@ -1619,11 +1624,11 @@ async function startSessionFromTemplate(templateUrl: AutomergeUrl): Promise<void
     registerSession(activeSessionHandle);
 }
 
-function copyTemplateUrl(templateUrl: string): void {
-    navigator.clipboard.writeText(templateUrl).then(() => {
+function copyToClipboard(text: string): void {
+    navigator.clipboard.writeText(text).then(() => {
         alert('Template URL copied to clipboard!');
     }).catch((_err: unknown) => {
-        prompt('Copy this template URL:', templateUrl);
+        prompt('Copy this template URL:', text);
     });
 }
 
@@ -1703,5 +1708,5 @@ window.stopEditingTemplate = stopEditingSession;
 window.addExerciseToTemplate = addExerciseToTemplate;
 window.loadTemplateFromUrlPrompt = loadTemplateFromUrlPrompt;
 window.startSessionFromTemplate = startSessionFromTemplate;
-window.copyTemplateUrl = copyTemplateUrl;
+window.copyTemplateUrl = copyToClipboard;
 
