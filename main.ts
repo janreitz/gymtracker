@@ -1075,34 +1075,6 @@ function createCompletedSetDisplay(completedSet: ExerciseSet, session: Session):
     return container;
 }
 
-function createSetInput(type: string, setId: string, value: any, unit: string, inputType: string, width: number, placeholder?: string): HTMLDivElement {
-    const container = document.createElement('div');
-    container.className = 'set-input-group';
-
-    const label = document.createElement('label');
-    label.className = 'set-input-label';
-    label.textContent = type.charAt(0).toUpperCase() + type.slice(1) + ':';
-
-    const input = document.createElement('input');
-    input.type = inputType;
-    input.id = `${type}-${setId}`;
-    input.className = `set-input-field set-input-field--${type}`;
-    input.value = value?.toString() || '';
-    if (placeholder) input.placeholder = placeholder;
-
-    container.appendChild(label);
-    container.appendChild(input);
-
-    if (unit) {
-        const unitSpan = document.createElement('span');
-        unitSpan.className = 'set-input-unit';
-        unitSpan.textContent = unit;
-        container.appendChild(unitSpan);
-    }
-
-    return container;
-}
-
 function renderFreeFormSessionContent(session: Session, sessionHandle: DocHandle<Session>, gymLog: GymLog): HTMLDivElement {
     const contentDiv = document.createElement('div');
 
@@ -1189,35 +1161,100 @@ function renderExerciseDisplay(exercise: Exercise, session: Session): HTMLDivEle
     exerciseDiv.appendChild(exerciseTitle);
 
     exercise.sets.forEach((set, index) => {
-        const setDiv = document.createElement('div');
-        setDiv.className = 'set';
-
-        const setInfo = formatCompletedSet(set);
-        const performedByName = session.participants[set.performedBy!].displayName;
-        const loggedByName = session.participants[set.loggedBy!].displayName;
-        const performedInfo = performedByName && performedByName !== loggedByName
-            ? ` (logged by ${loggedByName}) `
-            : '';
-
-        const setInfoSpan = document.createElement('span');
-        setInfoSpan.textContent = `Set ${index + 1}: ${setInfo}${performedInfo}`;
-
-        const timeInfoSpan = document.createElement('span');
-        timeInfoSpan.textContent = `${performedByName} @ ${new Date(set.loggedAt!).toLocaleTimeString()}`;
-
-        setDiv.append(setInfoSpan, timeInfoSpan);
-
-        if (set.notes) {
-            const notesDiv = document.createElement('div');
-            notesDiv.style.cssText = 'font-style: italic; color: #666; margin-left: 10px;';
-            notesDiv.textContent = `Notes: ${set.notes}`;
-            setDiv.appendChild(notesDiv);
+        const isCompleted = set.loggedAt && set.performedBy;
+        if (isCompleted) {
+            exerciseDiv.appendChild(renderCompletedSet(set, index, session));
+        } else {
+            exerciseDiv.appendChild(renderPlannedSet(set, index));
         }
-
-        exerciseDiv.appendChild(setDiv);
     });
 
     return exerciseDiv;
+}
+
+
+function renderCompletedSet(set: ExerciseSet, index: number, session: Session): HTMLDivElement {
+    const setDiv = document.createElement('div');
+    setDiv.style.cssText = 'border-left: 4px solid #28a745; background: #f8fff9; padding: 10px; margin: 5px 0;';
+
+    const setInfo = formatCompletedSet(set);
+    const performedByName = session.participants[set.performedBy!]?.displayName || 'Unknown User';
+    const loggedByName = set.loggedBy 
+        ? session.participants[set.loggedBy]?.displayName || 'Unknown User'
+        : performedByName;
+
+    const performedInfo = performedByName !== loggedByName
+        ? ` (logged by ${loggedByName})`
+        : '';
+
+    const setInfoSpan = document.createElement('span');
+    setInfoSpan.style.cssText = 'font-weight: bold; color: #155724;';
+    setInfoSpan.textContent = `✓ Set ${index + 1}: ${setInfo}${performedInfo}`;
+
+    const timeInfoSpan = document.createElement('span');
+    timeInfoSpan.style.cssText = 'color: #6c757d; font-size: 0.9em; margin-left: 10px;';
+    const loggedTime = new Date(set.loggedAt!).toLocaleTimeString();
+    timeInfoSpan.textContent = `${performedByName} @ ${loggedTime}`;
+
+    setDiv.append(setInfoSpan, timeInfoSpan);
+
+    if (set.notes) {
+        const notesDiv = document.createElement('div');
+        notesDiv.style.cssText = 'font-style: italic; color: #666; margin-top: 5px;';
+        notesDiv.textContent = `Notes: ${set.notes}`;
+        setDiv.appendChild(notesDiv);
+    }
+    return setDiv;
+}
+
+function renderPlannedSet(set: any, index: number): HTMLDivElement {
+    const setDiv = document.createElement('div');
+    setDiv.style.cssText = 'border-left: 4px solid #6c757d; background: #f8f9fa; padding: 10px; margin: 5px 0;';
+
+    const setInfoSpan = document.createElement('span');
+    setInfoSpan.style.cssText = 'color: #6c757d;';
+    
+    // Format planned set info
+    const plannedInfo = formatPlannedSet(set);
+    setInfoSpan.textContent = `Set ${index + 1}: ${plannedInfo}`;
+
+    setDiv.appendChild(setInfoSpan);
+
+    if (set.notes) {
+        const notesDiv = document.createElement('div');
+        notesDiv.style.cssText = 'font-style: italic; color: #6c757d; margin-top: 5px;';
+        notesDiv.textContent = `Planned notes: ${set.notes}`;
+        setDiv.appendChild(notesDiv);
+    }
+    return setDiv;
+}
+
+function formatPlannedSet(set: ExerciseSet): string {
+    const parts = [];
+    
+    if (set.weight_kg !== undefined) {
+        parts.push(`${set.weight_kg}kg`);
+    }
+    
+    if (set.reps !== undefined) {
+        parts.push(`${set.reps} reps`);
+    }
+    
+    if (set.duration_seconds !== undefined) {
+        const minutes = Math.floor(set.duration_seconds / 60);
+        const seconds = set.duration_seconds % 60;
+        if (minutes > 0) {
+            parts.push(`${minutes}m${seconds > 0 ? ` ${seconds}s` : ''}`);
+        } else {
+            parts.push(`${seconds}s`);
+        }
+    }
+    
+    if (set.notes !== undefined) {
+            parts.push(`(Notes: ${set.notes})`);
+    }
+    
+    return parts.length > 0 ? parts.join(' × ') : 'No target specified';
 }
 
 function logSet(formElements: SetLogFormElements, sessionHandle: DocHandle<Session>, userId: string): void {
@@ -1406,20 +1443,17 @@ async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
     return templateListDiv;
 }
 
-function renderSessionListElement(template: Session, sessionHandle: DocHandle<Session>): HTMLDivElement {
+function renderSessionListElement(session: Session, sessionHandle: DocHandle<Session>): HTMLDivElement {
     const templateDiv = document.createElement('div');
     templateDiv.style.cssText = 'margin: 10px 0; padding: 10px; border: 1px solid #ccc; border-radius: 5px;';
-    templateDiv.dataset.createdAt = template.startedAt;
 
     // Template name
     const nameDiv = document.createElement('div');
     nameDiv.style.fontWeight = 'bold';
-    nameDiv.textContent = template.name;
+    nameDiv.textContent = session.name;
 
     // Template details
-    const detailsDiv = document.createElement('div');
-    detailsDiv.style.cssText = 'font-size: 0.9em; color: #666;';
-    detailsDiv.textContent = `${template.exercises.length} exercises • Created ${new Date(template.startedAt).toLocaleString()}`;
+    const detailsDiv = renderExerciseDetails(session);
 
     // Button container
     const buttonContainer = document.createElement('div');
@@ -1451,6 +1485,67 @@ function renderSessionListElement(template: Session, sessionHandle: DocHandle<Se
     return templateDiv;
 }
 
+
+function renderCompletedSession(session: Session, sessionHandle: DocHandle<Session>): HTMLDivElement {
+    const sessionDiv = document.createElement('div');
+    sessionDiv.className = 'completed-session';
+    sessionDiv.style.cssText = 'margin: 10px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #f9f9f9;';
+
+    // Create session content
+
+    const sessionHeader = document.createElement('div');
+    sessionHeader.style.cssText = 'display: flex; justify-content: space-between; align-items: center;';
+
+    const sessionInfo = renderSessionInfo(session);
+
+    const buttonContainer = document.createElement('div');
+    buttonContainer.style.cssText = 'display: flex; gap: 8px;';
+
+    const editButton = document.createElement('button');
+    editButton.textContent = 'Edit';
+    editButton.style.cssText = 'padding: 4px 8px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;';
+    editButton.addEventListener('click', () => editSession(sessionHandle));
+
+    // Copy URL button
+    const copyButton = document.createElement('button');
+    copyButton.textContent = 'Copy URL';
+    copyButton.addEventListener('click', () => copyTemplateUrl(sessionHandle.url));
+
+    const removeButton = document.createElement('button');
+    removeButton.textContent = 'Remove';
+    removeButton.style.cssText = 'padding: 4px 8px; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer;';
+    removeButton.addEventListener('click', () => {
+        mainDocHandle?.change((d) => {
+            const indexToRemove = d.completedSessions.findIndex(val => val == sessionHandle.url);
+            d.completedSessions.splice(indexToRemove, 1);
+        })
+    });
+
+    buttonContainer.append(editButton, copyButton, removeButton);
+    sessionHeader.append(sessionInfo, buttonContainer);
+
+    sessionDiv.append(sessionHeader, renderExerciseDetails(session));
+    return sessionDiv;
+}
+
+function renderExerciseDetails(session: Session): HTMLDetailsElement {
+        const exerciseDetailsList = document.createElement('details');
+    exerciseDetailsList.ontoggle = () => {
+        if (!exerciseDetailsList.open) { return; }
+        if (exerciseDetailsList.dataset.populated == 'true') { return; }
+
+        const exerciseDivs = session.exercises.map((exercise): HTMLDivElement => {
+            return renderExerciseDisplay(exercise, session);
+        })
+        exerciseDetailsList.dataset.populated = 'true'
+        exerciseDetailsList.append(...exerciseDivs)
+    };
+    const exerciseSummary = document.createElement('summary');
+    exerciseSummary.innerHTML = `${Object.keys(session.exercises).length} Exercises`
+    exerciseDetailsList.append(exerciseSummary);
+    return exerciseDetailsList
+}
+
 async function renderCompletedSessionList(gymLog: GymLog): Promise<HTMLDivElement> {
     const completedSessionList = document.createElement('div');
     completedSessionList.id = 'completed-session-list';
@@ -1478,58 +1573,6 @@ async function renderCompletedSessionList(gymLog: GymLog): Promise<HTMLDivElemen
             return new Date(b.session.startedAt).getTime() - new Date(a.session.startedAt).getTime(); // Most recent first
         }).map(sessionData => renderCompletedSession(sessionData.session, sessionData.handle)))
     return completedSessionList;
-}
-
-function renderCompletedSession(session: Session, sessionHandle: DocHandle<Session>): HTMLDivElement {
-    const sessionDiv = document.createElement('div');
-    sessionDiv.className = 'completed-session';
-    sessionDiv.style.cssText = 'margin: 10px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #f9f9f9;';
-
-    // Create session content
-
-    const sessionHeader = document.createElement('div');
-    sessionHeader.style.cssText = 'display: flex; justify-content: space-between; align-items: center;';
-
-    const sessionInfo = renderSessionInfo(session);
-
-    const buttonContainer = document.createElement('div');
-    buttonContainer.style.cssText = 'display: flex; gap: 8px;';
-
-    const editButton = document.createElement('button');
-    editButton.textContent = 'Edit';
-    editButton.style.cssText = 'padding: 4px 8px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;';
-    editButton.addEventListener('click', () => editSession(sessionHandle));
-
-    const removeButton = document.createElement('button');
-    removeButton.textContent = 'Remove';
-    removeButton.style.cssText = 'padding: 4px 8px; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer;';
-    removeButton.addEventListener('click', () => {
-        mainDocHandle?.change((d) => {
-            const indexToRemove = d.completedSessions.findIndex(val => val == sessionHandle.url);
-            d.completedSessions.splice(indexToRemove, 1);
-        })
-    });
-
-    buttonContainer.append(editButton, removeButton);
-    sessionHeader.append(sessionInfo, buttonContainer);
-
-    const exerciseDetailsList = document.createElement('details');
-    exerciseDetailsList.ontoggle = () => {
-        if (!exerciseDetailsList.open) { return; }
-        if (exerciseDetailsList.dataset.populated == 'true') { return; }
-
-        const exerciseDivs = session.exercises.map((exercise): HTMLDivElement => {
-            return renderExerciseDisplay(exercise, session);
-        })
-        exerciseDetailsList.dataset.populated = 'true'
-        exerciseDetailsList.append(...exerciseDivs)
-    };
-    const exerciseSummary = document.createElement('summary');
-    exerciseSummary.innerHTML = `${Object.keys(session.exercises).length} Exercises`
-    exerciseDetailsList.append(exerciseSummary);
-
-    sessionDiv.append(sessionHeader, exerciseDetailsList);
-    return sessionDiv;
 }
 
 function loadTemplateFromUrlPrompt() {
