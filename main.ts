@@ -389,7 +389,7 @@ function renderSessionSetup(gymLog: GymLog): HTMLDivElement {
     container.append(header, newButton, joinButton)
 
     // Create details element for completed sessions
-    if (gymLog.completedSessions.length > 1) {
+    if (gymLog.completedSessions.length > 0) {
         const details = document.createElement('details');
         details.ontoggle = async () => {
             if (!details.open) { return; }
