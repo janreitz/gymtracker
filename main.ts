@@ -1224,7 +1224,7 @@ function renderPlannedSet(set: any, index: number): HTMLDivElement {
     if (set.notes) {
         const notesDiv = document.createElement('div');
         notesDiv.style.cssText = 'font-style: italic; color: #6c757d; margin-top: 5px;';
-        notesDiv.textContent = `Planned notes: ${set.notes}`;
+        notesDiv.textContent = `${set.notes}`;
         setDiv.appendChild(notesDiv);
     }
     return setDiv;
@@ -1250,11 +1250,6 @@ function formatPlannedSet(set: ExerciseSet): string {
             parts.push(`${seconds}s`);
         }
     }
-    
-    if (set.notes !== undefined) {
-            parts.push(`(Notes: ${set.notes})`);
-    }
-    
     return parts.length > 0 ? parts.join(' × ') : 'No target specified';
 }
 
