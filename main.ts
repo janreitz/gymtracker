@@ -1340,12 +1340,13 @@ function clearData(): void {
 
 function createTemplate(): DocHandle<Session> {
     const mainDoc = mainDocHandle!.doc();
-    sessionHandle = repo.create<Session>();
-    sessionHandle.change((d: Session) => {
-        d.name = "";
-        d.exercises = [];
-        d.createdBy = mainDoc.userId;
-        d.startedAt = new Date().toISOString();
+    sessionHandle = repo.create<Session>({
+        name: "",
+        exercises: [],
+        createdBy: mainDoc.userId,
+        startedAt: new Date().toISOString(),
+        participants: {},
+        template: null,
     });
     sessionHandle.on('change', (_change: { doc: Session }) => {
         console.log('Session template changed, re-rendering');
