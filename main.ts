@@ -578,7 +578,11 @@ function renderExerciseEditor(sessionHandle: DocHandle<Session>, exercise: Exerc
     removeButton.className = 'close-btn';
     removeButton.textContent = '×';
     removeButton.title = 'Remove exercise';
-    removeButton.onclick = () => exerciseDiv.remove();
+    removeButton.onclick = () => {
+        sessionHandle.change((d) => {
+            d.exercises.splice(exerciseIndex, 1);
+        })
+    }
 
     exerciseHeader.append(nameLabel, nameInput);
 
@@ -733,7 +737,11 @@ function renderSetEditor(sessionHandle: DocHandle<Session>, set: ExerciseSet, ex
     removeSetBtn.className = 'close-btn';
     removeSetBtn.textContent = '×';
     removeSetBtn.title = 'Remove set';
-    removeSetBtn.onclick = () => removeSetTemplate(sessionHandle, exerciseIndex, setIndex);
+    removeSetBtn.onclick = () => {
+        sessionHandle.change((d: Session) => {
+            d.exercises[exerciseIndex].sets.splice(setIndex, 1);
+        });
+    }
 
     // Assemble main row
     mainRow.append(
@@ -774,13 +782,6 @@ function renderSetEditor(sessionHandle: DocHandle<Session>, set: ExerciseSet, ex
     setDiv.append(mainRow, notesRow, removeSetBtn);
 
     return setDiv;
-}
-
-// Supporting action functions that would be called by the buttons
-function removeSetTemplate(sessionHandle: DocHandle<Session>, exerciseIndex: number, setIndex: number): void {
-    sessionHandle.change((d: Session) => {
-        d.exercises[exerciseIndex].sets.splice(setIndex, 1);
-    });
 }
 
 function addExerciseToTemplate(sessionHandle: DocHandle<Session>, exercise?: Exercise): void {
@@ -1398,6 +1399,10 @@ function createTemplate(): DocHandle<Session> {
 
 function editSession(sessionHandle: DocHandle<Session>) {
     editingSessionHandle = sessionHandle;
+    editingSessionHandle.on('change', (_change: { doc: Session }) => {
+        console.log('Editing session changed, re-rendering');
+        render();
+    });
     render();
 }
 
