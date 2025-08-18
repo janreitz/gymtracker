@@ -927,6 +927,7 @@ function createNumberInput(value: number, className?: string): HTMLInputElement 
     input.type = 'number';
     input.value = value.toString();
     input.step = '0.5';
+    input.inputMode = 'decimal';
     if (className) input.className = className;
     return input;
 }
