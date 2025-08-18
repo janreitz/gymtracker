@@ -804,8 +804,7 @@ function renderParticipantsList(session: Session): HTMLSpanElement {
     participantsList.className = 'session-info-item';
 
     let participantsString = Object.entries(session.participants)
-        .filter(([_, info]) => info.leftAt === null)
-        .map(([_, info]) => `${info.displayName}${isActive(info) ? '' : `(left)`}`)
+        .map(([_, info]) => `${info.displayName}${isActive(info) ? '' : ` (left)`}`)
         .join(', ');
 
     participantsList.textContent = `Participants: ${participantsString}`;
@@ -1401,13 +1400,13 @@ async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
         .sort((a, b) => {
             return new Date(b.template.startedAt).getTime() - new Date(a.template.startedAt).getTime();
         })
-        .map(({ template, templateHandle }) => renderTemplateListElement(template, templateHandle))
+        .map(({ template, templateHandle }) => renderSessionListElement(template, templateHandle))
     );
 
     return templateListDiv;
 }
 
-function renderTemplateListElement(template: Session, templateHandle: DocHandle<Session>): HTMLDivElement {
+function renderSessionListElement(template: Session, sessionHandle: DocHandle<Session>): HTMLDivElement {
     const templateDiv = document.createElement('div');
     templateDiv.style.cssText = 'margin: 10px 0; padding: 10px; border: 1px solid #ccc; border-radius: 5px;';
     templateDiv.dataset.createdAt = template.startedAt;
@@ -1429,22 +1428,22 @@ function renderTemplateListElement(template: Session, templateHandle: DocHandle<
     // Start Session button
     const startButton = document.createElement('button');
     startButton.textContent = 'Start Session';
-    startButton.addEventListener('click', () => startSessionFromTemplate(templateHandle.url));
+    startButton.addEventListener('click', () => startSessionFromTemplate(sessionHandle.url));
 
     // Edit Plan button
     const editButton = document.createElement('button');
     editButton.textContent = 'Edit Plan';
-    editButton.addEventListener('click', () => editSession(templateHandle));
+    editButton.addEventListener('click', () => editSession(sessionHandle));
 
     // Copy URL button
     const copyButton = document.createElement('button');
     copyButton.textContent = 'Copy URL';
-    copyButton.addEventListener('click', () => copyTemplateUrl(templateHandle.url));
+    copyButton.addEventListener('click', () => copyTemplateUrl(sessionHandle.url));
 
     // Remove button
     const removeButton = document.createElement('button');
     removeButton.textContent = 'Remove';
-    removeButton.addEventListener('click', () => removeSessionTemplate(templateHandle.url));
+    removeButton.addEventListener('click', () => removeSessionTemplate(sessionHandle.url));
 
     buttonContainer.append(startButton, editButton, copyButton, removeButton);
     templateDiv.append(nameDiv, detailsDiv, buttonContainer);
@@ -1456,34 +1455,63 @@ async function renderCompletedSessionList(gymLog: GymLog): Promise<HTMLDivElemen
     const completedSessionList = document.createElement('div');
     completedSessionList.id = 'completed-session-list';
 
-    const sessionDivs = await Promise.all(
-        Object.values(gymLog.completedSessions).map(async (sessionUrl) => {
+    type SessionData = {
+        session: Session;
+        handle: DocHandle<Session>;
+    };
+
+    const sessionsAndHandles = await Promise.all(
+        Object.values(gymLog.completedSessions).map(async (sessionUrl): Promise<SessionData | null> => {
             try {
                 const sessionHandle = await repo.find<Session>(sessionUrl);
-                return await sessionHandle.doc();
+                const session = await sessionHandle.doc();
+                return { session: session, handle: sessionHandle };
             } catch (error) {
                 console.warn('Failed to load session:', sessionUrl, error);
                 return null;
             }
         }));
 
-    completedSessionList.append(...sessionDivs
-        .filter((maybeSession: (Session | null)) => maybeSession !== null)
+    completedSessionList.append(...sessionsAndHandles
+        .filter((maybeSessionData): maybeSessionData is SessionData => maybeSessionData !== null)
         .sort((a, b) => {
-            return new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime(); // Most recent first
-        }).map(session => renderCompletedSession(session)))
+            return new Date(b.session.startedAt).getTime() - new Date(a.session.startedAt).getTime(); // Most recent first
+        }).map(sessionData => renderCompletedSession(sessionData.session, sessionData.handle)))
     return completedSessionList;
 }
 
-function renderCompletedSession(session: Session): HTMLDivElement {
+function renderCompletedSession(session: Session, sessionHandle: DocHandle<Session>): HTMLDivElement {
     const sessionDiv = document.createElement('div');
     sessionDiv.className = 'completed-session';
     sessionDiv.style.cssText = 'margin: 10px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #f9f9f9;';
 
     // Create session content
-    const date = document.createElement('h4');
-    date.style.color = '#666';
-    date.textContent = `${new Date(session.startedAt).toLocaleString()} (${Object.values(session.participants).map(p => p.displayName).join(', ')})`;
+
+    const sessionHeader = document.createElement('div');
+    sessionHeader.style.cssText = 'display: flex; justify-content: space-between; align-items: center;';
+
+    const sessionInfo = renderSessionInfo(session);
+
+    const buttonContainer = document.createElement('div');
+    buttonContainer.style.cssText = 'display: flex; gap: 8px;';
+
+    const editButton = document.createElement('button');
+    editButton.textContent = 'Edit';
+    editButton.style.cssText = 'padding: 4px 8px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;';
+    editButton.addEventListener('click', () => editSession(sessionHandle));
+
+    const removeButton = document.createElement('button');
+    removeButton.textContent = 'Remove';
+    removeButton.style.cssText = 'padding: 4px 8px; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer;';
+    removeButton.addEventListener('click', () => {
+        mainDocHandle?.change((d) => {
+            const indexToRemove = d.completedSessions.findIndex(val => val == sessionHandle.url);
+            d.completedSessions.splice(indexToRemove, 1);
+        })
+    });
+
+    buttonContainer.append(editButton, removeButton);
+    sessionHeader.append(sessionInfo, buttonContainer);
 
     const exerciseDetailsList = document.createElement('details');
     exerciseDetailsList.ontoggle = () => {
@@ -1500,7 +1528,7 @@ function renderCompletedSession(session: Session): HTMLDivElement {
     exerciseSummary.innerHTML = `${Object.keys(session.exercises).length} Exercises`
     exerciseDetailsList.append(exerciseSummary);
 
-    sessionDiv.append(date, exerciseDetailsList);
+    sessionDiv.append(sessionHeader, exerciseDetailsList);
     return sessionDiv;
 }
 
