@@ -265,8 +265,8 @@ async function getKnownExercises(mainDoc: GymLog, sessionDoc: Session | null): P
     const exerciseNames = new Set<string>();
 
     const allUrls = [
-        ...(mainDoc.completedSessions ? Object.values(mainDoc.completedSessions) : []),
-        ...(mainDoc.sessionTemplates || [])
+        ...(mainDoc.completedSessions),
+        ...(mainDoc.sessionTemplates)
     ];
 
     const allExerciseNames = await Promise.all(allUrls.map(async (sessionUrl) => {
