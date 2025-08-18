@@ -72,7 +72,7 @@ declare global {
         copyMainDocumentUrl: () => void;
         createTemplate: () => void;
         removeSessionTemplate: (url: AutomergeUrl) => void;
-        editSession(url: AutomergeUrl): Promise<void>;
+        editSession: (handle: DocHandle<Session>) => void;
         stopEditingTemplate: () => void;
         addExerciseToTemplate: (sessionHandle: DocHandle<Session>, exercise?: Exercise) => void;
         loadTemplateFromUrlPrompt: () => void;
@@ -87,7 +87,7 @@ const repo = new Repo({
 });
 
 let mainDocHandle: DocHandle<GymLog> | null = null;
-let sessionHandle: DocHandle<Session> | null = null;
+let activeSessionHandle: DocHandle<Session> | null = null;
 let editingSessionHandle: DocHandle<Session> | null = null;
 let knownExerciseNames: string[];
 
@@ -161,8 +161,8 @@ async function createNewDocument(): Promise<void> {
 }
 
 function copySessionUrl(): void {
-    if (sessionHandle) {
-        const url = sessionHandle.url;
+    if (activeSessionHandle) {
+        const url = activeSessionHandle.url;
         navigator.clipboard.writeText(url).then(() => {
             alert('Session URL copied to clipboard! Share this with your gym buddy.');
         }).catch((_err: unknown) => {
@@ -174,7 +174,7 @@ function copySessionUrl(): void {
 async function startFreeformSession(): Promise<void> {
     const doc: GymLog = await mainDocHandle!.doc();
     const now = new Date().toISOString();
-    sessionHandle = repo.create<Session>({
+    activeSessionHandle = repo.create<Session>({
         name: "Freeform",
         participants: {
             [doc.userId]: {
@@ -188,7 +188,7 @@ async function startFreeformSession(): Promise<void> {
         createdBy: doc.userId,
         template: null,
     });
-    registerSession(sessionHandle);
+    registerSession(activeSessionHandle);
 }
 
 async function joinSessionFromUrlPrompt() {
@@ -212,15 +212,15 @@ async function joinSessionFromUrlPrompt() {
 async function joinSession(sessionUrl: AutomergeUrl): Promise<void> {
     const doc: GymLog = await mainDocHandle!.doc();
 
-    sessionHandle = await repo.find<Session>(sessionUrl);
-    sessionHandle.change((d: Session) => {
+    activeSessionHandle = await repo.find<Session>(sessionUrl);
+    activeSessionHandle.change((d: Session) => {
         d.participants[doc.userId] = {
             displayName: doc.displayName,
             joinedAt: new Date().toISOString(),
             leftAt: null
         };
     })
-    registerSession(sessionHandle)
+    registerSession(activeSessionHandle)
 }
 
 function registerSession(sessionHandle: DocHandle<Session>): void {
@@ -241,14 +241,14 @@ function isActive(participant: ParticipantInfo): boolean {
 }
 
 async function completeSession(): Promise<void> {
-    if (!sessionHandle || !mainDocHandle) return;
+    if (!activeSessionHandle || !mainDocHandle) return;
 
     // Store in variable, because null check expires during await
-    const sessionUrl: AutomergeUrl = sessionHandle.url;
+    const sessionUrl: AutomergeUrl = activeSessionHandle.url;
     const mainDoc: GymLog = await mainDocHandle.doc();
     const now: string = new Date().toISOString();
 
-    sessionHandle.change((d: Session) => {
+    activeSessionHandle.change((d: Session) => {
         d.participants[mainDoc.userId].leftAt = now;
     })
 
@@ -257,7 +257,7 @@ async function completeSession(): Promise<void> {
         d.currentSessionUrl = null
     });
 
-    sessionHandle = null;
+    activeSessionHandle = null;
     console.log('Session completed and archived');
 }
 
@@ -337,7 +337,7 @@ async function render(): Promise<void> {
     document.getElementById('app-content')!.style.display = 'block';
 
     const gymLog: GymLog = await mainDocHandle.doc();
-    const sessionDoc: Session | null = sessionHandle?.isReady() ? await sessionHandle.doc() : null;
+    const sessionDoc: Session | null = activeSessionHandle?.isReady() ? await activeSessionHandle.doc() : null;
 
     // Update derived state
     knownExerciseNames = await getKnownExercises(gymLog, sessionDoc);
@@ -349,8 +349,8 @@ async function render(): Promise<void> {
         return;
     }
 
-    if (sessionHandle) {
-        await renderActiveSession(gymLog, sessionHandle);
+    if (activeSessionHandle) {
+        await renderActiveSession(gymLog, activeSessionHandle);
         return;
     }
 
@@ -425,8 +425,9 @@ function renderTemplateContainer(gymLog: GymLog): HTMLDivElement {
     const createButton = document.createElement('button');
     createButton.textContent = 'Create New Plan';
     createButton.onclick = () => {
-        const sessionHandle = createTemplate();
-        addExerciseToTemplate(sessionHandle); // Add one default exercise
+        const templateHandle = createTemplate();
+        addExerciseToTemplate(templateHandle); // Add one default exercise
+        editSession(templateHandle)
     }
 
     // Create Load button
@@ -1291,9 +1292,9 @@ async function showDebugInfo(): Promise<void> {
         debugInfo.mainDocumentUrl = mainDocHandle.url;
     }
 
-    if (sessionHandle) {
-        debugInfo.currentSession = await sessionHandle.doc();
-        debugInfo.currentSessionUrl = sessionHandle.url;
+    if (activeSessionHandle) {
+        debugInfo.currentSession = await activeSessionHandle.doc();
+        debugInfo.currentSessionUrl = activeSessionHandle.url;
 
         if (debugInfo.currentSession.template) {
             const templateHandle = await repo.find<Session>(debugInfo.currentSession.template);
@@ -1332,7 +1333,7 @@ function clearData(): void {
             localStorage.removeItem(MAIN_DOC_URL_KEY);
         }
 
-        sessionHandle = null;
+        activeSessionHandle = null;
         mainDocHandle = null;
         render();
     }
@@ -1340,7 +1341,7 @@ function clearData(): void {
 
 function createTemplate(): DocHandle<Session> {
     const mainDoc = mainDocHandle!.doc();
-    sessionHandle = repo.create<Session>({
+    const templateHandle = repo.create<Session>({
         name: "",
         exercises: [],
         createdBy: mainDoc.userId,
@@ -1348,19 +1349,19 @@ function createTemplate(): DocHandle<Session> {
         participants: {},
         template: null,
     });
-    sessionHandle.on('change', (_change: { doc: Session }) => {
+    templateHandle.on('change', (_change: { doc: Session }) => {
         console.log('Session template changed, re-rendering');
         render();
     });
 
     mainDocHandle!.change((d: GymLog) => {
-        d.sessionTemplates.push(sessionHandle!.url)
+        d.sessionTemplates.push(templateHandle!.url)
     })
-    return sessionHandle;
+    return templateHandle;
 }
 
-async function editSession(url: AutomergeUrl): Promise<void> {
-    editingSessionHandle = await repo.find<Session>(url);
+function editSession(sessionHandle: DocHandle<Session>) {
+    editingSessionHandle = sessionHandle;
     render();
 }
 
@@ -1388,7 +1389,7 @@ async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
         try {
             const templateHandle = await repo.find<Session>(templateUrl);
             const template = await templateHandle.doc();
-            return { template, templateUrl };
+            return { template, templateHandle };
         } catch (error) {
             console.error('Error loading template:', error);
             return null;
@@ -1396,17 +1397,17 @@ async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
     }));
 
     templateListDiv.append(...templatesWithUrls
-        .filter((item): item is { template: Session; templateUrl: AutomergeUrl } => item !== null)
+        .filter((item): item is { template: Session; templateHandle: DocHandle<Session> } => item !== null)
         .sort((a, b) => {
             return new Date(b.template.startedAt).getTime() - new Date(a.template.startedAt).getTime();
         })
-        .map(({ template, templateUrl }) => renderTemplateListElement(template, templateUrl))
+        .map(({ template, templateHandle }) => renderTemplateListElement(template, templateHandle))
     );
 
     return templateListDiv;
 }
 
-function renderTemplateListElement(template: Session, templateUrl: AutomergeUrl): HTMLDivElement {
+function renderTemplateListElement(template: Session, templateHandle: DocHandle<Session>): HTMLDivElement {
     const templateDiv = document.createElement('div');
     templateDiv.style.cssText = 'margin: 10px 0; padding: 10px; border: 1px solid #ccc; border-radius: 5px;';
     templateDiv.dataset.createdAt = template.startedAt;
@@ -1428,22 +1429,22 @@ function renderTemplateListElement(template: Session, templateUrl: AutomergeUrl)
     // Start Session button
     const startButton = document.createElement('button');
     startButton.textContent = 'Start Session';
-    startButton.addEventListener('click', () => startSessionFromTemplate(templateUrl));
+    startButton.addEventListener('click', () => startSessionFromTemplate(templateHandle.url));
 
     // Edit Plan button
     const editButton = document.createElement('button');
     editButton.textContent = 'Edit Plan';
-    editButton.addEventListener('click', () => editSession(templateUrl));
+    editButton.addEventListener('click', () => editSession(templateHandle));
 
     // Copy URL button
     const copyButton = document.createElement('button');
     copyButton.textContent = 'Copy URL';
-    copyButton.addEventListener('click', () => copyTemplateUrl(templateUrl));
+    copyButton.addEventListener('click', () => copyTemplateUrl(templateHandle.url));
 
     // Remove button
     const removeButton = document.createElement('button');
     removeButton.textContent = 'Remove';
-    removeButton.addEventListener('click', () => removeSessionTemplate(templateUrl));
+    removeButton.addEventListener('click', () => removeSessionTemplate(templateHandle.url));
 
     buttonContainer.append(startButton, editButton, copyButton, removeButton);
     templateDiv.append(nameDiv, detailsDiv, buttonContainer);
@@ -1529,7 +1530,7 @@ async function startSessionFromTemplate(templateUrl: AutomergeUrl): Promise<void
     const doc = await mainDocHandle!.doc();
     const now = new Date().toISOString();
 
-    sessionHandle = repo.create<Session>({
+    activeSessionHandle = repo.create<Session>({
         participants: {
             [doc.userId]: {
                 displayName: doc.displayName,
@@ -1544,7 +1545,7 @@ async function startSessionFromTemplate(templateUrl: AutomergeUrl): Promise<void
         name: "",
     });
 
-    registerSession(sessionHandle);
+    registerSession(activeSessionHandle);
 }
 
 function copyTemplateUrl(templateUrl: string): void {
