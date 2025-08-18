@@ -1294,7 +1294,7 @@ function logSet(formElements: SetLogFormElements, sessionHandle: DocHandle<Sessi
             // Create new exercise if it doesn't exist
             exercise = {
                 name: exerciseName,
-                sets: []
+                sets: [setData]
             };
             d.exercises.push(exercise);
         }
