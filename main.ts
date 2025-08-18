@@ -538,6 +538,28 @@ function renderSessionEditor(sessionHandle: DocHandle<Session>) {
     templateEditor.append(headerRow, exercisesBuilder, actionsRow);
 }
 
+function createExerciseNameInput(value: string = ''): HTMLInputElement {
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.className = 'exercise-name-input';
+    nameInput.placeholder = 'Start typing exercise name...';
+    nameInput.value = value;
+    nameInput.setAttribute('list', 'exercise-suggestions');
+    nameInput.appendChild(createExerciseNameSuggestions());
+    return nameInput;
+}
+
+function createExerciseNameSuggestions(): HTMLDataListElement {
+    const exerciseDatalist = document.createElement('datalist');
+    exerciseDatalist.id = 'exercise-suggestions';
+    knownExerciseNames.forEach(exerciseName => {
+        const option = document.createElement('option');
+        option.value = exerciseName;
+        exerciseDatalist.appendChild(option);
+    });
+    return exerciseDatalist;
+}
+
 function renderExerciseEditor(sessionHandle: DocHandle<Session>, exercise: Exercise, exerciseIndex: number): HTMLDivElement {
 
     const exerciseId = `template-exercise-${exerciseIndex}`;
@@ -550,24 +572,11 @@ function renderExerciseEditor(sessionHandle: DocHandle<Session>, exercise: Exerc
     const nameLabel = document.createElement('label');
     nameLabel.textContent = 'Exercise Name:';
 
-    const nameInput = document.createElement('input');
-    nameInput.type = 'text';
-    nameInput.className = 'template-exercise-name';
-    nameInput.placeholder = 'Start typing exercise name...';
-    nameInput.value = exercise.name;
-    nameInput.setAttribute('list', 'exercise-suggestions');
+    const nameInput = createExerciseNameInput(exercise.name)
     nameInput.addEventListener('blur', () => {
         sessionHandle.change((d: Session) => {
             d.exercises[exerciseIndex].name = nameInput.value;
         });
-    });
-
-    const exerciseDatalist = document.createElement('datalist');
-    exerciseDatalist.id = 'exercise-suggestions';
-    knownExerciseNames.forEach(exerciseName => {
-        const option = document.createElement('option');
-        option.value = exerciseName;
-        exerciseDatalist.appendChild(option);
     });
 
     // Add close button in top right corner
@@ -1083,7 +1092,7 @@ function renderFreeFormSessionContent(session: Session, sessionHandle: DocHandle
 
     // Create form elements using helper functions
     const formElements: SetLogFormElements = {
-        exercise: createTextInput('', 'Start typing exercise name...'),
+        exercise: createExerciseNameInput(),
         weight: createNumberInput(0, 'set-input-field set-input-field--weight'),
         weightUnit: createSelectInput(['kg', 'lb'], 'kg', 'set-input-select'),
         reps: createNumberInput(0, 'set-input-field set-input-field--reps'),
@@ -1093,18 +1102,8 @@ function renderFreeFormSessionContent(session: Session, sessionHandle: DocHandle
         performedBy: createPerformerSelect(session, gymLog.userId, 'set-input-select')
     };
 
-    // Add exercise autocomplete
-    formElements.exercise.setAttribute('list', 'exercise-suggestions');
-    const exerciseDatalist = document.createElement('datalist');
-    exerciseDatalist.id = 'exercise-suggestions';
-    knownExerciseNames.forEach(exerciseName => {
-        const option = document.createElement('option');
-        option.value = exerciseName;
-        exerciseDatalist.appendChild(option);
-    });
-
     // Create form layout
-    const exerciseRow = createInputGroup('Exercise:', [formElements.exercise, exerciseDatalist]);
+    const exerciseRow = createInputGroup('Exercise:', [formElements.exercise]);
     exerciseRow.className = 'form-row';
 
     const setInputsRow = document.createElement('div');
