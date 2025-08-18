@@ -374,11 +374,11 @@ function renderSessionSetup(gymLog: GymLog): HTMLDivElement {
     // Create header
     const header = document.createElement('h3');
     header.className = 'container-header';
-    header.textContent = 'Start Session';
+    header.textContent = 'Sessions';
 
     // Create New button
     const newButton = document.createElement('button');
-    newButton.textContent = 'New';
+    newButton.textContent = 'Start';
     newButton.onclick = () => startFreeformSession();
 
     // Create Join button
@@ -420,10 +420,10 @@ function renderTemplateContainer(gymLog: GymLog): HTMLDivElement {
 
     const header = document.createElement('h3');
     header.className = 'container-header';
-    header.textContent = 'Session Plans';
+    header.textContent = 'Plans';
 
     const createButton = document.createElement('button');
-    createButton.textContent = 'Create New Plan';
+    createButton.textContent = 'Create';
     createButton.onclick = () => {
         const templateHandle = createTemplate();
         addExerciseToTemplate(templateHandle); // Add one default exercise
@@ -1466,7 +1466,7 @@ function renderSessionListElement(session: Session, sessionHandle: DocHandle<Ses
 
     // Edit Plan button
     const editButton = document.createElement('button');
-    editButton.textContent = 'Edit Plan';
+    editButton.textContent = 'Edit';
     editButton.addEventListener('click', () => editSession(sessionHandle));
 
     // Copy URL button
