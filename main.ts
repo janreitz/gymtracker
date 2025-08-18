@@ -346,21 +346,18 @@ async function render(): Promise<void> {
 
     if (editingSessionHandle) {
         renderSessionEditor(editingSessionHandle);
-        return;
-    }
-
-    if (activeSessionHandle) {
+    } else if (activeSessionHandle) {
         await renderActiveSession(gymLog, activeSessionHandle);
-        return;
+    } else {
+        const mainMenuDiv = document.getElementById('main-menu-div')!;
+        mainMenuDiv.style.display = 'block';
+        mainMenuDiv.innerHTML = "";
+        mainMenuDiv.append(
+            renderSessionSetup(gymLog),
+            renderTemplateContainer(gymLog)
+        )
     }
 
-    const mainMenuDiv = document.getElementById('main-menu-div')!;
-    mainMenuDiv.style.display = 'block';
-    mainMenuDiv.innerHTML = "";
-    mainMenuDiv.append(
-        renderSessionSetup(gymLog),
-        renderTemplateContainer(gymLog)
-    )
 
     showDebugInfo()
 }
@@ -1180,7 +1177,7 @@ function renderCompletedSet(set: ExerciseSet, index: number, session: Session): 
 
     const setInfo = formatCompletedSet(set);
     const performedByName = session.participants[set.performedBy!]?.displayName || 'Unknown User';
-    const loggedByName = set.loggedBy 
+    const loggedByName = set.loggedBy
         ? session.participants[set.loggedBy]?.displayName || 'Unknown User'
         : performedByName;
 
@@ -1214,7 +1211,7 @@ function renderPlannedSet(set: any, index: number): HTMLDivElement {
 
     const setInfoSpan = document.createElement('span');
     setInfoSpan.style.cssText = 'color: #6c757d;';
-    
+
     // Format planned set info
     const plannedInfo = formatPlannedSet(set);
     setInfoSpan.textContent = `Set ${index + 1}: ${plannedInfo}`;
@@ -1232,15 +1229,15 @@ function renderPlannedSet(set: any, index: number): HTMLDivElement {
 
 function formatPlannedSet(set: ExerciseSet): string {
     const parts = [];
-    
+
     if (set.weight_kg !== undefined) {
         parts.push(`${set.weight_kg}kg`);
     }
-    
+
     if (set.reps !== undefined) {
         parts.push(`${set.reps} reps`);
     }
-    
+
     if (set.duration_seconds !== undefined) {
         const minutes = Math.floor(set.duration_seconds / 60);
         const seconds = set.duration_seconds % 60;
@@ -1332,6 +1329,11 @@ async function showDebugInfo(): Promise<void> {
             const templateHandle = await repo.find<Session>(debugInfo.currentSession.template);
             debugInfo.currentTemplate = await templateHandle.doc();
         }
+    }
+
+    if (editingSessionHandle) {
+        debugInfo.editingSession = await editingSessionHandle.doc();
+        debugInfo.editingSessionUrl = editingSessionHandle.url;
     }
 
     if (Object.keys(debugInfo).length === 0) {
@@ -1534,7 +1536,7 @@ function renderCompletedSession(session: Session, sessionHandle: DocHandle<Sessi
 }
 
 function renderExerciseDetails(session: Session): HTMLDetailsElement {
-        const exerciseDetailsList = document.createElement('details');
+    const exerciseDetailsList = document.createElement('details');
     exerciseDetailsList.ontoggle = () => {
         if (!exerciseDetailsList.open) { return; }
         if (exerciseDetailsList.dataset.populated == 'true') { return; }
