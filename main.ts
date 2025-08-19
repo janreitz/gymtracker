@@ -658,7 +658,7 @@ function renderSetEditor(session: Session, sessionHandle: DocHandle<Session>, us
 
     formElements.weight.addEventListener('blur', () => {
         sessionHandle.change((d: Session) => {
-            const parsedValue = parseFloat(formElements.weight.value.trim());
+            const parsedValue = formElements.weight.valueAsNumber;
             if (isNaN(parsedValue)) {
                 return;
             }
@@ -668,7 +668,7 @@ function renderSetEditor(session: Session, sessionHandle: DocHandle<Session>, us
 
     formElements.reps.addEventListener('blur', () => {
         sessionHandle.change((d: Session) => {
-            const parsedValue = parseInt(formElements.reps.value.trim());
+            const parsedValue = formElements.weight.valueAsNumber;
             if (isNaN(parsedValue)) {
                 return;
             }
@@ -678,7 +678,7 @@ function renderSetEditor(session: Session, sessionHandle: DocHandle<Session>, us
 
     formElements.duration.addEventListener('blur', () => {
         sessionHandle.change((d: Session) => {
-            const parsedValue = parseInt(formElements.duration.value.trim());
+            const parsedValue = formElements.weight.valueAsNumber;
             if (isNaN(parsedValue)) {
                 return;
             }
@@ -1154,10 +1154,10 @@ function logSet(exerciseName: string, formElements: SetLogFormElements, sessionH
         return;
     }
 
-    const weightValue = parseFloat(formElements.weight.value);
+    const weightValue = formElements.weight.valueAsNumber;
     const weightUnit = formElements.weightUnit.value;
-    const reps = parseInt(formElements.reps.value) || undefined;
-    const durationValue = parseFloat(formElements.duration.value);
+    const reps = formElements.reps.valueAsNumber;
+    const durationValue = formElements.duration.valueAsNumber;
     const durationUnit = formElements.durationUnit.value;
     const notes = formElements.notes.value.trim() || undefined;
     const performedBy = formElements.performedBy ? formElements.performedBy.value : userId;
