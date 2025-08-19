@@ -3,7 +3,7 @@ import { DocHandle, AutomergeUrl, isValidAutomergeUrl, Repo } from "@automerge/a
 import { WebSocketClientAdapter } from "@automerge/automerge-repo-network-websocket"
 import { IndexedDBStorageAdapter } from "@automerge/automerge-repo-storage-indexeddb"
 
-import Sortable from 'sortablejs';
+import Sortable, { create } from 'sortablejs';
 
 interface ExerciseSet {
     loggedAt?: string;
@@ -365,28 +365,30 @@ function renderSessionSetup(gymLog: GymLog): HTMLDivElement {
     // Create main container
     const container = document.createElement('div');
     container.className = 'container';
-    container.id = 'session-setup-div';
 
-    // Create header
     const header = document.createElement('h3');
     header.className = 'container-header';
     header.textContent = 'Sessions';
 
-    // Create New button
+    const topButtonRow = document.createElement('div');
+    topButtonRow.className = 'top-button-row'
+
     const newButton = document.createElement('button');
     newButton.textContent = 'Start';
     newButton.onclick = () => startFreeformSession();
 
-    // Create Join button
     const joinButton = document.createElement('button');
     joinButton.textContent = 'Join...';
     joinButton.onclick = () => joinSessionFromUrlPrompt();
 
-    container.append(header, newButton, joinButton)
+    topButtonRow.append(newButton, joinButton)
+    container.append(header, topButtonRow)
 
     // Create details element for completed sessions
     if (gymLog.completedSessions.length > 0) {
         const details = document.createElement('details');
+        details.className = 'content-details'
+
         details.ontoggle = async () => {
             if (!details.open) { return; }
             // Protect against multiple append
@@ -412,11 +414,13 @@ function renderTemplateContainer(gymLog: GymLog): HTMLDivElement {
     // Create main container
     const container = document.createElement('div');
     container.className = 'container';
-    container.id = 'template-container';
 
     const header = document.createElement('h3');
     header.className = 'container-header';
     header.textContent = 'Plans';
+
+    const topButtonRow = document.createElement('div');
+    topButtonRow.className = 'top-button-row'
 
     const createButton = document.createElement('button');
     createButton.textContent = 'Create';
@@ -430,11 +434,15 @@ function renderTemplateContainer(gymLog: GymLog): HTMLDivElement {
     loadButton.textContent = 'Load...';
     loadButton.onclick = () => loadTemplateFromUrlPrompt();
 
-    container.append(header, createButton, loadButton);
+
+    topButtonRow.append(createButton, loadButton)
+    container.append(header, topButtonRow)
 
     // Create details element for existing templates
     if (gymLog.sessionTemplates.length > 0) {
         const details = document.createElement('details');
+        details.className = 'content-details'
+
         details.ontoggle = async () => {
             if (!details.open) { return; }
             // Protect against multiple append
@@ -1305,14 +1313,9 @@ function stopEditingSession(): void {
 
 async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
     const templateListDiv = document.createElement('div');
-    templateListDiv.id = 'template-list';
+    templateListDiv.id = 'content-list';
 
-    if (gymLog.sessionTemplates.length == 0) {
-        templateListDiv.innerHTML = '<div style="color: #666; font-style: italic;">No templates created yet</div>';
-        return templateListDiv;
-    }
-
-    const templatesWithUrls = await Promise.all(gymLog.sessionTemplates.map(async (templateUrl) => {
+    const templatesWithHandles = await Promise.all(gymLog.sessionTemplates.map(async (templateUrl) => {
         try {
             const templateHandle = await repo.find<Session>(templateUrl);
             const template = await templateHandle.doc();
@@ -1323,7 +1326,7 @@ async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
         }
     }));
 
-    templateListDiv.append(...templatesWithUrls
+    templateListDiv.append(...templatesWithHandles
         .filter((item): item is { template: Session; templateHandle: DocHandle<Session> } => item !== null)
         .sort((a, b) => {
             return new Date(b.template.startedAt).getTime() - new Date(a.template.startedAt).getTime();
@@ -1335,82 +1338,75 @@ async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
 }
 
 
+function createEditSessionButton(sessionHandle: DocHandle<Session>): HTMLButtonElement {
+    const editButton = document.createElement('button');
+    editButton.textContent = 'Edit';
+    editButton.className = 'btn';
+    editButton.addEventListener('click', () => editSession(sessionHandle));
+    return editButton;
+}
+
+function createShareButton(url: AutomergeUrl): HTMLButtonElement {
+    const shareButton = document.createElement('button');
+    shareButton.textContent = 'Share';
+    shareButton.className = 'btn'
+    shareButton.addEventListener('click', () => copyToClipboard(url));
+    return shareButton;
+}
+
 function renderSessionListElement(session: Session, sessionHandle: DocHandle<Session>): HTMLDivElement {
     const templateDiv = document.createElement('div');
-    templateDiv.className = 'session-list-element-container';
+    templateDiv.className = 'list-item';
 
     const sessionHeader = document.createElement('div');
-    sessionHeader.style.cssText = 'display: flex; justify-content: space-between; align-items: center;';
+    sessionHeader.className = 'item-header';
 
-
-    // Template name
     const nameDiv = document.createElement('div');
     nameDiv.style.fontWeight = 'bold';
     nameDiv.textContent = session.name;
 
-    // Template details
-    const detailsDiv = renderExerciseDetails(session);
-
-    // Button container
     const buttonContainer = document.createElement('div');
-    buttonContainer.style.cssText = 'margin-top: 10px; display: flex; gap: 10px; flex-wrap: wrap;';
+    buttonContainer.className = 'item-actions';
 
-    // Start Session button
     const startButton = document.createElement('button');
     startButton.textContent = 'Start';
     startButton.addEventListener('click', () => startSessionFromTemplate(sessionHandle.url));
 
-    // Edit Plan button
-    const editButton = document.createElement('button');
-    editButton.textContent = 'Edit';
-    editButton.addEventListener('click', () => editSession(sessionHandle));
+    const editButton = createEditSessionButton(sessionHandle);
+    const copyButton = createShareButton(sessionHandle.url);
 
-    // Copy URL button
-    const copyButton = document.createElement('button');
-    copyButton.textContent = 'Share';
-    copyButton.addEventListener('click', () => copyToClipboard(sessionHandle.url));
-
-    // Remove button
     const removeButton = document.createElement('button');
     removeButton.textContent = 'Remove';
-    removeButton.className = 'remove-btn'
+    removeButton.className = 'btn btn-danger'
     removeButton.addEventListener('click', () => removeSessionTemplate(sessionHandle.url));
 
     buttonContainer.append(startButton, editButton, copyButton, removeButton);
-
     sessionHeader.append(nameDiv, buttonContainer)
-    templateDiv.append(sessionHeader, detailsDiv,);
+    templateDiv.append(sessionHeader, renderExerciseDetails(session));
 
     return templateDiv;
 }
 
 function renderCompletedSession(session: Session, sessionHandle: DocHandle<Session>): HTMLDivElement {
     const sessionDiv = document.createElement('div');
-    sessionDiv.className = 'session-list-element-container';
+    sessionDiv.className = 'list-item';
 
     // Create session content
 
     const sessionHeader = document.createElement('div');
-    sessionHeader.style.cssText = 'display: flex; justify-content: space-between; align-items: center;';
+    sessionHeader.className = 'item-header';
 
     const sessionInfo = renderSessionInfo(session);
 
     const buttonContainer = document.createElement('div');
-    buttonContainer.style.cssText = 'display: flex; gap: 8px;';
+    buttonContainer.className = 'item-actions';
 
-    const editButton = document.createElement('button');
-    editButton.textContent = 'Edit';
-    editButton.style.cssText = 'padding: 4px 8px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;';
-    editButton.addEventListener('click', () => editSession(sessionHandle));
-
-    // Copy URL button
-    const copyButton = document.createElement('button');
-    copyButton.textContent = 'Share';
-    copyButton.addEventListener('click', () => copyToClipboard(sessionHandle.url));
+    const editButton = createEditSessionButton(sessionHandle);
+    const copyButton = createShareButton(sessionHandle.url);
 
     const removeButton = document.createElement('button');
     removeButton.textContent = 'Remove';
-    removeButton.className = 'remove-btn'
+    removeButton.className = 'btn btn-danger';
     removeButton.addEventListener('click', () => {
         mainDocHandle?.change((d) => {
             const indexToRemove = d.completedSessions.findIndex(val => val == sessionHandle.url);
@@ -1420,7 +1416,6 @@ function renderCompletedSession(session: Session, sessionHandle: DocHandle<Sessi
 
     buttonContainer.append(editButton, copyButton, removeButton);
     sessionHeader.append(sessionInfo, buttonContainer);
-
     sessionDiv.append(sessionHeader, renderExerciseDetails(session));
     return sessionDiv;
 }
@@ -1445,7 +1440,7 @@ function renderExerciseDetails(session: Session): HTMLDetailsElement {
 
 async function renderCompletedSessionList(gymLog: GymLog): Promise<HTMLDivElement> {
     const completedSessionList = document.createElement('div');
-    completedSessionList.id = 'completed-session-list';
+    completedSessionList.id = 'content-list';
 
     type SessionData = {
         session: Session;
