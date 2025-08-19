@@ -56,11 +56,13 @@
     </div>
 
     <div id="app-content" style="display: none;">
-        <div class="container" id="user-info">
-            <div>User: <span id="current-user">-</span> </div>
-            <div style="flex: 1; display: flex; align-items: center; gap: 10px;">
-                <button onclick="copyMainDocumentUrl()">Copy URL</button>
-                <button onclick="clearData()">Logout</button>
+        <div class="container user-info">
+            <div class="user-info-text">
+                User: <span class="user-name" id="current-user"></span>
+            </div>
+            <div class="user-actions">
+                <button class="btn-subtle" onclick="copyMainDocumentUrl()">Copy URL</button>
+                <button class="btn-subtle" onclick="clearData()">Logout</button>
             </div>
         </div>
 
