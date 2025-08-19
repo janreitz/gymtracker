@@ -112,7 +112,6 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
             render();
         },
     );
-    // Renders loading state
     render();
 }
 
@@ -427,7 +426,6 @@ function renderTemplateContainer(gymLog: GymLog): HTMLDivElement {
         editSession(templateHandle)
     }
 
-    // Create Load button
     const loadButton = document.createElement('button');
     loadButton.textContent = 'Load...';
     loadButton.onclick = () => loadTemplateFromUrlPrompt();
@@ -1359,7 +1357,7 @@ function renderSessionListElement(session: Session, sessionHandle: DocHandle<Ses
 
     // Start Session button
     const startButton = document.createElement('button');
-    startButton.textContent = 'Start Session';
+    startButton.textContent = 'Start';
     startButton.addEventListener('click', () => startSessionFromTemplate(sessionHandle.url));
 
     // Edit Plan button
@@ -1369,12 +1367,13 @@ function renderSessionListElement(session: Session, sessionHandle: DocHandle<Ses
 
     // Copy URL button
     const copyButton = document.createElement('button');
-    copyButton.textContent = 'Copy URL';
+    copyButton.textContent = 'Share';
     copyButton.addEventListener('click', () => copyToClipboard(sessionHandle.url));
 
     // Remove button
     const removeButton = document.createElement('button');
     removeButton.textContent = 'Remove';
+    removeButton.className = 'remove-btn'
     removeButton.addEventListener('click', () => removeSessionTemplate(sessionHandle.url));
 
     buttonContainer.append(startButton, editButton, copyButton, removeButton);
@@ -1406,12 +1405,12 @@ function renderCompletedSession(session: Session, sessionHandle: DocHandle<Sessi
 
     // Copy URL button
     const copyButton = document.createElement('button');
-    copyButton.textContent = 'Copy URL';
+    copyButton.textContent = 'Share';
     copyButton.addEventListener('click', () => copyToClipboard(sessionHandle.url));
 
     const removeButton = document.createElement('button');
     removeButton.textContent = 'Remove';
-    removeButton.style.cssText = 'padding: 4px 8px; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer;';
+    removeButton.className = 'remove-btn'
     removeButton.addEventListener('click', () => {
         mainDocHandle?.change((d) => {
             const indexToRemove = d.completedSessions.findIndex(val => val == sessionHandle.url);
