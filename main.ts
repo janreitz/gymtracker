@@ -5,6 +5,8 @@ import { IndexedDBStorageAdapter } from "@automerge/automerge-repo-storage-index
 
 import Sortable from 'sortablejs';
 
+const CURRENT_SCHEMA_VERSION = 2;
+
 interface ExerciseSet {
     loggedAt?: string;
     loggedBy?: string;
@@ -56,6 +58,7 @@ function isSession(item: any): item is Session {
 }
 
 interface GymLog {
+    schemaVersion: number;
     userId: string;
     displayName: string;
     currentSessionUrl: AutomergeUrl | null;
@@ -119,6 +122,15 @@ if (maybeExistingMainDocUrl && isValidAutomergeUrl(maybeExistingMainDocUrl)) {
 async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
     console.log('Attempting to load main document with ID:', docId);
     mainDocHandle = await repo.find<GymLog>(docId);
+
+    try {
+        await performMigrations(mainDocHandle, repo);
+    } catch (error) {
+        console.error('Migration failed:', error);
+        alert('Failed to update document format. Please contact support.');
+        return;
+    }
+
     registerMainDocument(mainDocHandle)
     mainDocHandle.whenReady().then(
         async () => {
@@ -136,6 +148,7 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
 
 async function createMainDocument(username: string): Promise<void> {
     mainDocHandle = repo.create<GymLog>({
+        schemaVersion: CURRENT_SCHEMA_VERSION,
         completedSessions: [],
         sessionTemplates: [],
         userId: crypto.randomUUID(),
@@ -1610,3 +1623,132 @@ window.loadTemplateFromUrlPrompt = loadTemplateFromUrlPrompt;
 window.startSessionFromTemplate = startSessionFromTemplate;
 window.copyTemplateUrl = copyToClipboard;
 
+
+async function performMigrations(mainDocHandle: DocHandle<GymLog>, repo: Repo): Promise<void> {
+    const gymLog = await mainDocHandle.doc();
+    const currentVersion = gymLog.schemaVersion || 1; // Default to v1 for existing docs
+
+    if (currentVersion === CURRENT_SCHEMA_VERSION) {
+        return;
+    }
+
+    if (currentVersion > CURRENT_SCHEMA_VERSION) {
+        alert('Document schema is newer than app version - this might cause issues');
+        return;
+    }
+
+    for (let version = currentVersion + 1; version <= CURRENT_SCHEMA_VERSION; version++) {
+
+        if (!(version in migrationFunctionsByVersion)) {
+            throw new Error(`Missing migration function to schema version ${version}`)
+        }
+
+        await migrationFunctionsByVersion[version](mainDocHandle, repo)
+        console.log(`Migrated to version ${version}`);
+    }
+
+    console.log('Migration completed successfully');
+}
+
+
+type Migration = (mainDocHandle: DocHandle<GymLog>, repo: Repo) => Promise<void>;
+
+const migrationFunctionsByVersion: Record<number, Migration> = {
+    2: migrateV1ToV2,
+}
+
+function isObject(value: any): value is Record<string, any> {
+  return value !== null && 
+         typeof value === 'object' && 
+         !Array.isArray(value);
+}
+
+function updateObject<T extends Record<string, any>>(
+  original: T, 
+  updated: T
+): void {
+  const mutableOriginalRef = original as Record<string, any>;
+
+  // Remove keys that don't exist in new data
+  for (const key in original) {
+    if (!(key in updated)) {
+      delete mutableOriginalRef[key];
+    }
+  }
+  
+  // Add/update keys from new data
+  Object.entries(updated).forEach(([key, value]) => {
+    if (value === undefined) {
+        return;
+    }
+
+    if (!(key in original)) {
+      // New key - direct assignment
+        mutableOriginalRef[key] = JSON.parse(JSON.stringify(value));
+    } else if (isObject(value) && isObject(original[key])) {
+      // Recursive update for nested objects
+      updateObject(original[key], value);
+    } else if (original[key] !== value) {
+      // Value changed
+      mutableOriginalRef[key] = JSON.parse(JSON.stringify(value));
+    }
+    // If values are identical, do nothing
+  });
+}
+
+// V1 -> V2
+interface SessionV1 {
+        name: string;
+        participants: Record<string, ParticipantInfo>; // userId -> info
+        exercises: Exercise[];
+        startedAt: string;
+        createdBy: string; // userid
+        completedAt?: string;
+        template: AutomergeUrl | null;
+    }
+
+function sessionV1ToCurrent(session: SessionV1): Session {
+    return {
+        participants: session.participants,
+        exercises: session.exercises,
+        startedAt: session.startedAt,
+        createdBy: session.createdBy,
+        lastEditedAt: session.startedAt,
+        lastEditedBy: session.createdBy,
+        completedAt: session.completedAt,
+        template: session.template,
+    }
+}
+
+function sessionV1ToSessionTemplate(session: SessionV1): SessionTemplate {
+    return {
+        name: session.name,
+        exercises: session.exercises,
+        createdAt: session.startedAt,
+        createdBy: session.createdBy,
+        lastEditedAt: session.startedAt,
+        lastEditedBy: session.createdBy,
+    }
+}
+
+async function migrateV1ToV2(handle: DocHandle<GymLog>, repo: Repo) {
+    const gymLog = await handle.doc();
+
+    gymLog.completedSessions.forEach(async (sessionUrl) => {
+        const sessionHandle = await repo.find<SessionV1>(sessionUrl);
+        sessionHandle.change((d: any) => {
+                updateObject(d, sessionV1ToCurrent(d as SessionV1))
+            });
+    })
+
+    gymLog.sessionTemplates.forEach(async (sessionUrl) => {
+            const sessionHandle = await repo.find<SessionV1>(sessionUrl);
+            sessionHandle.change((d: any) => {
+                updateObject(d, sessionV1ToSessionTemplate(d as SessionV1))
+            });
+    });
+
+    handle.change((d: GymLog) => {
+        d.schemaVersion = 2;
+    });
+}
