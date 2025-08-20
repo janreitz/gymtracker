@@ -27,14 +27,32 @@ interface ParticipantInfo {
     leftAt: string | null;  // null = still active
 }
 
-interface Session {
+interface SessionTemplate {
     name: string;
+    exercises: Exercise[];
+    createdAt: string;
+    createdBy: string;
+    lastEditedAt: string;
+    lastEditedBy: string;
+}
+
+function isSessionTemplate(obj: any): obj is SessionTemplate {
+    return !('participants' in obj);
+}
+
+interface Session {
     participants: Record<string, ParticipantInfo>; // userId -> info
     exercises: Exercise[];
     startedAt: string;
     createdBy: string; // userid
     completedAt?: string;
+    lastEditedAt?: string;
+    lastEditedBy?: string;
     template: AutomergeUrl | null;
+}
+
+function isSession(item: any): item is Session {
+    return 'participants' in item;
 }
 
 interface GymLog {
@@ -87,7 +105,7 @@ const repo = new Repo({
 
 let mainDocHandle: DocHandle<GymLog> | null = null;
 let activeSessionHandle: DocHandle<Session> | null = null;
-let editingSessionHandle: DocHandle<Session> | null = null;
+let editingDocHandle: DocHandle<Session | SessionTemplate> | null = null;
 let knownExerciseNames: string[];
 
 const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
@@ -107,7 +125,8 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
             console.log('Successfully loaded existing main document:', docId);
             const doc = await mainDocHandle?.doc()
             if (doc?.currentSessionUrl) {
-                joinSession(doc.currentSessionUrl);
+                const sessionHandle = await repo.find<Session>(doc.currentSessionUrl)
+                registerSession(sessionHandle);
             }
             render();
         },
@@ -172,8 +191,7 @@ function copySessionUrl(): void {
 async function startFreeformSession(): Promise<void> {
     const doc: GymLog = await mainDocHandle!.doc();
     const now = new Date().toISOString();
-    activeSessionHandle = repo.create<Session>({
-        name: "Freeform",
+    const newSessionHandle = repo.create<Session>({
         participants: {
             [doc.userId]: {
                 displayName: doc.displayName,
@@ -186,7 +204,28 @@ async function startFreeformSession(): Promise<void> {
         createdBy: doc.userId,
         template: null,
     });
-    registerSession(activeSessionHandle);
+    registerSession(newSessionHandle);
+}
+
+async function startSessionFromTemplate(templateUrl: AutomergeUrl): Promise<void> {
+    const doc = await mainDocHandle!.doc();
+    const now = new Date().toISOString();
+
+    const newSessionHandle = repo.create<Session>({
+        participants: {
+            [doc.userId]: {
+                displayName: doc.displayName,
+                joinedAt: now,
+                leftAt: null
+            }
+        },
+        exercises: [],
+        startedAt: now,
+        createdBy: doc.userId,
+        template: templateUrl,
+    });
+
+    registerSession(newSessionHandle);
 }
 
 async function joinSessionFromUrlPrompt() {
@@ -198,27 +237,30 @@ async function joinSessionFromUrlPrompt() {
     if (!url) {
         return;
     }
-    const trimmed = url.trim();
+    const trimmedUrl = url.trim();
 
-    if (!isValidAutomergeUrl(trimmed)) {
+    if (!isValidAutomergeUrl(trimmedUrl)) {
         alert('Please enter a session URL with shape: `automerge:<uuid>)');
         return;
     }
-    joinSession(trimmed);
-}
 
-async function joinSession(sessionUrl: AutomergeUrl): Promise<void> {
-    const doc: GymLog = await mainDocHandle!.doc();
+    const retrievedDocumentHandle = await repo.find<Session>(trimmedUrl);
+    const retrievedDocument = await retrievedDocumentHandle.doc();
 
-    activeSessionHandle = await repo.find<Session>(sessionUrl);
-    activeSessionHandle.change((d: Session) => {
-        d.participants[doc.userId] = {
-            displayName: doc.displayName,
-            joinedAt: new Date().toISOString(),
-            leftAt: null
-        };
-    })
-    registerSession(activeSessionHandle)
+    if (isSession(retrievedDocument)) {
+        const doc: GymLog = await mainDocHandle!.doc();
+        retrievedDocumentHandle.change((d: Session) => {
+            d.participants[doc.userId] = {
+                displayName: doc.displayName,
+                joinedAt: new Date().toISOString(),
+                leftAt: null
+            };
+        })
+        registerSession(retrievedDocumentHandle)
+    } else {
+        alert('Provided URL did not point to a Session');
+        return;
+    }
 }
 
 function registerSession(sessionHandle: DocHandle<Session>): void {
@@ -230,6 +272,8 @@ function registerSession(sessionHandle: DocHandle<Session>): void {
     mainDocHandle!.change((d: GymLog) => {
         d.currentSessionUrl = sessionHandle.url
     });
+
+    activeSessionHandle = sessionHandle;
 
     console.log('Set up session:', sessionHandle.url);
 }
@@ -342,9 +386,9 @@ async function render(): Promise<void> {
 
     document.getElementById('current-user')!.textContent = gymLog.displayName;
 
-    if (editingSessionHandle) {
-        const editingSession = await editingSessionHandle.doc();
-        renderSessionEditor(editingSession, editingSessionHandle, gymLog.userId);
+    if (editingDocHandle) {
+        const editingSession = await editingDocHandle.doc();
+        renderEditor(editingSession, editingDocHandle, gymLog.userId);
     } else if (activeSessionHandle) {
         await renderActiveSession(gymLog, activeSessionHandle);
     } else {
@@ -356,7 +400,6 @@ async function render(): Promise<void> {
             renderTemplateContainer(gymLog)
         )
     }
-
 
     showDebugInfo()
 }
@@ -426,8 +469,8 @@ function renderTemplateContainer(gymLog: GymLog): HTMLDivElement {
     createButton.textContent = 'Create';
     createButton.onclick = () => {
         const templateHandle = createTemplate();
-        addExerciseToTemplate(templateHandle); // Add one default exercise
-        editSession(templateHandle)
+        addExercise(templateHandle); // Add one default exercise
+        edit(templateHandle)
     }
 
     const loadButton = document.createElement('button');
@@ -470,7 +513,7 @@ function createFormRow(): HTMLDivElement {
     return row;
 }
 
-function renderSessionEditor(session: Session, sessionHandle: DocHandle<Session>, userId: string) {
+function renderEditor(doc: Session | SessionTemplate, sessionHandle: DocHandle<Session | SessionTemplate>, userId: string) {
     let templateEditor = document.getElementById('template-editor') as HTMLDivElement;
     templateEditor.style.display = 'block';
     templateEditor.innerHTML = ""
@@ -481,25 +524,30 @@ function renderSessionEditor(session: Session, sessionHandle: DocHandle<Session>
     header.className = 'container-header';
     header.textContent = 'Edit Plan';
 
-    const nameInput = document.createElement('input') as HTMLInputElement;
-    nameInput.type = 'text';
-    nameInput.id = 'template-name-input';
-    nameInput.value = session.name;
-    nameInput.placeholder = 'Push Day';
-    nameInput.addEventListener('blur', () => {
-        editingSessionHandle?.change((d: Session) => {
-            d.name = nameInput.value;
-        });
-    });
+    headerRow.append(header)
 
-    headerRow.append(header, nameInput);
+    if (isSessionTemplate(doc)) {
+        const nameInput = document.createElement('input') as HTMLInputElement;
+        nameInput.type = 'text';
+        nameInput.id = 'template-name-input';
+        nameInput.value = doc.name;
+        nameInput.placeholder = 'Push Day';
+        nameInput.addEventListener('blur', () => {
+            sessionHandle.change((d: Session | SessionTemplate) => {
+                if (isSessionTemplate(d)) {
+                    d.name = nameInput.value;
+                }
+            });
+        });
+        headerRow.append(nameInput);
+    }
 
     // Create exercises container
     const exercisesBuilder = document.createElement('div');
     exercisesBuilder.id = 'template-exercises-builder';
 
-    session.exercises.forEach((exerciseTemplate, index) => {
-        exercisesBuilder.appendChild(renderExerciseEditor(session, sessionHandle, userId, exerciseTemplate, index));
+    doc.exercises.forEach((exerciseTemplate, index) => {
+        exercisesBuilder.appendChild(renderExerciseEditor(doc, sessionHandle, userId, exerciseTemplate, index));
     });
 
     // Initialize sortable for exercises
@@ -513,7 +561,7 @@ function renderSessionEditor(session: Session, sessionHandle: DocHandle<Session>
                 return;
             }
 
-            editingSessionHandle?.change((d: Session) => {
+            sessionHandle.change((d: Session | SessionTemplate) => {
                 // Deep copy the exercise
                 const exerciseToMove = JSON.parse(JSON.stringify(d.exercises[oldIndex]))
                 // Remove and insert
@@ -528,7 +576,7 @@ function renderSessionEditor(session: Session, sessionHandle: DocHandle<Session>
 
     const addExerciseBtn = document.createElement('button');
     addExerciseBtn.textContent = 'Add Exercise';
-    addExerciseBtn.onclick = () => addExerciseToTemplate(sessionHandle);
+    addExerciseBtn.onclick = () => addExercise(sessionHandle);
 
     const saveBtn = document.createElement('button');
     saveBtn.textContent = 'Done';
@@ -548,11 +596,7 @@ function createExerciseNameInput(value: string = ''): HTMLInputElement {
     nameInput.placeholder = 'Start typing exercise name...';
     nameInput.value = value;
     nameInput.setAttribute('list', 'exercise-suggestions');
-    nameInput.appendChild(createExerciseNameSuggestions());
-    return nameInput;
-}
 
-function createExerciseNameSuggestions(): HTMLDataListElement {
     const exerciseDatalist = document.createElement('datalist');
     exerciseDatalist.id = 'exercise-suggestions';
     knownExerciseNames.forEach(exerciseName => {
@@ -560,10 +604,12 @@ function createExerciseNameSuggestions(): HTMLDataListElement {
         option.value = exerciseName;
         exerciseDatalist.appendChild(option);
     });
-    return exerciseDatalist;
+
+    nameInput.appendChild(exerciseDatalist);
+    return nameInput;
 }
 
-function renderExerciseEditor(session: Session, sessionHandle: DocHandle<Session>, userId: string, exercise: Exercise, exerciseIndex: number): HTMLDivElement {
+function renderExerciseEditor(doc: Session | SessionTemplate, handle: DocHandle<Session | SessionTemplate>, userId: string, exercise: Exercise, exerciseIndex: number): HTMLDivElement {
 
     const exerciseId = `template-exercise-${exerciseIndex}`;
     const exerciseDiv = document.createElement('div');
@@ -571,13 +617,12 @@ function renderExerciseEditor(session: Session, sessionHandle: DocHandle<Session
 
     const exerciseHeader = createFormRow()
 
-
     const nameLabel = document.createElement('label');
     nameLabel.textContent = 'Exercise Name:';
 
     const nameInput = createExerciseNameInput(exercise.name)
     nameInput.addEventListener('blur', () => {
-        sessionHandle.change((d: Session) => {
+        handle.change((d: Session | SessionTemplate) => {
             d.exercises[exerciseIndex].name = nameInput.value;
         });
     });
@@ -588,7 +633,7 @@ function renderExerciseEditor(session: Session, sessionHandle: DocHandle<Session
     removeButton.textContent = '×';
     removeButton.title = 'Remove exercise';
     removeButton.onclick = () => {
-        sessionHandle.change((d) => {
+        handle.change((d) => {
             d.exercises.splice(exerciseIndex, 1);
         })
     }
@@ -607,7 +652,7 @@ function renderExerciseEditor(session: Session, sessionHandle: DocHandle<Session
     setsListDiv.id = `${exerciseId}-sets`;
 
     exercise.sets.forEach((setTemplate, setIndex) => {
-        setsListDiv.appendChild(renderSetEditor(session, sessionHandle, userId, setTemplate, exerciseIndex, setIndex));
+        setsListDiv.appendChild(renderSetEditor(doc, handle, userId, setTemplate, exerciseIndex, setIndex));
     });
 
     // Initialize sortable for sets within this exercise
@@ -621,7 +666,7 @@ function renderExerciseEditor(session: Session, sessionHandle: DocHandle<Session
                 return;
             }
 
-            sessionHandle.change((d: Session) => {
+            handle.change((d: Session | SessionTemplate) => {
                 const exercise = d.exercises[exerciseIndex];
                 // Create a shallow copy using spread
                 const setToMove = JSON.parse(JSON.stringify(exercise.sets[oldIndex]));
@@ -635,7 +680,7 @@ function renderExerciseEditor(session: Session, sessionHandle: DocHandle<Session
     const addSetButton = document.createElement('button');
     addSetButton.textContent = 'Add Set';
     addSetButton.style.marginTop = '5px';
-    addSetButton.onclick = () => addSetToExerciseTemplate(sessionHandle, exerciseIndex);
+    addSetButton.onclick = () => addSetToExercise(handle, exerciseIndex);
 
     setsContainerDiv.append(setsLabel, setsListDiv, addSetButton);
 
@@ -643,7 +688,8 @@ function renderExerciseEditor(session: Session, sessionHandle: DocHandle<Session
     return exerciseDiv
 }
 
-function renderSetEditor(session: Session, sessionHandle: DocHandle<Session>, userId: string, set: ExerciseSet, exerciseIndex: number, setIndex: number): HTMLDivElement {
+function renderSetEditor(doc: Session | SessionTemplate, handle: DocHandle<Session | SessionTemplate>,
+    userId: string, set: ExerciseSet, exerciseIndex: number, setIndex: number): HTMLDivElement {
 
     const formElements: SetLogFormElements = {
         weight: createWeightInput(set.weight_kg || 0),
@@ -655,9 +701,8 @@ function renderSetEditor(session: Session, sessionHandle: DocHandle<Session>, us
         performedBy: createPerformerSelect(),
     };
 
-
     formElements.weight.addEventListener('blur', () => {
-        sessionHandle.change((d: Session) => {
+        handle.change((d: Session | SessionTemplate) => {
             const parsedValue = formElements.weight.valueAsNumber;
             if (isNaN(parsedValue)) {
                 return;
@@ -667,7 +712,7 @@ function renderSetEditor(session: Session, sessionHandle: DocHandle<Session>, us
     });
 
     formElements.reps.addEventListener('blur', () => {
-        sessionHandle.change((d: Session) => {
+        handle.change((d: Session | SessionTemplate) => {
             const parsedValue = formElements.weight.valueAsNumber;
             if (isNaN(parsedValue)) {
                 return;
@@ -677,7 +722,7 @@ function renderSetEditor(session: Session, sessionHandle: DocHandle<Session>, us
     });
 
     formElements.duration.addEventListener('blur', () => {
-        sessionHandle.change((d: Session) => {
+        handle.change((d: Session | SessionTemplate) => {
             const parsedValue = formElements.weight.valueAsNumber;
             if (isNaN(parsedValue)) {
                 return;
@@ -687,13 +732,13 @@ function renderSetEditor(session: Session, sessionHandle: DocHandle<Session>, us
     });
 
     formElements.notes.addEventListener('blur', () => {
-        editingSessionHandle?.change((d: Session) => {
+        editingDocHandle?.change((d: Session | SessionTemplate) => {
             d.exercises[exerciseIndex].sets[setIndex].notes = formElements.notes.value.trim() || undefined;
         });
     });
 
     // Create form layout
-    const setDiv = createSetInputLayout(formElements, session, userId)
+    const setDiv = createSetInputLayout(formElements, doc, userId)
 
     // Add close button in top right corner
     const removeSetBtn = document.createElement('button');
@@ -701,7 +746,7 @@ function renderSetEditor(session: Session, sessionHandle: DocHandle<Session>, us
     removeSetBtn.textContent = '×';
     removeSetBtn.title = 'Remove set';
     removeSetBtn.onclick = () => {
-        sessionHandle.change((d: Session) => {
+        handle.change((d: Session | SessionTemplate) => {
             d.exercises[exerciseIndex].sets.splice(setIndex, 1);
         });
     }
@@ -710,16 +755,16 @@ function renderSetEditor(session: Session, sessionHandle: DocHandle<Session>, us
     return setDiv;
 }
 
-function addExerciseToTemplate(sessionHandle: DocHandle<Session>, exercise?: Exercise): void {
-    sessionHandle.change((d: Session) => {
+function addExercise(handle: DocHandle<Session | SessionTemplate>, exercise?: Exercise): void {
+    handle.change((d: Session | SessionTemplate) => {
         d.exercises.push(
             exercise ? exercise : { name: "", sets: [{}] }
         )
     })
 }
 
-function addSetToExerciseTemplate(sessionHandle: DocHandle<Session>, exerciseIndex: number, set?: ExerciseSet): void {
-    sessionHandle.change((d: Session) => {
+function addSetToExercise(handle: DocHandle<Session | SessionTemplate>, exerciseIndex: number, set?: ExerciseSet): void {
+    handle.change((d: Session | SessionTemplate) => {
         d.exercises[exerciseIndex].sets.push(
             set ? set : {}
         )
@@ -778,7 +823,7 @@ async function renderActiveSession(gymLog: GymLog, sessionHandle: DocHandle<Sess
     // Create main content based on session type
     let mainContent: HTMLDivElement;
     if (session.template) {
-        const templateHandle = await repo.find<Session>(session.template);
+        const templateHandle = await repo.find<SessionTemplate>(session.template);
         const template = await templateHandle.doc();
         mainContent = await renderTemplateBasedSessionContent(sessionHandle, template, gymLog);
     } else {
@@ -787,7 +832,7 @@ async function renderActiveSession(gymLog: GymLog, sessionHandle: DocHandle<Sess
 
     activeSessionDiv.append(header, sessionInfo, mainContent);
 }
-async function renderTemplateBasedSessionContent(sessionHandle: DocHandle<Session>, template: Session, gymLog: GymLog): Promise<HTMLDivElement> {
+async function renderTemplateBasedSessionContent(sessionHandle: DocHandle<Session>, template: SessionTemplate, gymLog: GymLog): Promise<HTMLDivElement> {
     const session = await sessionHandle.doc();
     const contentDiv = document.createElement('div');
 
@@ -863,7 +908,7 @@ function createNotesInput(value?: string): HTMLInputElement {
     return createTextInput(value || '', 'Optional notes...', 'set-input-field set-input-field--notes');
 }
 
-function createSetInputLayout(formElements: SetLogFormElements, session: Session, userId: string): HTMLDivElement {
+function createSetInputLayout(formElements: SetLogFormElements, session: Session | SessionTemplate, userId: string): HTMLDivElement {
     const form = document.createElement('div');
     form.className = 'container';
 
@@ -883,11 +928,13 @@ function createSetInputLayout(formElements: SetLogFormElements, session: Session
 
     form.append(setInputsRow, notesRow)
 
-    const participantOptions = generateParticipantOptions(session, userId);
-    if (participantOptions.length > 1) {
-        const performerSelectGroup = createInputGroup('Performed by:', [formElements.performedBy!])
-        performerSelectGroup.append(...participantOptions);
-        form.append(performerSelectGroup);
+    if (isSession(session)) {
+        const participantOptions = generateParticipantOptions(session, userId);
+        if (participantOptions.length > 1) {
+            const performerSelectGroup = createInputGroup('Performed by:', [formElements.performedBy!])
+            performerSelectGroup.append(...participantOptions);
+            form.append(performerSelectGroup);
+        }
     }
     return form;
 
@@ -1047,7 +1094,7 @@ function renderFreeFormSessionContent(session: Session, sessionHandle: DocHandle
     return contentDiv;
 }
 
-function renderExerciseDisplay(exercise: Exercise, session: Session): HTMLDivElement {
+function renderExerciseDisplay(exercise: Exercise, doc: Session | SessionTemplate): HTMLDivElement {
     const exerciseDiv = document.createElement('div');
     exerciseDiv.className = 'exercise';
 
@@ -1056,14 +1103,16 @@ function renderExerciseDisplay(exercise: Exercise, session: Session): HTMLDivEle
     exerciseTitle.textContent = exercise.name;
     exerciseDiv.appendChild(exerciseTitle);
 
-    exercise.sets.forEach((set, index) => {
-        const isCompleted = set.loggedAt && set.performedBy;
-        if (isCompleted) {
-            exerciseDiv.appendChild(renderCompletedSet(set, index, session));
-        } else {
+    if (isSession(doc)) {
+        exercise.sets.forEach((set, index) => {
+            exerciseDiv.appendChild(renderCompletedSet(set, index, doc));
+        });
+    } else {
+        exercise.sets.forEach((set, index) => {
             exerciseDiv.appendChild(renderPlannedSet(set, index));
-        }
-    });
+        });
+
+    }
 
     return exerciseDiv;
 }
@@ -1228,9 +1277,9 @@ async function showDebugInfo(): Promise<void> {
         }
     }
 
-    if (editingSessionHandle) {
-        debugInfo.editingSession = await editingSessionHandle.doc();
-        debugInfo.editingSessionUrl = editingSessionHandle.url;
+    if (editingDocHandle) {
+        debugInfo.editingSession = await editingDocHandle.doc();
+        debugInfo.editingSessionUrl = editingDocHandle.url;
     }
 
     if (Object.keys(debugInfo).length === 0) {
@@ -1270,17 +1319,18 @@ function clearData(): void {
     }
 }
 
-function createTemplate(): DocHandle<Session> {
+function createTemplate(): DocHandle<SessionTemplate> {
     const mainDoc = mainDocHandle!.doc();
-    const templateHandle = repo.create<Session>({
+    const now = new Date().toISOString();
+    const templateHandle = repo.create<SessionTemplate>({
         name: "",
         exercises: [],
         createdBy: mainDoc.userId,
-        startedAt: new Date().toISOString(),
-        participants: {},
-        template: null,
+        createdAt: now,
+        lastEditedAt: now,
+        lastEditedBy: mainDoc.userId,
     });
-    templateHandle.on('change', (_change: { doc: Session }) => {
+    templateHandle.on('change', (_change: { doc: SessionTemplate }) => {
         console.log('Session template changed, re-rendering');
         render();
     });
@@ -1291,10 +1341,10 @@ function createTemplate(): DocHandle<Session> {
     return templateHandle;
 }
 
-function editSession(sessionHandle: DocHandle<Session>) {
-    editingSessionHandle = sessionHandle;
-    editingSessionHandle.on('change', (_change: { doc: Session }) => {
-        console.log('Editing session changed, re-rendering');
+function edit(docHandle: DocHandle<Session | SessionTemplate>) {
+    editingDocHandle = docHandle;
+    editingDocHandle.on('change', (_change: { doc: Session | SessionTemplate }) => {
+        console.log('Doc was edited, re-rendering');
         render();
     });
     render();
@@ -1307,7 +1357,7 @@ function removeSessionTemplate(url: AutomergeUrl) {
 }
 
 function stopEditingSession(): void {
-    editingSessionHandle = null;
+    editingDocHandle = null;
     render();
 }
 
@@ -1317,7 +1367,7 @@ async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
 
     const templatesWithHandles = await Promise.all(gymLog.sessionTemplates.map(async (templateUrl) => {
         try {
-            const templateHandle = await repo.find<Session>(templateUrl);
+            const templateHandle = await repo.find<SessionTemplate>(templateUrl);
             const template = await templateHandle.doc();
             return { template, templateHandle };
         } catch (error) {
@@ -1327,22 +1377,22 @@ async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
     }));
 
     templateListDiv.append(...templatesWithHandles
-        .filter((item): item is { template: Session; templateHandle: DocHandle<Session> } => item !== null)
+        .filter((item): item is { template: SessionTemplate; templateHandle: DocHandle<SessionTemplate> } => item !== null)
         .sort((a, b) => {
-            return new Date(b.template.startedAt).getTime() - new Date(a.template.startedAt).getTime();
+            return new Date(b.template.lastEditedAt).getTime() - new Date(a.template.lastEditedAt).getTime();
         })
-        .map(({ template, templateHandle }) => renderSessionListElement(template, templateHandle))
+        .map(({ template, templateHandle }) => renderDocListElement(template, templateHandle))
     );
 
     return templateListDiv;
 }
 
 
-function createEditSessionButton(sessionHandle: DocHandle<Session>): HTMLButtonElement {
+function createEditButton(sessionHandle: DocHandle<Session | SessionTemplate>): HTMLButtonElement {
     const editButton = document.createElement('button');
     editButton.textContent = 'Edit';
     editButton.className = 'btn';
-    editButton.addEventListener('click', () => editSession(sessionHandle));
+    editButton.addEventListener('click', () => edit(sessionHandle));
     return editButton;
 }
 
@@ -1354,73 +1404,57 @@ function createShareButton(url: AutomergeUrl): HTMLButtonElement {
     return shareButton;
 }
 
-function renderSessionListElement(session: Session, sessionHandle: DocHandle<Session>): HTMLDivElement {
+function renderDocListElement(doc: Session | SessionTemplate, sessionHandle: DocHandle<Session | SessionTemplate>): HTMLDivElement {
     const templateDiv = document.createElement('div');
     templateDiv.className = 'list-item';
 
     const sessionHeader = document.createElement('div');
     sessionHeader.className = 'item-header';
 
-    const nameDiv = document.createElement('div');
-    nameDiv.style.fontWeight = 'bold';
-    nameDiv.textContent = session.name;
+    let headerContent: HTMLDivElement;
+    if (isSession(doc)) {
+        headerContent = renderSessionInfo(doc);
+    } else {
+        headerContent = document.createElement('div');
+        headerContent.style.fontWeight = 'bold';
+        headerContent.textContent = doc.name;
+    }
 
     const buttonContainer = document.createElement('div');
     buttonContainer.className = 'item-actions';
 
-    const startButton = document.createElement('button');
-    startButton.textContent = 'Start';
-    startButton.addEventListener('click', () => startSessionFromTemplate(sessionHandle.url));
+    if (isSessionTemplate(doc)) {
+        const startButton = document.createElement('button');
+        startButton.textContent = 'Start';
+        startButton.addEventListener('click', () => startSessionFromTemplate(sessionHandle.url));
+        buttonContainer.append(startButton);
+    }
 
-    const editButton = createEditSessionButton(sessionHandle);
+    const editButton = createEditButton(sessionHandle);
     const copyButton = createShareButton(sessionHandle.url);
 
     const removeButton = document.createElement('button');
     removeButton.textContent = 'Remove';
     removeButton.className = 'btn btn-danger'
-    removeButton.addEventListener('click', () => removeSessionTemplate(sessionHandle.url));
+    if (isSession(doc)) {
+        removeButton.addEventListener('click', () => {
+            mainDocHandle?.change((d) => {
+                const indexToRemove = d.completedSessions.findIndex(val => val == sessionHandle.url);
+                d.completedSessions.splice(indexToRemove, 1);
+            })
+        });
+    } else {
+        removeButton.addEventListener('click', () => removeSessionTemplate(sessionHandle.url));
+    }
 
-    buttonContainer.append(startButton, editButton, copyButton, removeButton);
-    sessionHeader.append(nameDiv, buttonContainer)
-    templateDiv.append(sessionHeader, renderExerciseDetails(session));
+    buttonContainer.append(editButton, copyButton, removeButton);
+    sessionHeader.append(headerContent, buttonContainer)
+    templateDiv.append(sessionHeader, renderExerciseDetails(doc));
 
     return templateDiv;
 }
 
-function renderCompletedSession(session: Session, sessionHandle: DocHandle<Session>): HTMLDivElement {
-    const sessionDiv = document.createElement('div');
-    sessionDiv.className = 'list-item';
-
-    // Create session content
-
-    const sessionHeader = document.createElement('div');
-    sessionHeader.className = 'item-header';
-
-    const sessionInfo = renderSessionInfo(session);
-
-    const buttonContainer = document.createElement('div');
-    buttonContainer.className = 'item-actions';
-
-    const editButton = createEditSessionButton(sessionHandle);
-    const copyButton = createShareButton(sessionHandle.url);
-
-    const removeButton = document.createElement('button');
-    removeButton.textContent = 'Remove';
-    removeButton.className = 'btn btn-danger';
-    removeButton.addEventListener('click', () => {
-        mainDocHandle?.change((d) => {
-            const indexToRemove = d.completedSessions.findIndex(val => val == sessionHandle.url);
-            d.completedSessions.splice(indexToRemove, 1);
-        })
-    });
-
-    buttonContainer.append(editButton, copyButton, removeButton);
-    sessionHeader.append(sessionInfo, buttonContainer);
-    sessionDiv.append(sessionHeader, renderExerciseDetails(session));
-    return sessionDiv;
-}
-
-function renderExerciseDetails(session: Session): HTMLDetailsElement {
+function renderExerciseDetails(session: Session | SessionTemplate): HTMLDetailsElement {
     const exerciseDetailsList = document.createElement('details');
     exerciseDetailsList.ontoggle = () => {
         if (!exerciseDetailsList.open) { return; }
@@ -1463,7 +1497,7 @@ async function renderCompletedSessionList(gymLog: GymLog): Promise<HTMLDivElemen
         .filter((maybeSessionData): maybeSessionData is SessionData => maybeSessionData !== null)
         .sort((a, b) => {
             return new Date(b.session.startedAt).getTime() - new Date(a.session.startedAt).getTime(); // Most recent first
-        }).map(sessionData => renderCompletedSession(sessionData.session, sessionData.handle)))
+        }).map(sessionData => renderDocListElement(sessionData.session, sessionData.handle)))
     return completedSessionList;
 }
 
@@ -1489,27 +1523,6 @@ function loadTemplateFromUrlPrompt() {
     });
 }
 
-async function startSessionFromTemplate(templateUrl: AutomergeUrl): Promise<void> {
-    const doc = await mainDocHandle!.doc();
-    const now = new Date().toISOString();
-
-    activeSessionHandle = repo.create<Session>({
-        participants: {
-            [doc.userId]: {
-                displayName: doc.displayName,
-                joinedAt: now,
-                leftAt: null
-            }
-        },
-        exercises: [],
-        startedAt: now,
-        createdBy: doc.userId,
-        template: templateUrl,
-        name: "",
-    });
-
-    registerSession(activeSessionHandle);
-}
 
 function copyToClipboard(text: string): void {
     navigator.clipboard.writeText(text).then(() => {
@@ -1590,9 +1603,9 @@ window.copySessionUrl = copySessionUrl;
 window.copyMainDocumentUrl = copyMainDocumentUrl;
 window.createTemplate = createTemplate;
 window.removeSessionTemplate = removeSessionTemplate;
-window.editSession = editSession;
+window.editSession = edit;
 window.stopEditingTemplate = stopEditingSession;
-window.addExerciseToTemplate = addExerciseToTemplate;
+window.addExerciseToTemplate = addExercise;
 window.loadTemplateFromUrlPrompt = loadTemplateFromUrlPrompt;
 window.startSessionFromTemplate = startSessionFromTemplate;
 window.copyTemplateUrl = copyToClipboard;
