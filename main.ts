@@ -5,7 +5,7 @@ import { IndexedDBStorageAdapter } from "@automerge/automerge-repo-storage-index
 
 import Sortable from 'sortablejs';
 
-const CURRENT_SCHEMA_VERSION = 2;
+const CURRENT_SCHEMA_VERSION = 3;
 
 interface ExerciseSet {
     loggedAt?: string;
@@ -17,10 +17,22 @@ interface ExerciseSet {
     notes?: string;
 }
 
+interface ExerciseDocument {
+    name: string;
+    notes: string;
+    machineSettings: Record<string, string | number>;
+    tags: string[];
+    createdAt: string;
+    createdBy: string;
+    lastEditedAt: string;
+    lastEditedBy: string;
+}
+
 interface Exercise {
     name: string;
     sets: ExerciseSet[];
-    notes?: string;
+    exerciseDoc: AutomergeUrl;
+    notes: string;
 }
 
 interface ParticipantInfo {
@@ -65,6 +77,7 @@ interface GymLog {
     completedSessions: AutomergeUrl[];
     createdAt: string;
     sessionTemplates: AutomergeUrl[];
+    exerciseLibrary: AutomergeUrl[]; // User's exercise collection
 }
 
 interface SetLogFormElements {
@@ -989,7 +1002,7 @@ function createNumberInput(value: number, className?: string): HTMLInputElement 
     const input = document.createElement('input');
 
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    
+
     if (isIOS) {
         // iOS: Use text input to get raw access to user input
         input.type = 'text';
@@ -1676,6 +1689,7 @@ type Migration = (mainDocHandle: DocHandle<GymLog>, repo: Repo) => Promise<void>
 
 const migrationFunctionsByVersion: Record<number, Migration> = {
     2: migrateV1ToV2,
+    3: migrateV2ToV3,
 }
 
 function isObject(value: any): value is Record<string, any> {
@@ -1771,5 +1785,93 @@ async function migrateV1ToV2(handle: DocHandle<GymLog>, repo: Repo) {
 
     handle.change((d: GymLog) => {
         d.schemaVersion = 2;
+    });
+}
+
+// V2 -> V3
+
+interface GymLogV2 {
+    schemaVersion: number;
+    userId: string;
+    displayName: string;
+    currentSessionUrl: AutomergeUrl | null;
+    completedSessions: AutomergeUrl[];
+    createdAt: string;
+    sessionTemplates: AutomergeUrl[];
+}
+
+interface ExerciseV2 {
+    name: string;
+    sets: ExerciseSet[];
+    notes?: string;
+}
+
+function gymlogV2ToV3(gymLog: GymLogV2, exerciseLibrary: AutomergeUrl[]): GymLog {
+    return {
+        schemaVersion: 3,
+        userId: gymLog.userId,
+        displayName: gymLog.displayName,
+        currentSessionUrl: gymLog.currentSessionUrl,
+        completedSessions: gymLog.completedSessions,
+        createdAt: gymLog.createdAt,
+        sessionTemplates: gymLog.sessionTemplates,
+        exerciseLibrary: exerciseLibrary,
+    }
+}
+
+function exerciseV2ToV3(exercise: ExerciseV2, exerciseDoc: AutomergeUrl): Exercise {
+    return {
+        name: exercise.name,
+        sets: [...exercise.sets],
+        notes: exercise.notes || "",
+        exerciseDoc: exerciseDoc,
+    }
+}
+
+async function migrateV2ToV3(handle: DocHandle<GymLog>, repo: Repo) {
+    const gymLog = await handle.doc();
+
+    let currentSession: Session | null = null;
+    if (gymLog.currentSessionUrl) {
+        const currentSessionHandle = await repo.find<Session>(gymLog.currentSessionUrl)
+        currentSession = await currentSessionHandle.doc();
+    }
+
+    const allUrls = [
+        ...(gymLog.completedSessions),
+        ...(gymLog.sessionTemplates),
+        ...(gymLog.currentSessionUrl ? [gymLog.currentSessionUrl] : []),
+    ];
+
+    const now = new Date().toISOString();
+    const exerciseDocsByName: Record<string, DocHandle<ExerciseDocument>> = {};
+
+    await Promise.all(allUrls.map(async (sessionUrl) => {
+        try {
+            const sessionHandle = await repo.find<Session | SessionTemplate>(sessionUrl);
+            sessionHandle.change((session: Session | SessionTemplate) => {
+                session.exercises.forEach((exercise: any) => {
+                    if (!(exercise.name in exerciseDocsByName)) {
+                        exerciseDocsByName[exercise.name] = repo.create<ExerciseDocument>({
+                            name: exercise.name,
+                            createdAt: now,
+                            lastEditedAt: now,
+                            createdBy: gymLog.userId,
+                            lastEditedBy: gymLog.userId,
+                            notes: "",
+                            machineSettings: {},
+                            tags: [],
+                        });
+                    }
+                    updateObject(exercise, exerciseV2ToV3(exercise, exerciseDocsByName[exercise.name].url))
+                })
+            });
+        } catch (error) {
+            console.warn('Failed to load session:', sessionUrl, error);
+        }
+    }));
+
+    handle.change((d: GymLog) => {
+        updateObject(d, gymlogV2ToV3(d, Object.values(exerciseDocsByName).map(handle => handle.url)));
     });
 }
