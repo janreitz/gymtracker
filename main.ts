@@ -3,7 +3,7 @@ import { DocHandle, AutomergeUrl, isValidAutomergeUrl, Repo } from "@automerge/a
 import { WebSocketClientAdapter } from "@automerge/automerge-repo-network-websocket"
 import { IndexedDBStorageAdapter } from "@automerge/automerge-repo-storage-indexeddb"
 
-import Sortable, { create } from 'sortablejs';
+import Sortable from 'sortablejs';
 
 interface ExerciseSet {
     loggedAt?: string;
