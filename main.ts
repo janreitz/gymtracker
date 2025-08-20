@@ -716,31 +716,28 @@ function renderSetEditor(doc: Session | SessionTemplate, handle: DocHandle<Sessi
 
     formElements.weight.addEventListener('blur', () => {
         handle.change((d: Session | SessionTemplate) => {
-            const parsedValue = formElements.weight.valueAsNumber;
-            if (isNaN(parsedValue)) {
-                return;
+            const parsedValue = parseNumberInputValue(formElements.weight);
+            if (parsedValue) {
+                d.exercises[exerciseIndex].sets[setIndex].weight_kg = parsedValue;
             }
-            d.exercises[exerciseIndex].sets[setIndex].weight_kg = parsedValue;
         });
     });
 
     formElements.reps.addEventListener('blur', () => {
         handle.change((d: Session | SessionTemplate) => {
-            const parsedValue = formElements.weight.valueAsNumber;
-            if (isNaN(parsedValue)) {
-                return;
+            const parsedValue = parseNumberInputValue(formElements.weight);
+            if (parsedValue) {
+                d.exercises[exerciseIndex].sets[setIndex].reps = parsedValue;
             }
-            d.exercises[exerciseIndex].sets[setIndex].reps = parsedValue;
         });
     });
 
     formElements.duration.addEventListener('blur', () => {
         handle.change((d: Session | SessionTemplate) => {
-            const parsedValue = formElements.weight.valueAsNumber;
-            if (isNaN(parsedValue)) {
-                return;
+            const parsedValue = parseNumberInputValue(formElements.weight);
+            if (parsedValue) {
+                d.exercises[exerciseIndex].sets[setIndex].duration_seconds = parsedValue;
             }
-            d.exercises[exerciseIndex].sets[setIndex].duration_seconds = parsedValue;
         });
     });
 
@@ -990,12 +987,36 @@ function createTemplateSetForm(setTemplate: ExerciseSet, exerciseName: string, s
 
 function createNumberInput(value: number, className?: string): HTMLInputElement {
     const input = document.createElement('input');
-    input.type = 'number';
+
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    
+    if (isIOS) {
+        // iOS: Use text input to get raw access to user input
+        input.type = 'text';
+        input.inputMode = 'decimal';
+        input.pattern = '[0-9]*[.,]?[0-9]*';
+    } else {
+        // Other platforms: Use number input
+        input.type = 'number';
+        input.step = '0.5';
+        input.lang = 'en-150'; // Support both , and . separators
+    }
+
     input.value = value.toString();
-    input.step = '0.5';
-    input.inputMode = 'decimal';
     if (className) input.className = className;
     return input;
+}
+
+function parseNumberInputValue(input: HTMLInputElement): number | null {
+    if (input.type === 'number') {
+        // For number inputs, use valueAsNumber
+        return isNaN(input.valueAsNumber) ? null : input.valueAsNumber;
+    } else {
+        // For text inputs (iOS), normalize comma to period
+        const normalized = input.value.replace(',', '.');
+        const parsed = parseFloat(normalized);
+        return isNaN(parsed) ? null : parsed;
+    }
 }
 
 function createSelectInput(options: string[], selected: string, className?: string): HTMLSelectElement {
@@ -1216,10 +1237,10 @@ function logSet(exerciseName: string, formElements: SetLogFormElements, sessionH
         return;
     }
 
-    const weightValue = formElements.weight.valueAsNumber;
+    const weightValue = parseNumberInputValue(formElements.weight);
     const weightUnit = formElements.weightUnit.value;
-    const reps = formElements.reps.valueAsNumber;
-    const durationValue = formElements.duration.valueAsNumber;
+    const reps = parseNumberInputValue(formElements.reps);
+    const durationValue = parseNumberInputValue(formElements.duration);
     const durationUnit = formElements.durationUnit.value;
     const notes = formElements.notes.value.trim() || undefined;
     const performedBy = formElements.performedBy ? formElements.performedBy.value : userId;
@@ -1658,54 +1679,54 @@ const migrationFunctionsByVersion: Record<number, Migration> = {
 }
 
 function isObject(value: any): value is Record<string, any> {
-  return value !== null && 
-         typeof value === 'object' && 
-         !Array.isArray(value);
+    return value !== null &&
+        typeof value === 'object' &&
+        !Array.isArray(value);
 }
 
 function updateObject<T extends Record<string, any>>(
-  original: T, 
-  updated: T
+    original: T,
+    updated: T
 ): void {
-  const mutableOriginalRef = original as Record<string, any>;
+    const mutableOriginalRef = original as Record<string, any>;
 
-  // Remove keys that don't exist in new data
-  for (const key in original) {
-    if (!(key in updated)) {
-      delete mutableOriginalRef[key];
-    }
-  }
-  
-  // Add/update keys from new data
-  Object.entries(updated).forEach(([key, value]) => {
-    if (value === undefined) {
-        return;
+    // Remove keys that don't exist in new data
+    for (const key in original) {
+        if (!(key in updated)) {
+            delete mutableOriginalRef[key];
+        }
     }
 
-    if (!(key in original)) {
-      // New key - direct assignment
-        mutableOriginalRef[key] = JSON.parse(JSON.stringify(value));
-    } else if (isObject(value) && isObject(original[key])) {
-      // Recursive update for nested objects
-      updateObject(original[key], value);
-    } else if (original[key] !== value) {
-      // Value changed
-      mutableOriginalRef[key] = JSON.parse(JSON.stringify(value));
-    }
-    // If values are identical, do nothing
-  });
+    // Add/update keys from new data
+    Object.entries(updated).forEach(([key, value]) => {
+        if (value === undefined) {
+            return;
+        }
+
+        if (!(key in original)) {
+            // New key - direct assignment
+            mutableOriginalRef[key] = JSON.parse(JSON.stringify(value));
+        } else if (isObject(value) && isObject(original[key])) {
+            // Recursive update for nested objects
+            updateObject(original[key], value);
+        } else if (original[key] !== value) {
+            // Value changed
+            mutableOriginalRef[key] = JSON.parse(JSON.stringify(value));
+        }
+        // If values are identical, do nothing
+    });
 }
 
 // V1 -> V2
 interface SessionV1 {
-        name: string;
-        participants: Record<string, ParticipantInfo>; // userId -> info
-        exercises: Exercise[];
-        startedAt: string;
-        createdBy: string; // userid
-        completedAt?: string;
-        template: AutomergeUrl | null;
-    }
+    name: string;
+    participants: Record<string, ParticipantInfo>; // userId -> info
+    exercises: Exercise[];
+    startedAt: string;
+    createdBy: string; // userid
+    completedAt?: string;
+    template: AutomergeUrl | null;
+}
 
 function sessionV1ToCurrent(session: SessionV1): Session {
     return {
@@ -1737,15 +1758,15 @@ async function migrateV1ToV2(handle: DocHandle<GymLog>, repo: Repo) {
     gymLog.completedSessions.forEach(async (sessionUrl) => {
         const sessionHandle = await repo.find<SessionV1>(sessionUrl);
         sessionHandle.change((d: any) => {
-                updateObject(d, sessionV1ToCurrent(d as SessionV1))
-            });
+            updateObject(d, sessionV1ToCurrent(d as SessionV1))
+        });
     })
 
     gymLog.sessionTemplates.forEach(async (sessionUrl) => {
-            const sessionHandle = await repo.find<SessionV1>(sessionUrl);
-            sessionHandle.change((d: any) => {
-                updateObject(d, sessionV1ToSessionTemplate(d as SessionV1))
-            });
+        const sessionHandle = await repo.find<SessionV1>(sessionUrl);
+        sessionHandle.change((d: any) => {
+            updateObject(d, sessionV1ToSessionTemplate(d as SessionV1))
+        });
     });
 
     handle.change((d: GymLog) => {
