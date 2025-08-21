@@ -1813,6 +1813,14 @@ function renderExerciseListElement(doc: ExerciseDocument, handle: DocHandle<Exer
     const editButton = createEditButton(handle);
     const copyButton = createShareButton(handle.url);
 
+    const replaceButton = document.createElement('button');
+    replaceButton.textContent = "Replace..."
+    replaceButton.onclick = () => {
+        replaceExerciseFromUrlPrompt(handle.url, doc.name);
+    }
+
+    buttonContainer.append(editButton, copyButton, replaceButton)
+
     if (exerciseInfoCachesByDocUrl[handle.url].referencedBy.length === 0) {
         const removeButton = document.createElement('button');
         removeButton.textContent = 'Remove';
@@ -1961,6 +1969,61 @@ function loadExerciseFromUrlPrompt() {
     mainDocHandle!.change((d: GymLog) => {
         if (!d.exerciseLibrary.includes(maybeUrl)) {
             d.exerciseLibrary.push(maybeUrl);
+        }
+    });
+}
+
+async function replaceExerciseFromUrlPrompt(existingUrl: AutomergeUrl, existinExerciseName: string) {
+    const newUrl = promptUrlInput("Enter Exercise URL", "automerge:...");
+    if (!newUrl) {
+        return;
+    }
+
+    try {
+        // Validate new URL is accessible
+        await repo.find<ExerciseDocument>(newUrl);
+    } catch {
+        alert(`Exercise URL: ${newUrl} is inaccessible.`)
+        return;
+    }
+        
+    // Show warning and get confirmation
+    const confirmed = confirm(
+    `Replace "${existinExerciseName}"?\n\n` +
+    `This will:\n` +
+    `• Replace this exercise in ALL your workouts and templates\n` +
+    `• Delete your current exercise settings and notes\n` +
+    `• Use the shared exercise going forward\n\n` +
+    `This cannot be undone. Continue?`);
+
+    if (!confirmed) return;
+
+    const referencingHandles = await Promise.all(
+        exerciseInfoCachesByDocUrl[existingUrl].referencedBy
+            .map(async (url) => {
+                try {
+                    return await repo.find<Session | SessionTemplate>(url);
+                } catch {
+                    return null;
+                }
+            }));
+
+    referencingHandles
+        .filter((handle) => handle !== null)
+        .forEach((handle) => {
+            handle.change((d: Session | SessionTemplate) => {
+                d.exercises.forEach((exercise) => {
+                    if (exercise.docUrl == existingUrl) {
+                        exercise.docUrl = newUrl;
+                    }
+                })
+            })
+        })
+
+    mainDocHandle!.change((d: GymLog) => {
+        if (!d.exerciseLibrary.includes(newUrl)) {
+            const idx = d.exerciseLibrary.findIndex((url) => url == existingUrl);
+            d.exerciseLibrary[idx] = newUrl;
         }
     });
 }
