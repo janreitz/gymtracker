@@ -123,7 +123,11 @@ const repo = new Repo({
 let mainDocHandle: DocHandle<GymLog> | null = null;
 let activeSessionHandle: DocHandle<Session> | null = null;
 let editingDocHandle: DocHandle<Session | SessionTemplate | ExerciseDocument> | null = null;
-let exerciseNamesByDocUrl: Record<AutomergeUrl, string>;
+interface ExerciseInfoCache {
+    name: string;
+    referencedBy: AutomergeUrl[];
+}
+let exerciseInfoCachesByDocUrl: Record<AutomergeUrl, ExerciseInfoCache>;
 
 const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
 let maybeExistingMainDocUrl = localStorage.getItem(MAIN_DOC_URL_KEY);
@@ -322,20 +326,37 @@ async function completeSession(): Promise<void> {
     console.log('Session completed and archived');
 }
 
-async function getKnownExercises(mainDoc: GymLog): Promise<Record<AutomergeUrl, string>> {
-    const exerciseNamesByUrl: Record<AutomergeUrl, string> = {};
+async function getExerciseInfoCache(mainDoc: GymLog): Promise<Record<AutomergeUrl, ExerciseInfoCache>> {
+    const exerciseNamesByUrl: Record<AutomergeUrl, ExerciseInfoCache> = {};
 
     await mainDoc.exerciseLibrary.forEach(async (exerciseUrl) => {
         try {
             const handle = await repo.find<ExerciseDocument>(exerciseUrl);
             const exerciseDoc = await handle.doc();
-            exerciseNamesByUrl[exerciseUrl] = exerciseDoc.name;
+            exerciseNamesByUrl[exerciseUrl] = { name: exerciseDoc.name, referencedBy: [] };
         } catch (error) {
             console.warn('Failed to load ExerciseDocument:', exerciseUrl, error);
-            exerciseNamesByUrl[exerciseUrl] = "";
+            exerciseNamesByUrl[exerciseUrl] = { name: '', referencedBy: [] };
         }
     });
 
+    const allSessionUrls = [
+        ...(mainDoc.completedSessions),
+        ...(mainDoc.sessionTemplates),
+    ];
+
+    await Promise.all(allSessionUrls.map(async (sessionUrl) => {
+        try {
+            const sessionHandle = await repo.find<Session | SessionTemplate>(sessionUrl);
+            const doc = await sessionHandle.doc();
+            doc.exercises.map(exercise => exercise.docUrl)
+                .forEach((url) => {
+                    exerciseNamesByUrl[url].referencedBy.push(sessionHandle.url);
+                })
+        } catch (error) {
+            console.warn('Failed to load session:', sessionUrl, error);
+        }
+    }));
     return exerciseNamesByUrl;
 }
 
@@ -385,7 +406,7 @@ async function render(): Promise<void> {
     const gymLog: GymLog = await mainDocHandle.doc();
 
     // Update derived state
-    exerciseNamesByDocUrl = await getKnownExercises(gymLog);
+    exerciseInfoCachesByDocUrl = await getExerciseInfoCache(gymLog);
 
     document.getElementById('current-user')!.textContent = gymLog.displayName;
 
@@ -667,25 +688,25 @@ function renderSessionEditor(sessionDoc: Session | SessionTemplate, sessionHandl
 function createNotesSection(doc: ExerciseDocument, handle: DocHandle<ExerciseDocument>, userId: string): HTMLDivElement {
     const notesSection = document.createElement('div');
     notesSection.className = 'form-section';
-    
+
     const notesLabel = document.createElement('label');
     notesLabel.textContent = 'Notes';
     notesLabel.className = 'field-label';
     notesLabel.htmlFor = 'exercise-notes-input';
-    
+
     const notesTextarea = document.createElement('textarea') as HTMLTextAreaElement;
     notesTextarea.id = 'exercise-notes-input';
     notesTextarea.className = 'notes-textarea';
     notesTextarea.value = doc.notes || '';
     notesTextarea.placeholder = 'Add exercise notes, instructions, or tips...';
     notesTextarea.rows = 4;
-    
+
     // Auto-resize functionality
     notesTextarea.addEventListener('input', () => {
         notesTextarea.style.height = 'auto';
         notesTextarea.style.height = notesTextarea.scrollHeight + 'px';
     });
-    
+
     notesTextarea.addEventListener('blur', () => {
         handle.change((d: ExerciseDocument) => {
             d.notes = notesTextarea.value;
@@ -693,7 +714,7 @@ function createNotesSection(doc: ExerciseDocument, handle: DocHandle<ExerciseDoc
             d.lastEditedBy = userId;
         });
     });
-    
+
     notesSection.append(notesLabel, notesTextarea);
     return notesSection;
 }
@@ -749,9 +770,9 @@ function createExerciseNameInput(value: string = ''): HTMLInputElement {
 
     const exerciseDatalist = document.createElement('datalist');
     exerciseDatalist.id = 'exercise-suggestions';
-    Object.values(exerciseNamesByDocUrl).forEach(exerciseName => {
+    Object.values(exerciseInfoCachesByDocUrl).forEach(exerciseCache => {
         const option = document.createElement('option');
-        option.value = exerciseName;
+        option.value = exerciseCache.name;
         exerciseDatalist.appendChild(option);
     });
 
@@ -760,11 +781,11 @@ function createExerciseNameInput(value: string = ''): HTMLInputElement {
 }
 
 function getExerciseName(url: AutomergeUrl): string {
-    return exerciseNamesByDocUrl[url];
+    return exerciseInfoCachesByDocUrl[url].name;
 }
 
 function getOrCreateExerciseDocUrl(gymLogHandle: DocHandle<GymLog>, exerciseName: string, userId: string): AutomergeUrl {
-    const maybeUrl = (Object.keys(exerciseNamesByDocUrl) as AutomergeUrl[]).find((url) => exerciseNamesByDocUrl[url] == exerciseName);
+    const maybeUrl = (Object.keys(exerciseInfoCachesByDocUrl) as AutomergeUrl[]).find((url) => exerciseInfoCachesByDocUrl[url].name == exerciseName);
 
     if (maybeUrl) {
         return maybeUrl;
@@ -1042,7 +1063,7 @@ function renderExerciseInfo(exercise: ExerciseDocument): HTMLDivElement {
 function renderTags(doc: ExerciseDocument): HTMLDivElement {
     const tagsContainer = document.createElement('div');
     tagsContainer.className = 'tags-container';
-    
+
     doc.tags.forEach(tag => {
         const tagDiv = document.createElement('div');
         tagDiv.className = 'tag';
@@ -1050,10 +1071,10 @@ function renderTags(doc: ExerciseDocument): HTMLDivElement {
         const tagSpan = document.createElement('span');
         tagSpan.className = 'tag-label';
         tagSpan.textContent = tag;
-        tagDiv.appendChild(tagSpan); 
+        tagDiv.appendChild(tagSpan);
         tagsContainer.appendChild(tagDiv);
     });
-    
+
     return tagsContainer;
 }
 
@@ -1061,7 +1082,7 @@ function renderTagsEditor(doc: ExerciseDocument, handle: DocHandle<ExerciseDocum
     const tagEditorContainer = document.createElement('div');
     const tagContainer = document.createElement('div');
     tagContainer.className = 'tags-container';
-    
+
     doc.tags.forEach(tag => {
         const tagDiv = document.createElement('div');
         tagDiv.className = 'tag';
@@ -1069,7 +1090,7 @@ function renderTagsEditor(doc: ExerciseDocument, handle: DocHandle<ExerciseDocum
         const tagSpan = document.createElement('span');
         tagSpan.className = 'tag-label';
         tagSpan.textContent = tag;
-        tagDiv.appendChild(tagSpan); 
+        tagDiv.appendChild(tagSpan);
 
         const removeTagBtn = document.createElement('button');
         removeTagBtn.className = 'btn-remove-tag';
@@ -1080,7 +1101,7 @@ function renderTagsEditor(doc: ExerciseDocument, handle: DocHandle<ExerciseDocum
                 d.tags = d.tags.filter((t) => t !== tag);
             });
         };
-        
+
         tagDiv.appendChild(removeTagBtn);
         tagContainer.appendChild(tagDiv);
     });
@@ -1101,7 +1122,7 @@ function renderTagsEditor(doc: ExerciseDocument, handle: DocHandle<ExerciseDocum
         });
     };
     tagInputRow.append(tagInput, addTagBtn);
-    
+
     tagEditorContainer.append(tagContainer, tagInputRow)
 
     return tagEditorContainer;
@@ -1754,7 +1775,7 @@ async function renderExerciseList(gymLog: GymLog): Promise<HTMLDivElement> {
         .sort((a, b) => {
             return new Date(b.exercise.lastEditedAt).getTime() - new Date(a.exercise.lastEditedAt).getTime();
         })
-        .map(({ exercise, handle }) => renderExerciseListElement(exercise, handle))
+        .map(({ exercise, handle }) => renderExerciseListElement(exercise, handle, gymLog))
     );
 
     return contentListDiv;
@@ -1777,14 +1798,14 @@ function createShareButton(url: AutomergeUrl): HTMLButtonElement {
     return shareButton;
 }
 
-function renderExerciseListElement(doc: ExerciseDocument, handle: DocHandle<ExerciseDocument>): HTMLDivElement {
+function renderExerciseListElement(doc: ExerciseDocument, handle: DocHandle<ExerciseDocument>, gymLog: GymLog): HTMLDivElement {
     const templateDiv = document.createElement('div');
     templateDiv.className = 'list-item';
 
     const sessionHeader = document.createElement('div');
     sessionHeader.className = 'item-header';
 
-    const headerContent = renderExerciseInfo(doc, handle);
+    const headerContent = renderExerciseInfo(doc);
 
     const buttonContainer = document.createElement('div');
     buttonContainer.className = 'item-actions';
@@ -1792,12 +1813,14 @@ function renderExerciseListElement(doc: ExerciseDocument, handle: DocHandle<Exer
     const editButton = createEditButton(handle);
     const copyButton = createShareButton(handle.url);
 
-    const removeButton = document.createElement('button');
-    removeButton.textContent = 'Remove';
-    removeButton.className = 'btn btn-danger'
-    removeButton.addEventListener('click', () => removeExerciseDoc(handle.url));
+    if (exerciseInfoCachesByDocUrl[handle.url].referencedBy.length === 0) {
+        const removeButton = document.createElement('button');
+        removeButton.textContent = 'Remove';
+        removeButton.className = 'btn btn-danger'
+        removeButton.addEventListener('click', () => removeExerciseDoc(handle.url));
+        buttonContainer.append(removeButton);
+    }
 
-    buttonContainer.append(editButton, copyButton, removeButton);
     sessionHeader.append(headerContent, buttonContainer)
     templateDiv.append(sessionHeader)
     //, renderExerciseDetails(doc));
