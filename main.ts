@@ -254,22 +254,13 @@ async function startSessionFromTemplate(templateUrl: AutomergeUrl): Promise<void
 }
 
 async function joinSessionFromUrlPrompt() {
-    const url = prompt(
-        'Enter session URL to join:',
-        'automerge:...'
-    );
-
+    const url = promptUrlInput('Enter session URL to join:', 'automerge:...');
     if (!url) {
         return;
     }
-    const trimmedUrl = url.trim();
 
-    if (!isValidAutomergeUrl(trimmedUrl)) {
-        alert('Please enter a session URL with shape: `automerge:<uuid>)');
-        return;
-    }
 
-    const retrievedDocumentHandle = await repo.find<Session>(trimmedUrl);
+    const retrievedDocumentHandle = await repo.find<Session>(url);
     const retrievedDocument = await retrievedDocumentHandle.doc();
 
     if (isSession(retrievedDocument)) {
@@ -1572,28 +1563,45 @@ async function renderCompletedSessionList(gymLog: GymLog): Promise<HTMLDivElemen
     return completedSessionList;
 }
 
-function loadTemplateFromUrlPrompt() {
-    const templateUrlInput = prompt("Enter Plan URL", "automerge:...");
-    if (!templateUrlInput) {
-        return;
+function promptUrlInput(text: string, placeholder: string): AutomergeUrl | null {
+    const urlInput = prompt(text, placeholder);
+    if (!urlInput) {
+        return null;
     }
 
-    const templateUrl = templateUrlInput.trim();
-    if (!isValidAutomergeUrl(templateUrl)) {
+    const url = urlInput.trim();
+    if (!isValidAutomergeUrl(url)) {
         alert('Please enter a valid template URL');
+        return null;
+    }
+    return url;
+}
+
+function loadTemplateFromUrlPrompt() {
+    const maybeUrl = promptUrlInput("Enter Plan URL", "automerge:...");
+    if (!maybeUrl) {
         return;
     }
 
     mainDocHandle!.change((d: GymLog) => {
-        if (!d.sessionTemplates) {
-            d.sessionTemplates = [];
-        }
-        if (!d.sessionTemplates.includes(templateUrl)) {
-            d.sessionTemplates.push(templateUrl);
+        if (!d.sessionTemplates.includes(maybeUrl)) {
+            d.sessionTemplates.push(maybeUrl);
         }
     });
 }
 
+function loadExerciseFromUrlPrompt() {
+    const maybeUrl = promptUrlInput("Enter Exercise URL", "automerge:...");
+    if (!maybeUrl) {
+        return;
+    }
+
+    mainDocHandle!.change((d: GymLog) => {
+        if (!d.exerciseLibrary.includes(maybeUrl)) {
+            d.exerciseLibrary.push(maybeUrl);
+        }
+    });
+}
 
 function copyToClipboard(text: string): void {
     navigator.clipboard.writeText(text).then(() => {
