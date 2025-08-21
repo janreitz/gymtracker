@@ -54,6 +54,19 @@ body {
     }
 }
 
+.form-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.field-label {
+    font-weight: 500;
+    color: #374151;
+    font-size: 0.875rem;
+    letter-spacing: 0.05em;
+}
+
 .add-form {
     background: #e8f4fd;
     padding: 0.9375rem;
@@ -163,7 +176,7 @@ input[type="text"]:read-only {
     border-radius: 0.1875rem;
 }
 
-.session-info-item {
+.info-item {
     color: #666;
     font-size: 0.9em;
     padding: 4px 8px;
@@ -171,7 +184,7 @@ input[type="text"]:read-only {
     border: 1px solid #e9ecef;
 }
 
-.session-info-container {
+.info-container {
     display: flex;
     gap: 12px;
     align-items: center;
@@ -211,6 +224,56 @@ input[type="text"]:read-only {
 .user-actions {
     display: flex;
     gap: 8px;
+}
+
+.tags-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.tag {
+    display: inline-flex;
+    height: 1.5rem;
+    align-items: center;
+    padding: 4px 12px;
+    border: 1px solid transparent;
+    border-radius: 0.75rem;
+    background: rgba(107, 114, 128, 0.1);
+    color: #374151;
+    transition: all 0.15s ease;
+}
+
+.tag-label {
+    font-size: 0.rem;
+    margin-right: 6px;
+    font-weight: 500;
+}
+
+.notes-textarea {
+    padding: 0.75rem;
+    border: 2px solid #e5e7eb;
+    border-radius: 8px;
+    background: #f9fafb;
+    font-family: inherit;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    resize: none; /* Disable manual resize since we have auto-resize */
+    transition: all 0.2s ease;
+    min-height: 100px;
+}
+
+.notes-textarea:focus {
+    outline: none;
+    border-color: #3b82f6;
+    background: white;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.notes-textarea::placeholder {
+    color: #9ca3af;
+    font-style: italic;
 }
 
 /* Mobile responsive for forms */
@@ -329,6 +392,33 @@ button:active {
 .btn-danger:hover {
     background: #dc2626;
     border-color: #dc2626;
+}
+
+.btn-remove-tag {
+    padding: 0.5rem;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    aspect-ratio: 1 / 1;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background-color: #777777;
+    color: white;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 1rem;
+    font-weight: bold;
+    transition: all 0.2s ease;
+}
+
+.btn-remove-tag:hover {
+    background-color: #535353;
+    transform: scale(1.1);
+}
+
+.btn-remove-tag:active {
+    transform: scale(0.95);
 }
 
 /* Mobile responsive for buttons */
