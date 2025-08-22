@@ -1837,15 +1837,19 @@ function serialize(ctx: RenderContext): string {
 
   debugInfo.mainDocument = ctx.gymLog;
   debugInfo.mainDocumentUrl = ctx.gymLogHandle.url;
-  debugInfo.completedSessions = Object.values(ctx.sessionCache).map((handle) => {
-    return { url: handle.url, value: handle.doc() };
-  });
-  debugInfo.sessionTemplates = Object.values(ctx.templateCache).map((handle) => {
-    return { url: handle.url, value: handle.doc() };
-  });
-  debugInfo.exerciseLibrary = Object.values(ctx.exerciseInfoCache).map((info) => {
-    return { url: info.handle.url, value: info.handle.doc() };
-  });
+  // Convert arrays to objects with URLs as keys
+  debugInfo.completedSessions = Object.fromEntries(
+    Object.values(ctx.sessionCache).map((handle) => [handle.url, handle.doc()])
+  );
+
+  debugInfo.sessionTemplates = Object.fromEntries(
+    Object.values(ctx.templateCache).map((handle) => [handle.url, handle.doc()])
+  );
+
+  debugInfo.exerciseLibrary = Object.fromEntries(
+    Object.values(ctx.exerciseInfoCache).map((info) => [info.handle.url, info.handle.doc()])
+  );
+
   debugInfo.activeSession = ctx.activeSession;
   debugInfo.editingDoc = ctx.editingDocHandle
     ? { url: ctx.editingDocHandle.url, value: ctx.editingDocHandle.doc() }
@@ -1976,7 +1980,9 @@ function createShareButton(url: AutomergeUrl): HTMLButtonElement {
   const shareButton = document.createElement('button');
   shareButton.textContent = 'Share';
   shareButton.className = 'btn';
-  shareButton.addEventListener('click', () => copyToClipboard(url));
+  shareButton.addEventListener('click', () =>
+    copyToClipboard(url, 'Share URL copied to clipboard', 'Copy the share URL: ')
+  );
   return shareButton;
 }
 
