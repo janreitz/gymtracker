@@ -1582,9 +1582,6 @@ function renderFreeFormSessionContent(
     performedBy: createPerformerSelect(),
   };
 
-  // Log set form
-  const logSetSection = document.createElement('div');
-
   const form = createSetInputLayout(formElements, session, ctx.gymLog.userId);
 
   const logSetButton = document.createElement('button');
@@ -1604,7 +1601,6 @@ function renderFreeFormSessionContent(
   });
 
   form.append(logSetButton);
-  logSetSection.append(form);
 
   const completeButton = document.createElement('button');
   completeButton.textContent = 'Done';
@@ -1617,7 +1613,7 @@ function renderFreeFormSessionContent(
     completedExercisesContainer.appendChild(renderExerciseDisplay(ctx, exercise, session));
   });
 
-  contentDiv.append(logSetSection, completeButton, completedExercisesContainer);
+  contentDiv.append(form, completeButton, completedExercisesContainer);
   return contentDiv;
 }
 
@@ -1688,7 +1684,6 @@ function renderPlannedSet(set: any, index: number): HTMLDivElement {
   const setInfoSpan = document.createElement('span');
   setInfoSpan.style.cssText = 'color: #6c757d;';
 
-  // Format planned set info
   const plannedInfo = formatPlannedSet(set);
   setInfoSpan.textContent = `Set ${index + 1}: ${plannedInfo}`;
 
@@ -1826,17 +1821,7 @@ function copyMainDocumentUrl(): void {
     alert('No document loaded');
     return;
   }
-
-  const url = mainDocHandle.url;
-  navigator.clipboard
-    .writeText(url)
-    .then(() => {
-      alert('Document URL copied to clipboard!');
-    })
-    .catch((_err: unknown) => {
-      // Fallback for browsers that don't support clipboard API
-      prompt('Copy this document URL:', url);
-    });
+  copyToClipboard(mainDocHandle.url.toString());
 }
 
 function clearData(): void {
@@ -1877,13 +1862,6 @@ function edit(ctx: RenderContext, url: AutomergeUrl) {
 function removeSessionTemplate(url: AutomergeUrl) {
   mainDocHandle?.change((d: GymLog) => {
     d.sessionTemplates = d.sessionTemplates.filter((templateUrl) => templateUrl !== url);
-  });
-}
-
-function removeExerciseDoc(url: AutomergeUrl) {
-  // TODO check if existing exercises reference this
-  mainDocHandle?.change((d: GymLog) => {
-    d.exerciseLibrary = d.exerciseLibrary.filter((exerciseUrl) => exerciseUrl !== url);
   });
 }
 
@@ -1972,14 +1950,16 @@ function renderExerciseListElement(
     const removeButton = document.createElement('button');
     removeButton.textContent = 'Remove';
     removeButton.className = 'btn btn-danger';
-    removeButton.addEventListener('click', () => removeExerciseDoc(handle.url));
+    removeButton.addEventListener('click', () => {
+      mainDocHandle?.change((d: GymLog) => {
+        d.exerciseLibrary = d.exerciseLibrary.filter((exerciseUrl) => exerciseUrl !== handle.url);
+      });
+    });
     buttonContainer.append(removeButton);
   }
 
   sessionHeader.append(headerContent, buttonContainer);
   templateDiv.append(sessionHeader);
-  //, renderExerciseDetails(doc));
-
   return templateDiv;
 }
 
