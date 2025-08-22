@@ -1829,10 +1829,10 @@ function serialize(ctx: RenderContext): string {
 
   debugInfo.mainDocument = ctx.gymLog;
   debugInfo.mainDocumentUrl = ctx.gymLogHandle.url;
-  debugInfo.completedSessions = Object.values(ctx.sessionCache).map(async (handle) => {
+  debugInfo.completedSessions = Object.values(ctx.sessionCache).map((handle) => {
     return { url: handle.url, value: handle.doc() };
   });
-  debugInfo.sessionTemplates = Object.values(ctx.templateCache).map(async (handle) => {
+  debugInfo.sessionTemplates = Object.values(ctx.templateCache).map((handle) => {
     return { url: handle.url, value: handle.doc() };
   });
   debugInfo.exerciseLibrary = Object.values(ctx.exerciseInfoCache).map((info) => {
