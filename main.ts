@@ -1751,10 +1751,6 @@ function createTemplate(): DocHandle<SessionTemplate> {
         lastEditedAt: now,
         lastEditedBy: mainDoc.userId,
     });
-    templateHandle.on('change', (_change: { doc: SessionTemplate }) => {
-        console.log('Session template changed, re-rendering');
-        scheduleRender();
-    });
 
     mainDocHandle!.change((d: GymLog) => {
         d.sessionTemplates.push(templateHandle!.url)
