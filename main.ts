@@ -12,8 +12,10 @@ interface ExerciseSet {
   loggedBy?: string;
   performedBy?: string;
   weight_kg?: number;
+  weightDisplayUnit?: string; // 'kg' or 'lb'
   reps?: number;
   duration_seconds?: number;
+  durationDisplayUnit?: string; // 's', 'm', or 'h'
   notes?: string;
 }
 
@@ -449,6 +451,28 @@ function convertDurationToSeconds(value: number, unit: string): number {
     case 's':
     default:
       return value;
+  }
+}
+
+function convertKgToDisplayUnit(kg: number, unit: string): number {
+  switch (unit) {
+    case 'lb':
+      return kg * 2.20462;
+    case 'kg':
+    default:
+      return kg;
+  }
+}
+
+function convertSecondsToDisplayUnit(seconds: number, unit: string): number {
+  switch (unit) {
+    case 'h':
+      return seconds / 3600;
+    case 'm':
+      return seconds / 60;
+    case 's':
+    default:
+      return seconds;
   }
 }
 
@@ -1001,49 +1025,47 @@ function renderSetEditor(
   exerciseIndex: number,
   setIndex: number
 ): HTMLDivElement {
+  const displayWeight = set.weight_kg
+    ? convertKgToDisplayUnit(set.weight_kg, set.weightDisplayUnit || 'kg')
+    : 0;
+
+  const displayDuration = set.duration_seconds
+    ? convertSecondsToDisplayUnit(set.duration_seconds, set.durationDisplayUnit || 'm')
+    : 0;
+
   const formElements: SetLogFormElements = {
-    weight: createWeightInput(set.weight_kg || 0),
-    weightUnit: createWeightUnitSelect(),
+    weight: createWeightInput(displayWeight),
+    weightUnit: createWeightUnitSelect(set.weightDisplayUnit || 'kg'),
     reps: createRepsInput(set.reps || 0),
-    duration: createDurationInput(set.duration_seconds ? set.duration_seconds / 60 : 0),
-    durationUnit: createDurationUnitSelect(),
+    duration: createDurationInput(displayDuration),
+    durationUnit: createDurationUnitSelect(set.durationDisplayUnit || 'm'),
     notes: createNotesInput(set.notes || ''),
     performedBy: createPerformerSelect(),
   };
 
-  formElements.weight.addEventListener('blur', () => {
+  const updateSetFromForm = () => {
     handle.change((d: Session | SessionTemplate) => {
-      const parsedValue = parseNumberInputValue(formElements.weight);
-      if (parsedValue) {
-        d.exercises[exerciseIndex].sets[setIndex].weight_kg = parsedValue;
+      const setData = createSetDataFromForm(formElements, userId);
+      if (setData) {
+        // Preserve the original loggedAt, loggedBy, performedBy if they exist
+        const originalSet = d.exercises[exerciseIndex].sets[setIndex];
+        d.exercises[exerciseIndex].sets[setIndex] = {
+          ...setData,
+          loggedAt: originalSet.loggedAt || setData.loggedAt,
+          loggedBy: originalSet.loggedBy || setData.loggedBy,
+          performedBy: originalSet.performedBy || setData.performedBy,
+        };
       }
     });
-  });
+  };
 
-  formElements.reps.addEventListener('blur', () => {
-    handle.change((d: Session | SessionTemplate) => {
-      const parsedValue = parseNumberInputValue(formElements.weight);
-      if (parsedValue) {
-        d.exercises[exerciseIndex].sets[setIndex].reps = parsedValue;
-      }
-    });
-  });
-
-  formElements.duration.addEventListener('blur', () => {
-    handle.change((d: Session | SessionTemplate) => {
-      const parsedValue = parseNumberInputValue(formElements.weight);
-      if (parsedValue) {
-        d.exercises[exerciseIndex].sets[setIndex].duration_seconds = parsedValue;
-      }
-    });
-  });
-
-  formElements.notes.addEventListener('blur', () => {
-    handle?.change((d: Session | SessionTemplate) => {
-      d.exercises[exerciseIndex].sets[setIndex].notes =
-        formElements.notes.value.trim() || undefined;
-    });
-  });
+  formElements.weight.addEventListener('blur', updateSetFromForm);
+  formElements.weightUnit.addEventListener('change', updateSetFromForm);
+  formElements.reps.addEventListener('blur', updateSetFromForm);
+  formElements.duration.addEventListener('blur', updateSetFromForm);
+  formElements.durationUnit.addEventListener('change', updateSetFromForm);
+  formElements.notes.addEventListener('blur', updateSetFromForm);
+  formElements.performedBy!.addEventListener('change', updateSetFromForm);
 
   // Create form layout
   const setDiv = createSetInputLayout(formElements, doc, userId);
@@ -1058,7 +1080,6 @@ function renderSetEditor(
       d.exercises[exerciseIndex].sets.splice(setIndex, 1);
     });
   };
-  // Assemble the complete set div
   setDiv.append(removeSetBtn);
   return setDiv;
 }
@@ -1299,7 +1320,7 @@ function renderTemplateBasedSessionContent(
   // Exercises container
   const exercisesContainer = document.createElement('div');
 
-  template.exercises.forEach(async (exerciseTemplate) => {
+  template.exercises.forEach((exerciseTemplate) => {
     const templateName = getExerciseName(ctx, exerciseTemplate.docUrl);
 
     const exerciseDiv = document.createElement('div');
@@ -1312,7 +1333,7 @@ function renderTemplateBasedSessionContent(
     exerciseDiv.appendChild(exerciseTitle);
 
     const completedExercise = session.exercises.find(
-      async (ex) => getExerciseName(ctx, ex.docUrl) === templateName
+      (ex) => getExerciseName(ctx, ex.docUrl) === templateName
     );
     const completedSets = completedExercise?.sets || [];
 
@@ -1366,12 +1387,12 @@ function createDurationInput(value: number): HTMLInputElement {
   return createNumberInput(value, 'set-input-field set-input-field--duration');
 }
 
-function createDurationUnitSelect(): HTMLSelectElement {
-  return createSelectInput(['s', 'm', 'h'], 'm', 'set-input-select');
+function createDurationUnitSelect(value: string): HTMLSelectElement {
+  return createSelectInput(['s', 'm', 'h'], value, 'set-input-select');
 }
 
-function createWeightUnitSelect(): HTMLSelectElement {
-  return createSelectInput(['kg', 'lb'], 'kg', 'set-input-select');
+function createWeightUnitSelect(value: string): HTMLSelectElement {
+  return createSelectInput(['kg', 'lb'], value, 'set-input-select');
 }
 
 function createNotesInput(value?: string): HTMLInputElement {
@@ -1436,12 +1457,12 @@ function createTemplateSetForm(
   // Create form inputs (reuse your existing input creation logic)
   const formElements: SetLogFormElements = {
     weight: createWeightInput(setTemplate.weight_kg || 0),
-    weightUnit: createWeightUnitSelect(),
+    weightUnit: createWeightUnitSelect(setTemplate.weightDisplayUnit || 'kg'),
     reps: createRepsInput(setTemplate.reps || 0),
     duration: createDurationInput(
       setTemplate.duration_seconds ? Math.floor(setTemplate.duration_seconds / 60) : 0
     ),
-    durationUnit: createDurationUnitSelect(),
+    durationUnit: createDurationUnitSelect(setTemplate.durationDisplayUnit || 'm'),
     notes: createNotesInput(setTemplate.notes),
   };
 
@@ -1563,7 +1584,7 @@ function createCompletedSetDisplay(completedSet: ExerciseSet, session: Session):
   const completedInfo = document.createElement('div');
   completedInfo.style.cssText = 'color: #6c757d; font-style: italic;';
   completedInfo.innerHTML = `
-        Completed: ${formatCompletedSet(completedSet)}
+        Completed: ${formatExerciseSet(completedSet)}
         by ${session.participants[completedSet.performedBy!]?.displayName}
         at ${new Date(completedSet.loggedAt!).toLocaleTimeString()}
     `;
@@ -1586,10 +1607,10 @@ function renderFreeFormSessionContent(
   // Create form elements using helper functions
   const formElements: SetLogFormElements = {
     weight: createWeightInput(0),
-    weightUnit: createWeightUnitSelect(),
+    weightUnit: createWeightUnitSelect('kg'),
     reps: createRepsInput(0),
     duration: createDurationInput(0),
-    durationUnit: createDurationUnitSelect(),
+    durationUnit: createDurationUnitSelect('m'),
     notes: createNotesInput(''),
     performedBy: createPerformerSelect(),
   };
@@ -1660,7 +1681,7 @@ function renderCompletedSet(set: ExerciseSet, index: number, session: Session): 
   setDiv.style.cssText =
     'border-left: 4px solid #28a745; background: #f8fff9; padding: 10px; margin: 5px 0;';
 
-  const setInfo = formatCompletedSet(set);
+  const setInfo = formatExerciseSet(set);
   const performedByName = session.participants[set.performedBy!]?.displayName || 'Unknown User';
   const loggedByName = set.loggedBy
     ? session.participants[set.loggedBy]?.displayName || 'Unknown User'
@@ -1757,6 +1778,8 @@ function createSetDataFromForm(
   }
 
   const setData: ExerciseSet = {
+    weightDisplayUnit: weightUnit,
+    durationDisplayUnit: durationUnit,
     loggedAt: new Date().toISOString(),
     loggedBy: userId,
     performedBy: performedBy || userId,
@@ -2178,41 +2201,42 @@ function copyToClipboard(text: string): void {
     });
 }
 
-// Common set formatting functionality
-interface SetDisplayData {
-  weight?: number;
-  reps?: number;
-  duration_seconds?: number;
-}
-
-function formatSetInfo(setData: SetDisplayData): string {
+function formatExerciseSet(set: ExerciseSet): string {
   const parts: string[] = [];
 
-  if (setData.weight) {
-    parts.push(`${setData.weight.toFixed(1)}kg`);
+  if (set.weight_kg && set.weightDisplayUnit) {
+    const displayWeight = convertKgToDisplayUnit(set.weight_kg, set.weightDisplayUnit);
+    parts.push(`${displayWeight.toFixed(1)}${set.weightDisplayUnit}`);
   }
 
-  if (setData.reps) {
-    parts.push(`${setData.reps} reps`);
+  if (set.reps) {
+    parts.push(`${set.reps} reps`);
   }
 
-  if (setData.duration_seconds) {
-    const seconds = setData.duration_seconds;
-    if (seconds >= 3600) {
-      const hours = Math.floor(seconds / 3600);
-      const mins = Math.floor((seconds % 3600) / 60);
-      const secs = seconds % 60;
-      parts.push(`${hours}h ${mins}m ${secs}s`);
-    } else if (seconds >= 60) {
-      const mins = Math.floor(seconds / 60);
-      const secs = seconds % 60;
-      parts.push(`${mins}m ${secs}s`);
-    } else {
-      parts.push(`${seconds}s`);
-    }
+  if (set.duration_seconds) {
+    parts.push(formatDuration(set.duration_seconds, set.durationDisplayUnit));
   }
 
   return parts.join(' × ');
+}
+
+function formatDuration(totalSeconds: number, preferredUnit?: string): string {
+  if (preferredUnit && ['s', 'm', 'h'].includes(preferredUnit)) {
+    const displayDuration = convertSecondsToDisplayUnit(totalSeconds, preferredUnit);
+
+    // For fractional values, show with unit
+    if (displayDuration < 1) {
+      return `${displayDuration.toFixed(1)}${preferredUnit}`;
+    }
+  }
+
+  const date = new Date(totalSeconds * 1000);
+
+  if (totalSeconds >= 3600) {
+    return date.toISOString().slice(11, 19); // HH:MM:SS
+  } else {
+    return date.toISOString().slice(14, 19); // MM:SS
+  }
 }
 
 // Common session rendering utilities
@@ -2231,14 +2255,6 @@ function generateParticipantOptions(
       }
       return option;
     });
-}
-
-function formatCompletedSet(completedSet: ExerciseSet): string {
-  return formatSetInfo({
-    weight: completedSet.weight_kg,
-    reps: completedSet.reps,
-    duration_seconds: completedSet.duration_seconds,
-  });
 }
 
 async function performMigrations(mainDocHandle: DocHandle<GymLog>, repo: Repo): Promise<void> {
