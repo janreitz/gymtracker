@@ -104,6 +104,7 @@ declare global {
     createNewDocument: () => void;
     clearData: () => void;
     copyMainDocumentUrl: () => void;
+    copySerializedMainDocument: () => void;
   }
 }
 
@@ -112,6 +113,7 @@ window.loadExistingDocument = loadExistingDocument;
 window.createNewDocument = createNewDocument;
 window.clearData = clearData;
 window.copyMainDocumentUrl = copyMainDocumentUrl;
+window.copySerializedMainDocument = copySerializedMainDocument;
 
 const repo = new Repo({
   network: [new WebSocketClientAdapter('wss://sync.automerge.org')],
@@ -1282,7 +1284,13 @@ function renderActiveSession(ctx: RenderContext) {
   const copyBtn = document.createElement('button');
   copyBtn.className = 'copy-btn';
   copyBtn.textContent = 'Share';
-  copyBtn.addEventListener('click', () => copyToClipboard(activeSessionHandle.url));
+  copyBtn.addEventListener('click', () =>
+    copyToClipboard(
+      activeSessionHandle.url,
+      'Session share URL copied to clipboard',
+      'Copy the session share URL: '
+    )
+  );
 
   header.append(title, copyBtn);
 
@@ -1856,7 +1864,24 @@ function copyMainDocumentUrl(): void {
     alert('No document loaded');
     return;
   }
-  copyToClipboard(mainDocHandle.url.toString());
+  copyToClipboard(
+    mainDocHandle.url.toString(),
+    'Document URL copied to clipboard. You can access your gym data from any browser by entering this URL!',
+    'Copy your document URL: '
+  );
+}
+
+async function copySerializedMainDocument(): Promise<void> {
+  if (!mainDocHandle) {
+    alert('No document loaded');
+    return;
+  }
+
+  copyToClipboard(
+    serialize(await createRenderContext(mainDocHandle)),
+    'Gym data copied to clipboard',
+    'Copy your gym data:'
+  );
 }
 
 function clearData(): void {
@@ -2190,14 +2215,18 @@ async function replaceExerciseFromUrlPrompt(
   });
 }
 
-function copyToClipboard(text: string): void {
+function copyToClipboard(
+  data: string,
+  successText: string,
+  backupPrompt: string = 'Copy this: '
+): void {
   navigator.clipboard
-    .writeText(text)
+    .writeText(data)
     .then(() => {
-      alert('Template URL copied to clipboard!');
+      alert(successText);
     })
     .catch((_err: unknown) => {
-      prompt('Copy this template URL:', text);
+      prompt(backupPrompt, data);
     });
 }
 
