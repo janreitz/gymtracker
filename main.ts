@@ -665,11 +665,17 @@ function renderSessionEditor(sessionDoc: Session | SessionTemplate, sessionHandl
 
     const addExerciseBtn = document.createElement('button');
     addExerciseBtn.textContent = 'Add Exercise';
-    addExerciseBtn.onclick = () => addExercise(sessionHandle, {
-        docUrl: getOrCreateExerciseDocUrl(gymLogHandle, exerciseNameInput.value, userId),
-        sets: [{}],
-        notes: "",
-    });
+    addExerciseBtn.onclick = () => {
+        const exerciseUrl = getOrCreateExerciseDocUrl(gymLogHandle, exerciseNameInput.value, userId);
+        if (exerciseUrl) {
+            addExercise(sessionHandle, {
+                docUrl: exerciseUrl,
+                sets: [{}],
+                notes: "",
+            });
+        }
+    };
+
 
     const saveBtn = document.createElement('button');
     saveBtn.textContent = 'Done';
@@ -784,7 +790,12 @@ function getExerciseName(url: AutomergeUrl): string {
     return exerciseInfoCachesByDocUrl[url].name;
 }
 
-function getOrCreateExerciseDocUrl(gymLogHandle: DocHandle<GymLog>, exerciseName: string, userId: string): AutomergeUrl {
+function getOrCreateExerciseDocUrl(gymLogHandle: DocHandle<GymLog>, exerciseName: string, userId: string): AutomergeUrl | null {
+    if (!exerciseName.trim()) {
+        alert("Please enter an exercise name!");
+        return null;
+    }
+
     const maybeUrl = (Object.keys(exerciseInfoCachesByDocUrl) as AutomergeUrl[]).find((url) => exerciseInfoCachesByDocUrl[url].name == exerciseName);
 
     if (maybeUrl) {
@@ -827,7 +838,10 @@ async function renderExerciseEditor(doc: Session | SessionTemplate, sessionHandl
     const nameInput = createExerciseNameInput(exerciseDoc.name)
     nameInput.addEventListener('blur', () => {
         sessionHandle.change((d: Session | SessionTemplate) => {
-            d.exercises[exerciseIndex].docUrl = getOrCreateExerciseDocUrl(gymLogHandle, nameInput.value.trim(), userId);
+            const exerciseUrl = getOrCreateExerciseDocUrl(gymLogHandle, nameInput.value, userId);
+            if (exerciseUrl) {
+                d.exercises[exerciseIndex].docUrl = exerciseUrl;
+            }
         });
     });
 
@@ -1299,7 +1313,17 @@ function createTemplateSetForm(setTemplate: ExerciseSet, exerciseName: string, s
     // Checkbox handler
     checkbox.addEventListener('change', () => {
         if (checkbox.checked) {
-            logSet(getOrCreateExerciseDocUrl(gymLogHandle, exerciseName, userId), formElements, sessionHandle, userId);
+            // Capture the current input
+            const setData = createSetDataFromForm(formElements, userId)
+            if (!setData) {
+                return;
+            }
+            // This might trigger a re-render via adding a new exerciseUrl to the mainDoc.
+            const exerciseUrl = getOrCreateExerciseDocUrl(gymLogHandle, exerciseName, userId);
+            if (!exerciseUrl) {
+                return;
+            }
+            logSet(setData, exerciseUrl, sessionHandle)
             // Re-render this section or mark as completed
             formContainer.style.display = 'none'; // Simple approach
         }
@@ -1433,7 +1457,17 @@ function renderFreeFormSessionContent(session: Session, sessionHandle: DocHandle
     const logSetButton = document.createElement('button');
     logSetButton.textContent = 'Log Set';
     logSetButton.addEventListener('click', () => {
-        logSet(getOrCreateExerciseDocUrl(gymLogHandle, exerciseNameInput.value, gymLog.userId), formElements, sessionHandle, gymLog.userId)
+        // Capture the current input
+        const setData = createSetDataFromForm(formElements, gymLog.userId)
+        if (!setData) {
+            return;
+        }
+        // This might trigger a re-render via adding a new exerciseUrl to the mainDoc.
+        const exerciseUrl = getOrCreateExerciseDocUrl(gymLogHandle, exerciseNameInput.value, gymLog.userId);
+        if (!exerciseUrl) {
+            return;
+        }
+        logSet(setData, exerciseUrl, sessionHandle)
     });
 
     form.append(logSetButton);
@@ -1557,11 +1591,7 @@ function formatPlannedSet(set: ExerciseSet): string {
     return parts.length > 0 ? parts.join(' × ') : 'No target specified';
 }
 
-function logSet(exerciseUrl: AutomergeUrl, formElements: SetLogFormElements, sessionHandle: DocHandle<Session>, userId: string): void {
-    if (!exerciseUrl) {
-        alert("Please enter an exercise name!");
-        return;
-    }
+function createSetDataFromForm(formElements: SetLogFormElements, userId: string): ExerciseSet | null {
 
     const weightValue = parseNumberInputValue(formElements.weight);
     const weightUnit = formElements.weightUnit.value;
@@ -1577,7 +1607,7 @@ function logSet(exerciseUrl: AutomergeUrl, formElements: SetLogFormElements, ses
 
     if (!weight && !reps && !duration) {
         alert("Enter at least weight, reps, or duration!");
-        return;
+        return null;
     }
 
     const setData: ExerciseSet = {
@@ -1590,15 +1620,20 @@ function logSet(exerciseUrl: AutomergeUrl, formElements: SetLogFormElements, ses
     if (reps) setData.reps = reps;
     if (duration) setData.duration_seconds = duration;
     if (notes) setData.notes = notes;
+    return setData;
+
+}
+
+function logSet(set: ExerciseSet, exerciseUrl: AutomergeUrl, sessionHandle: DocHandle<Session>): void {
 
     sessionHandle.change((d: Session) => {
         let exercise = d.exercises.find(ex => ex.docUrl === exerciseUrl);
         if (exercise) {
-            exercise.sets.push(setData);
+            exercise.sets.push(set);
         } else {
             d.exercises.push({
                 docUrl: exerciseUrl,
-                sets: [setData],
+                sets: [set],
                 notes: "",
             })
         }
@@ -1986,15 +2021,15 @@ async function replaceExerciseFromUrlPrompt(existingUrl: AutomergeUrl, existinEx
         alert(`Exercise URL: ${newUrl} is inaccessible.`)
         return;
     }
-        
+
     // Show warning and get confirmation
     const confirmed = confirm(
-    `Replace "${existinExerciseName}"?\n\n` +
-    `This will:\n` +
-    `• Replace this exercise in ALL your workouts and templates\n` +
-    `• Delete your current exercise settings and notes\n` +
-    `• Use the shared exercise going forward\n\n` +
-    `This cannot be undone. Continue?`);
+        `Replace "${existinExerciseName}"?\n\n` +
+        `This will:\n` +
+        `• Replace this exercise in ALL your workouts and templates\n` +
+        `• Delete your current exercise settings and notes\n` +
+        `• Use the shared exercise going forward\n\n` +
+        `This cannot be undone. Continue?`);
 
     if (!confirmed) return;
 
