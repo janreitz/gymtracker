@@ -2345,19 +2345,21 @@ function sessionV1ToSessionTemplate(session: SessionV1): SessionTemplate {
 async function migrateV1ToV2(handle: DocHandle<GymLog>, repo: Repo) {
   const gymLog = handle.doc();
 
-  gymLog.completedSessions.forEach(async (sessionUrl) => {
-    const sessionHandle = await repo.find<SessionV1>(sessionUrl);
-    sessionHandle.change((d: any) => {
-      updateObject(d, sessionV1ToCurrent(d as SessionV1));
-    });
-  });
+  await Promise.all([
+    ...gymLog.completedSessions.map(async (sessionUrl) => {
+      const sessionHandle = await repo.find<SessionV1>(sessionUrl);
+      sessionHandle.change((d: any) => {
+        updateObject(d, sessionV1ToCurrent(d as SessionV1));
+      });
+    }),
 
-  gymLog.sessionTemplates.forEach(async (sessionUrl) => {
-    const sessionHandle = await repo.find<SessionV1>(sessionUrl);
-    sessionHandle.change((d: any) => {
-      updateObject(d, sessionV1ToSessionTemplate(d as SessionV1));
-    });
-  });
+    ...gymLog.sessionTemplates.map(async (sessionUrl) => {
+      const sessionHandle = await repo.find<SessionV1>(sessionUrl);
+      sessionHandle.change((d: any) => {
+        updateObject(d, sessionV1ToSessionTemplate(d as SessionV1));
+      });
+    }),
+  ]);
 
   handle.change((d: GymLog) => {
     d.schemaVersion = 2;
