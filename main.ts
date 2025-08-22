@@ -129,12 +129,38 @@ interface ExerciseInfoCache {
 }
 let exerciseInfoCachesByDocUrl: Record<AutomergeUrl, ExerciseInfoCache>;
 
+// Use Immediately Invoked Function Expression to simulate function local static variables,
+// to avoid exposing currentRenderPromise and renderQueued globally
+const scheduleRender = (() => {
+    // The returned function holding references to these variables keeps them alive
+    let currentRenderPromise: Promise<void> | null = null;
+    let renderQueued = false;
+    
+    return function(schedulingCode: string = '') {
+        if (!currentRenderPromise) {
+            currentRenderPromise = render().finally(() => {
+                currentRenderPromise = null;
+                
+                if (renderQueued) {
+                    renderQueued = false;
+                    scheduleRender('queued render');
+                }
+            });
+        } else if (!renderQueued) {
+            renderQueued = true;
+            console.log(`Render queued (${schedulingCode})`);
+        } else {
+            console.log(`Render already queued (${schedulingCode})`);
+        }
+    };
+})();
+
 const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
 let maybeExistingMainDocUrl = localStorage.getItem(MAIN_DOC_URL_KEY);
 if (maybeExistingMainDocUrl && isValidAutomergeUrl(maybeExistingMainDocUrl)) {
     loadMainDocument(maybeExistingMainDocUrl)
 } else {
-    render();
+    scheduleRender();
 }
 
 async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
@@ -158,10 +184,10 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
                 const sessionHandle = await repo.find<Session>(doc.currentSessionUrl)
                 registerSession(sessionHandle);
             }
-            render();
+            scheduleRender();
         },
     );
-    render();
+    scheduleRender();
 }
 
 async function createMainDocument(username: string): Promise<void> {
@@ -177,13 +203,13 @@ async function createMainDocument(username: string): Promise<void> {
     });
     console.log('Created new main document:', mainDocHandle.url);
     registerMainDocument(mainDocHandle)
-    render();
+    scheduleRender();
 }
 
 function registerMainDocument(docHandle: DocHandle<GymLog>): void {
     docHandle.on('change', (_change: { doc: GymLog }) => {
         console.log('Main document changed, re-rendering');
-        render();
+        scheduleRender();
     });
     localStorage.setItem(MAIN_DOC_URL_KEY, docHandle.url);
 }
@@ -289,7 +315,7 @@ async function joinSessionFromUrlPrompt() {
 function registerSession(sessionHandle: DocHandle<Session>): void {
     sessionHandle.on('change', (_change: { doc: Session }) => {
         console.log('Session document changed, re-rendering');
-        render();
+        scheduleRender();
     });
 
     mainDocHandle!.change((d: GymLog) => {
@@ -1710,7 +1736,7 @@ function clearData(): void {
 
         activeSessionHandle = null;
         mainDocHandle = null;
-        render();
+        scheduleRender();
     }
 }
 
@@ -1727,7 +1753,7 @@ function createTemplate(): DocHandle<SessionTemplate> {
     });
     templateHandle.on('change', (_change: { doc: SessionTemplate }) => {
         console.log('Session template changed, re-rendering');
-        render();
+        scheduleRender();
     });
 
     mainDocHandle!.change((d: GymLog) => {
@@ -1740,9 +1766,9 @@ function edit(docHandle: DocHandle<Session | SessionTemplate | ExerciseDocument>
     editingDocHandle = docHandle;
     editingDocHandle.on('change', (_change: { doc: any }) => {
         console.log('Doc was edited, re-rendering');
-        render();
+        scheduleRender();
     });
-    render();
+    scheduleRender();
 }
 
 function removeSessionTemplate(url: AutomergeUrl) {
@@ -1760,7 +1786,7 @@ function removeExerciseDoc(url: AutomergeUrl) {
 
 function stopEditing(): void {
     editingDocHandle = null;
-    render();
+    scheduleRender();
 }
 
 async function renderTemplateList(gymLog: GymLog): Promise<HTMLDivElement> {
