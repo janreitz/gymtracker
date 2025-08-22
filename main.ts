@@ -285,6 +285,7 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
     return;
   }
 
+  localStorage.setItem(MAIN_DOC_URL_KEY, mainDocHandle.url);
   mainDocHandle.on('change', (_change: { doc: GymLog }) => {
     console.log('Main document changed, re-rendering');
     scheduleRender();
@@ -305,6 +306,7 @@ function createMainDocument(username: string) {
     activeSessionUrl: null,
     editingDocUrl: null,
   });
+  localStorage.setItem(MAIN_DOC_URL_KEY, mainDocHandle.url);
   console.log('Created new main document:', mainDocHandle.url);
   mainDocHandle.on('change', (_change: { doc: GymLog }) => {
     console.log('Main document changed, re-rendering');
