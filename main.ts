@@ -1114,7 +1114,7 @@ function renderParticipantsList(session: Session): HTMLSpanElement {
   return participantsList;
 }
 
-function renderSessionInfo(session: Session): HTMLDivElement {
+function renderSessionInfo(ctx: RenderContext, session: Session): HTMLDivElement {
   const sessionInfoDiv = document.createElement('div');
   sessionInfoDiv.className = 'info-container';
 
@@ -1122,6 +1122,13 @@ function renderSessionInfo(session: Session): HTMLDivElement {
   const startedAt = new Date(session.startedAt);
   startTimeSpan.className = 'info-item';
   startTimeSpan.textContent = `Started: ${startedAt.toLocaleString()}`;
+
+  if (session.template) {
+    const templateInfo = document.createElement('span');
+    templateInfo.className = 'info-item';
+    templateInfo.textContent = `From Template: ${ctx.templateCache[session.template].doc().name}`;
+    sessionInfoDiv.append(templateInfo);
+  }
 
   sessionInfoDiv.append(renderParticipantsList(session), startTimeSpan);
   return sessionInfoDiv;
@@ -1296,7 +1303,7 @@ function renderActiveSession(ctx: RenderContext) {
 
   // Create session info
   const session = activeSessionHandle.doc();
-  const sessionInfo = renderSessionInfo(session);
+  const sessionInfo = renderSessionInfo(ctx, session);
 
   // Create main content based on session type
   let mainContent: HTMLDivElement;
@@ -2042,7 +2049,7 @@ function renderDocListElement(
 
   let headerContent: HTMLDivElement;
   if (isSession(doc)) {
-    headerContent = renderSessionInfo(doc);
+    headerContent = renderSessionInfo(ctx, doc);
   } else {
     headerContent = document.createElement('div');
     headerContent.style.fontWeight = 'bold';
