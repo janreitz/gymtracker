@@ -717,7 +717,7 @@ function renderSessionEditor(
   const headerRow = createFormRow();
   const header = document.createElement('label');
   header.className = 'container-header';
-  header.textContent = 'Edit Plan';
+  header.textContent = isSessionTemplate(sessionDoc) ? 'Edit Plan: ' : 'Edit Session';
 
   headerRow.append(header);
 
