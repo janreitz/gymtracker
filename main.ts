@@ -160,54 +160,55 @@ async function createRenderContext(gymLogHandle: DocHandle<GymLog>): Promise<Ren
 
   const activeSession = activeSessionHandle ? activeSessionHandle.doc() : null;
 
-  // Lookup all ExerciseDocs
   const exerciseInfoCache: Record<AutomergeUrl, ExerciseInfoCache> = {};
-  await gymLog.exerciseLibrary.forEach(async (exerciseUrl) => {
-    try {
-      const handle = await repo.find<ExerciseDocument>(exerciseUrl);
-      const exerciseDoc = handle.doc();
-      exerciseInfoCache[exerciseUrl] = {
-        name: exerciseDoc.name,
-        handle: handle,
-        referencedBy: [],
-      };
-    } catch (error) {
-      console.warn('Failed to load ExerciseDocument:', exerciseUrl, error);
-    }
-  });
+  await Promise.all(
+    gymLog.exerciseLibrary.map(async (exerciseUrl) => {
+      try {
+        const handle = await repo.find<ExerciseDocument>(exerciseUrl);
+        const exerciseDoc = handle.doc();
+        exerciseInfoCache[exerciseUrl] = {
+          name: exerciseDoc.name,
+          handle: handle,
+          referencedBy: [],
+        };
+      } catch (error) {
+        console.warn('Failed to load ExerciseDocument:', exerciseUrl, error);
+      }
+    })
+  );
 
   const sessionCache: Record<AutomergeUrl, DocHandle<Session>> = {};
   const templateCache: Record<AutomergeUrl, DocHandle<SessionTemplate>> = {};
-
-  await gymLog.completedSessions.forEach(async (sessionUrl) => {
-    try {
-      const sessionHandle = await repo.find<Session>(sessionUrl);
-      sessionCache[sessionUrl] = sessionHandle;
-      sessionHandle
-        .doc()
-        .exercises.map((exercise) => exercise.docUrl)
-        .forEach((url) => {
-          exerciseInfoCache[url].referencedBy.push(sessionHandle.url);
-        });
-    } catch (error) {
-      console.warn('Failed to load session:', sessionUrl, error);
-    }
-  });
-
-  await gymLog.completedSessions.forEach(async (url) => {
-    try {
-      const handle = await repo.find<SessionTemplate>(url);
-      templateCache[url] = handle;
-      handle
-        .doc()
-        .exercises.map((exercise) => exercise.docUrl)
-        .forEach((url) => {
-          exerciseInfoCache[url].referencedBy.push(handle.url);
-        });
-    } catch (error) {
-      console.warn('Failed to load template:', url, error);
-    }
-  });
+  await Promise.all([
+    ...gymLog.completedSessions.map(async (sessionUrl) => {
+      try {
+        const sessionHandle = await repo.find<Session>(sessionUrl);
+        sessionCache[sessionUrl] = sessionHandle;
+        sessionHandle
+          .doc()
+          .exercises.map((exercise) => exercise.docUrl)
+          .forEach((url) => {
+            exerciseInfoCache[url].referencedBy.push(sessionHandle.url);
+          });
+      } catch (error) {
+        console.warn('Failed to load session:', sessionUrl, error);
+      }
+    }),
+    ...gymLog.sessionTemplates.map(async (url) => {
+      try {
+        const handle = await repo.find<SessionTemplate>(url);
+        templateCache[url] = handle;
+        handle
+          .doc()
+          .exercises.map((exercise) => exercise.docUrl)
+          .forEach((url) => {
+            exerciseInfoCache[url].referencedBy.push(handle.url);
+          });
+      } catch (error) {
+        console.warn('Failed to load template:', url, error);
+      }
+    }),
+  ]);
 
   return {
     gymLog: gymLog,
@@ -237,6 +238,27 @@ async function createRenderContext(gymLogHandle: DocHandle<GymLog>): Promise<Ren
       }
     })(),
   };
+}
+
+function recreateExerciseDatalist(ctx: RenderContext): void {
+  // Remove existing datalist if it exists
+  const existing = document.getElementById('exercise-suggestions');
+  if (existing) {
+    existing.remove();
+  }
+
+  // Create new datalist
+  const exerciseDatalist = document.createElement('datalist');
+  exerciseDatalist.id = 'exercise-suggestions';
+
+  Object.values(ctx.exerciseInfoCache).forEach((exerciseCache) => {
+    const option = document.createElement('option');
+    option.value = exerciseCache.name;
+    exerciseDatalist.appendChild(option);
+  });
+
+  // Append to app-content so it gets cleared on re-render
+  document.body.appendChild(exerciseDatalist);
 }
 
 // Use Immediately Invoked Function Expression to simulate function local static variables,
@@ -451,9 +473,9 @@ async function render(): Promise<void> {
 
   document.getElementById('app-content')!.style.display = 'block';
 
-  const ctx = await createRenderContext(mainDocHandle);
-
   // Update derived state
+  const ctx = await createRenderContext(mainDocHandle);
+  recreateExerciseDatalist(ctx);
 
   document.getElementById('current-user')!.textContent = ctx.gymLog.displayName;
 
@@ -591,7 +613,7 @@ function renderExerciseLibrary(ctx: RenderContext): HTMLDivElement {
   const topButtonRow = document.createElement('div');
   topButtonRow.className = 'top-button-row';
 
-  const exerciseNameInput = createExerciseNameInput(ctx);
+  const exerciseNameInput = createExerciseNameInput();
 
   const addExerciseBtn = document.createElement('button');
   addExerciseBtn.textContent = 'Add Exercise';
@@ -722,7 +744,7 @@ function renderSessionEditor(
 
   const addExerciseRow = createFormRow();
 
-  const exerciseNameInput = createExerciseNameInput(ctx);
+  const exerciseNameInput = createExerciseNameInput();
 
   const addExerciseBtn = document.createElement('button');
   addExerciseBtn.textContent = 'Add Exercise';
@@ -801,7 +823,7 @@ function renderExerciseDocumentEditor(
   header.textContent = 'Edit Exercise';
   headerRow.append(header);
 
-  const nameInput = createExerciseNameInput(ctx, doc.name);
+  const nameInput = createExerciseNameInput(doc.name);
   nameInput.addEventListener('blur', () => {
     handle.change((d: ExerciseDocument) => {
       d.name = nameInput.value;
@@ -832,23 +854,13 @@ function renderExerciseDocumentEditor(
   return editorDiv;
 }
 
-function createExerciseNameInput(ctx: RenderContext, value: string = ''): HTMLInputElement {
+function createExerciseNameInput(value: string = ''): HTMLInputElement {
   const nameInput = document.createElement('input');
   nameInput.type = 'text';
   nameInput.className = 'exercise-name-input';
-  nameInput.placeholder = 'Start typing exercise name...';
+  nameInput.placeholder = 'Start typing...';
   nameInput.value = value;
   nameInput.setAttribute('list', 'exercise-suggestions');
-
-  const exerciseDatalist = document.createElement('datalist');
-  exerciseDatalist.id = 'exercise-suggestions';
-  Object.values(ctx.exerciseInfoCache).forEach((exerciseCache) => {
-    const option = document.createElement('option');
-    option.value = exerciseCache.name;
-    exerciseDatalist.appendChild(option);
-  });
-
-  nameInput.appendChild(exerciseDatalist);
   return nameInput;
 }
 
@@ -908,7 +920,7 @@ function renderExerciseEditor(
   const exerciseDocHandle = ctx.exerciseInfoCache[exercise.docUrl]!.handle; // TODO handle non-existance
   const exerciseDoc = exerciseDocHandle.doc();
 
-  const nameInput = createExerciseNameInput(ctx, exerciseDoc.name);
+  const nameInput = createExerciseNameInput(exerciseDoc.name);
   nameInput.addEventListener('blur', () => {
     sessionHandle.change((d: Session | SessionTemplate) => {
       const exerciseUrl = getOrCreateExerciseDocUrl(ctx, nameInput.value);
@@ -1567,7 +1579,7 @@ function renderFreeFormSessionContent(
 ): HTMLDivElement {
   const contentDiv = document.createElement('div');
 
-  const exerciseNameInput = createExerciseNameInput(ctx);
+  const exerciseNameInput = createExerciseNameInput();
 
   contentDiv.append(createInputGroup('Exercise: ', [exerciseNameInput]));
 
