@@ -5,7 +5,7 @@ import { IndexedDBStorageAdapter } from '@automerge/automerge-repo-storage-index
 
 import Sortable from 'sortablejs';
 
-const CURRENT_SCHEMA_VERSION = 3;
+const CURRENT_SCHEMA_VERSION = 4;
 
 interface ExerciseSet {
   loggedAt?: string;
@@ -21,6 +21,7 @@ interface ExerciseSet {
 
 interface ExerciseDocument {
   name: string;
+  aliases: string[];
   notes: string;
   tags: string[];
   createdAt: string;
@@ -29,13 +30,9 @@ interface ExerciseDocument {
   lastEditedBy: string;
 }
 
-function isExerciseDoc(doc: any): doc is ExerciseDocument {
-  return 'notes' in doc;
-}
-
 interface Exercise {
+  name: string;
   sets: ExerciseSet[];
-  docUrl: AutomergeUrl;
   notes: string;
 }
 
@@ -82,7 +79,8 @@ interface GymLog {
   completedSessions: AutomergeUrl[];
   createdAt: string;
   sessionTemplates: AutomergeUrl[];
-  exerciseLibrary: AutomergeUrl[]; // User's exercise collection
+  exerciseLibrary: Record<string, ExerciseDocument>; // Identify exercises by name
+  editingExerciseName: string | null;
 }
 
 interface SetLogFormElements {
@@ -122,89 +120,45 @@ const repo = new Repo({
 
 let mainDocHandle: DocHandle<GymLog> | null = null;
 
-interface ExerciseInfoCache {
-  name: string;
-  handle: DocHandle<ExerciseDocument> | null;
-  referencedBy: AutomergeUrl[];
-}
-
 interface RenderContext {
   readonly gymLog: GymLog;
   readonly gymLogHandle: DocHandle<GymLog>;
-  readonly exerciseInfoCache: Record<AutomergeUrl, ExerciseInfoCache>;
   readonly sessionCache: Record<AutomergeUrl, DocHandle<Session>>;
   readonly templateCache: Record<AutomergeUrl, DocHandle<SessionTemplate>>;
   readonly activeSession: Session | null;
   readonly activeSessionHandle: DocHandle<Session> | null;
   readonly activeSessionTemplateHandle: DocHandle<SessionTemplate> | null;
-  readonly editingDocHandle: DocHandle<Session | SessionTemplate | ExerciseDocument> | null;
+  readonly editingDocHandle: DocHandle<Session | SessionTemplate> | null;
 }
 
 async function createRenderContext(gymLogHandle: DocHandle<GymLog>): Promise<RenderContext> {
   const gymLog: GymLog = gymLogHandle.doc();
-  const activeSessionHandle = await (async () => {
-    if (!gymLog.activeSessionUrl) {
-      return null;
-    }
 
-    let sessionHandle;
+  const activeSessionHandle = await (async () => {
+    if (!gymLog.activeSessionUrl) return null;
+
     try {
-      sessionHandle = await repo.find<Session>(gymLog.activeSessionUrl);
+      const sessionHandle = await repo.find<Session>(gymLog.activeSessionUrl);
+      sessionHandle.on('change', () => {
+        console.log('Session document changed, re-rendering');
+        scheduleRender();
+      });
+      return sessionHandle;
     } catch (error) {
       return null;
     }
-
-    sessionHandle.on('change', (_change: { doc: Session }) => {
-      console.log('Session document changed, re-rendering');
-      scheduleRender();
-    });
-
-    return sessionHandle;
   })();
 
   const activeSession = activeSessionHandle ? activeSessionHandle.doc() : null;
 
-  // First, load known exercises
-  const exerciseInfoCache: Record<AutomergeUrl, ExerciseInfoCache> = {};
-  await Promise.all(
-    gymLog.exerciseLibrary.map(async (exerciseUrl) => {
-      let infoCache: ExerciseInfoCache = {
-        name: '[Unavailable Exercise]',
-        handle: null,
-        referencedBy: [],
-      };
-      try {
-        const handle = await repo.find<ExerciseDocument>(exerciseUrl);
-        const exerciseDoc = handle.doc();
-        infoCache.name = exerciseDoc.name;
-        infoCache.handle = handle;
-      } catch (error) {
-        console.warn('Failed to load ExerciseDocument:', exerciseUrl, error);
-      }
-      exerciseInfoCache[exerciseUrl] = infoCache;
-    })
-  );
-
   const sessionCache: Record<AutomergeUrl, DocHandle<Session>> = {};
   const templateCache: Record<AutomergeUrl, DocHandle<SessionTemplate>> = {};
-  // Handle corrupted documents, where not all referenced ExerciseUrls are in exerciseLibrary
-  const missingExerciseUrls = new Set<AutomergeUrl>();
 
   await Promise.all([
     ...gymLog.completedSessions.map(async (sessionUrl) => {
       try {
         const sessionHandle = await repo.find<Session>(sessionUrl);
         sessionCache[sessionUrl] = sessionHandle;
-        sessionHandle
-          .doc()
-          .exercises.map((exercise) => exercise.docUrl)
-          .forEach((url) => {
-            if (url in exerciseInfoCache) {
-              exerciseInfoCache[url].referencedBy.push(sessionHandle.url);
-            } else {
-              missingExerciseUrls.add(url);
-            }
-          });
       } catch (error) {
         console.warn('Failed to load session:', sessionUrl, error);
       }
@@ -213,123 +167,49 @@ async function createRenderContext(gymLogHandle: DocHandle<GymLog>): Promise<Ren
       try {
         const handle = await repo.find<SessionTemplate>(url);
         templateCache[url] = handle;
-        handle
-          .doc()
-          .exercises.map((exercise) => exercise.docUrl)
-          .forEach((url) => {
-            if (url in exerciseInfoCache) {
-              exerciseInfoCache[url].referencedBy.push(handle.url);
-            } else {
-              missingExerciseUrls.add(url);
-            }
-          });
       } catch (error) {
         console.warn('Failed to load template:', url, error);
       }
     }),
   ]);
 
-  // Load missing exercises and add them to the library
-  if (missingExerciseUrls.size > 0) {
-    console.warn(
-      `Missing ${missingExerciseUrls.size} exercises, adding to library:`,
-      Array.from(missingExerciseUrls)
-    );
-
-    await Promise.all(
-      Array.from(missingExerciseUrls).map(async (exerciseUrl) => {
-        let infoCache: ExerciseInfoCache = {
-          name: '[Unavailable Exercise]',
-          handle: null,
-          referencedBy: [],
-        };
-        try {
-          const handle = await repo.find<ExerciseDocument>(exerciseUrl);
-          const exerciseDoc = handle.doc();
-          infoCache.name = exerciseDoc.name;
-          infoCache.handle = handle;
-        } catch (error) {
-          console.warn('Failed to load missing ExerciseDocument:', exerciseUrl, error);
-        }
-        exerciseInfoCache[exerciseUrl] = infoCache;
-      })
-    );
-
-    // Add missing exercises to the gym log
-    gymLogHandle.change((d: GymLog) => {
-      missingExerciseUrls.forEach((url) => {
-        if (!d.exerciseLibrary.includes(url)) {
-          d.exerciseLibrary.push(url);
-        }
-      });
-    });
-
-    // Now populate referencedBy for the newly loaded exercises
-    Object.values(sessionCache).forEach((sessionHandle) => {
-      sessionHandle.doc().exercises.forEach((exercise) => {
-        if (missingExerciseUrls.has(exercise.docUrl) && exercise.docUrl in exerciseInfoCache) {
-          exerciseInfoCache[exercise.docUrl].referencedBy.push(sessionHandle.url);
-        }
-      });
-    });
-
-    Object.values(templateCache).forEach((templateHandle) => {
-      templateHandle.doc().exercises.forEach((exercise) => {
-        if (missingExerciseUrls.has(exercise.docUrl) && exercise.docUrl in exerciseInfoCache) {
-          exerciseInfoCache[exercise.docUrl].referencedBy.push(templateHandle.url);
-        }
-      });
-    });
-  }
-
   return {
-    gymLog: gymLog,
-    gymLogHandle: gymLogHandle,
-    exerciseInfoCache: exerciseInfoCache,
-    sessionCache: sessionCache,
-    templateCache: templateCache,
-    activeSession: activeSession,
-    activeSessionHandle: activeSessionHandle,
+    gymLog,
+    gymLogHandle,
+    sessionCache,
+    templateCache,
+    activeSession,
+    activeSessionHandle,
     activeSessionTemplateHandle:
       activeSession && activeSession.template ? templateCache[activeSession.template] : null,
     editingDocHandle: await (async () => {
-      if (!gymLog.editingDocUrl) {
-        return null;
-      } else {
-        const editingHandle = await repo.find<Session | SessionTemplate | ExerciseDocument>(
-          gymLog.editingDocUrl
-        );
-        editingHandle.on(
-          'change',
-          (_change: { doc: Session | SessionTemplate | ExerciseDocument }) => {
-            console.log('Editing document changed, re-rendering');
-            scheduleRender();
-          }
-        );
-        return editingHandle;
-      }
+      if (!gymLog.editingDocUrl) return null;
+
+      const editingHandle = await repo.find<Session | SessionTemplate>(gymLog.editingDocUrl);
+      editingHandle.on('change', () => {
+        console.log('Editing document changed, re-rendering');
+        scheduleRender();
+      });
+      return editingHandle;
     })(),
   };
 }
 
 function recreateExerciseDatalist(ctx: RenderContext): void {
-  // Remove existing datalist if it exists
   const existing = document.getElementById('exercise-suggestions');
   if (existing) {
     existing.remove();
   }
 
-  // Create new datalist
   const exerciseDatalist = document.createElement('datalist');
   exerciseDatalist.id = 'exercise-suggestions';
 
-  Object.values(ctx.exerciseInfoCache).forEach((exerciseCache) => {
+  Object.keys(ctx.gymLog.exerciseLibrary).forEach((exerciseName) => {
     const option = document.createElement('option');
-    option.value = exerciseCache.name;
+    option.value = exerciseName;
     exerciseDatalist.appendChild(option);
   });
 
-  // Append to app-content so it gets cleared on re-render
   document.body.appendChild(exerciseDatalist);
 }
 
@@ -393,12 +273,13 @@ function createMainDocument(username: string) {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     completedSessions: [],
     sessionTemplates: [],
-    exerciseLibrary: [],
+    exerciseLibrary: {},
     userId: crypto.randomUUID(),
     displayName: username,
     createdAt: new Date().toISOString(),
     activeSessionUrl: null,
     editingDocUrl: null,
+    editingExerciseName: null,
   });
   localStorage.setItem(MAIN_DOC_URL_KEY, mainDocHandle.url);
   console.log('Created new main document:', mainDocHandle.url);
@@ -551,7 +432,7 @@ async function render(): Promise<void> {
   document.getElementById('user-setup')!.style.display = 'none';
   document.getElementById('main-menu-div')!.style.display = 'none';
   document.getElementById('active-session-div')!.style.display = 'none';
-  document.getElementById('template-editor')!.style.display = 'none';
+  document.getElementById('editor')!.style.display = 'none';
   document.getElementById('loading-screen')!.style.display = 'none';
   document.getElementById('app-content')!.style.display = 'none';
 
@@ -576,6 +457,12 @@ async function render(): Promise<void> {
   if (ctx.editingDocHandle) {
     const editingSession = ctx.editingDocHandle.doc();
     renderEditor(ctx, editingSession, ctx.editingDocHandle);
+  } else if (ctx.gymLog.editingExerciseName !== null) {
+    let editor = document.getElementById('editor') as HTMLDivElement;
+    editor.style.display = 'block';
+    editor.innerHTML = '';
+
+    editor.appendChild(renderExerciseDocumentEditor(ctx));
   } else if (ctx.activeSessionHandle) {
     renderActiveSession(ctx);
   } else {
@@ -712,18 +599,15 @@ function renderExerciseLibrary(ctx: RenderContext): HTMLDivElement {
   const addExerciseBtn = document.createElement('button');
   addExerciseBtn.textContent = 'Add Exercise';
   addExerciseBtn.onclick = () => {
-    getOrCreateExerciseDocUrl(ctx, exerciseNameInput.value);
+    getOrCreateExercise(ctx, exerciseNameInput.value);
   };
 
-  const loadButton = document.createElement('button');
-  loadButton.textContent = 'Load...';
-  loadButton.onclick = () => loadExerciseFromUrlPrompt();
-
-  topButtonRow.append(exerciseNameInput, addExerciseBtn, loadButton);
+  topButtonRow.append(exerciseNameInput, addExerciseBtn);
   container.append(header, topButtonRow);
 
   // Create details element for existing exercises
-  if (ctx.gymLog.exerciseLibrary.length > 0) {
+  const exerciseCount = Object.keys(ctx.gymLog.exerciseLibrary).length;
+  if (exerciseCount > 0) {
     const details = document.createElement('details');
     details.className = 'content-details';
 
@@ -742,7 +626,7 @@ function renderExerciseLibrary(ctx: RenderContext): HTMLDivElement {
 
     // Create summary
     const summary = document.createElement('summary');
-    summary.textContent = `${ctx.gymLog.exerciseLibrary.length} exercises`;
+    summary.textContent = `${exerciseCount} exercises`;
     details.append(summary);
     container.append(details);
   }
@@ -756,24 +640,18 @@ function createFormRow(): HTMLDivElement {
   return row;
 }
 
-function renderEditor<T extends Session | SessionTemplate | ExerciseDocument>(
+function renderEditor<T extends Session | SessionTemplate>(
   ctx: RenderContext,
   doc: T,
   handle: DocHandle<T>
 ) {
-  let templateEditor = document.getElementById('template-editor') as HTMLDivElement;
+  let templateEditor = document.getElementById('editor') as HTMLDivElement;
   templateEditor.style.display = 'block';
   templateEditor.innerHTML = '';
 
-  if (isExerciseDoc(doc)) {
-    templateEditor.appendChild(
-      renderExerciseDocumentEditor(ctx, doc, handle as DocHandle<ExerciseDocument>)
-    );
-  } else {
-    templateEditor.appendChild(
-      renderSessionEditor(ctx, doc, handle as DocHandle<Exclude<T, ExerciseDocument>>)
-    );
-  }
+  templateEditor.appendChild(
+    renderSessionEditor(ctx, doc, handle as DocHandle<Exclude<T, ExerciseDocument>>)
+  );
 }
 
 function renderSessionEditor(
@@ -843,12 +721,14 @@ function renderSessionEditor(
   const addExerciseBtn = document.createElement('button');
   addExerciseBtn.textContent = 'Add Exercise';
   addExerciseBtn.onclick = () => {
-    const exerciseUrl = getOrCreateExerciseDocUrl(ctx, exerciseNameInput.value);
-    if (exerciseUrl) {
-      addExercise(sessionHandle, {
-        docUrl: exerciseUrl,
-        sets: [{}],
-        notes: '',
+    const exercise = getOrCreateExercise(ctx, exerciseNameInput.value);
+    if (exercise) {
+      sessionHandle.change((d: Session | SessionTemplate) => {
+        d.exercises.push({
+          name: exercise.name,
+          sets: [{}],
+          notes: '',
+        });
       });
     }
   };
@@ -866,13 +746,19 @@ function renderSessionEditor(
   return editorDiv;
 }
 
-function createNotesSection(
-  doc: ExerciseDocument,
-  handle: DocHandle<ExerciseDocument>,
-  userId: string
-): HTMLDivElement {
+function createNotesSection(ctx: RenderContext): HTMLDivElement {
   const notesSection = document.createElement('div');
   notesSection.className = 'form-section';
+
+  const exerciseName = ctx.gymLog.editingExerciseName;
+  if (!exerciseName) {
+    console.error(
+      `Something went wrong, trying to render exerciseDocumentEditor while ctx.gymLog.editingExerciseName is null`
+    );
+    return notesSection;
+  }
+
+  const exercise = ctx.gymLog.exerciseLibrary[exerciseName];
 
   const notesLabel = document.createElement('label');
   notesLabel.textContent = 'Notes';
@@ -882,7 +768,7 @@ function createNotesSection(
   const notesTextarea = document.createElement('textarea') as HTMLTextAreaElement;
   notesTextarea.id = 'exercise-notes-input';
   notesTextarea.className = 'notes-textarea';
-  notesTextarea.value = doc.notes || '';
+  notesTextarea.value = exercise.notes || '';
   notesTextarea.placeholder = 'Add exercise notes, instructions, or tips...';
   notesTextarea.rows = 4;
 
@@ -893,10 +779,11 @@ function createNotesSection(
   });
 
   notesTextarea.addEventListener('blur', () => {
-    handle.change((d: ExerciseDocument) => {
-      d.notes = notesTextarea.value;
-      d.lastEditedAt = new Date().toISOString();
-      d.lastEditedBy = userId;
+    ctx.gymLogHandle.change((d: GymLog) => {
+      const exercise = d.exerciseLibrary[exerciseName];
+      exercise.notes = notesTextarea.value;
+      exercise.lastEditedAt = new Date().toISOString();
+      exercise.lastEditedBy = ctx.gymLog.userId;
     });
   });
 
@@ -904,12 +791,151 @@ function createNotesSection(
   return notesSection;
 }
 
-function renderExerciseDocumentEditor(
-  ctx: RenderContext,
-  doc: ExerciseDocument,
-  handle: DocHandle<ExerciseDocument>
-): HTMLDivElement {
+async function renameExercise(ctx: RenderContext, oldName: string, newName: string) {
+  if (!oldName.trim() || !newName.trim()) {
+    console.error('Exercise names cannot be empty');
+    return;
+  }
+
+  if (oldName === newName) {
+    return; // Nothing to do
+  }
+
+  if (!ctx.gymLog.exerciseLibrary[oldName]) {
+    console.error(`Exercise "${oldName}" does not exist`);
+    return;
+  }
+
+  // Check if target exercise already exists - offer merge
+  let isMergeOperation = false;
+  if (ctx.gymLog.exerciseLibrary[newName]) {
+    if (
+      !confirm(
+        `Exercise "${newName}" already exists.\n\n` +
+          `Choose OK to merge "${oldName}" into "${newName}":\n` +
+          `• All references to "${oldName}" will point to "${newName}"\n` +
+          `• "${oldName}" will be deleted\n` +
+          `• Notes and tags from both exercises will be combined\n\n` +
+          `Cancel to abort the operation.`
+      )
+    ) {
+      return; // User cancelled
+    }
+
+    isMergeOperation = true;
+  }
+
+  // 1. First, collect all document handles
+  const sessionHandles: DocHandle<Session>[] = [];
+  const templateHandles: DocHandle<SessionTemplate>[] = [];
+
+  const loadResults = await Promise.allSettled([
+    ...ctx.gymLog.completedSessions.map(async (sessionUrl) => {
+      const handle = await repo.find<Session>(sessionUrl);
+      sessionHandles.push(handle);
+      return handle;
+    }),
+
+    ...ctx.gymLog.sessionTemplates.map(async (templateUrl) => {
+      const handle = await repo.find<SessionTemplate>(templateUrl);
+      templateHandles.push(handle);
+      return handle;
+    }),
+
+    ...(ctx.activeSessionHandle ? [Promise.resolve(ctx.activeSessionHandle)] : []),
+  ]);
+
+  // Check for any loading failures
+  const failures = loadResults.filter((result) => result.status === 'rejected');
+  if (failures.length > 0) {
+    console.warn(`Failed to load ${failures.length} documents for rename operation`);
+    if (
+      !confirm(
+        `Failed to load ${failures.length} documents, those will not be included in rename operations. Do you still want to continue?`
+      )
+    ) {
+      return;
+    }
+  }
+
+  // 2. Apply all changes
+  ctx.gymLogHandle.change((d: GymLog) => {
+    if (isMergeOperation) {
+      // Merge operation: combine data from both exercises
+      const oldExercise = d.exerciseLibrary[oldName];
+      const existingExercise = d.exerciseLibrary[newName];
+
+      // Merge notes (if both exist, combine them)
+      if (oldExercise.notes.trim()) {
+        if (existingExercise.notes.trim()) {
+          existingExercise.notes = `${existingExercise.notes}\n\n--- Merged from "${oldName}" ---\n${oldExercise.notes}`;
+        } else {
+          existingExercise.notes = oldExercise.notes;
+        }
+      }
+
+      // Merge tags (combine and deduplicate)
+      existingExercise.tags = [...new Set([...existingExercise.tags, ...oldExercise.tags])];
+
+      // Merge aliases (add oldName as an alias, plus any existing aliases)
+      existingExercise.aliases = [
+        ...new Set([...existingExercise.aliases, ...oldExercise.aliases]),
+      ];
+
+      // Update metadata
+      existingExercise.lastEditedAt = new Date().toISOString();
+      existingExercise.lastEditedBy = ctx.gymLog.userId;
+
+      console.log(`Merged "${oldName}" into existing "${newName}"`);
+    } else {
+      // Regular rename operation
+      d.exerciseLibrary[newName] = JSON.parse(JSON.stringify(d.exerciseLibrary[oldName]));
+      d.exerciseLibrary[newName].name = newName;
+      d.exerciseLibrary[newName].lastEditedAt = new Date().toISOString();
+      d.exerciseLibrary[newName].lastEditedBy = ctx.gymLog.userId;
+
+      console.log(`Renamed "${oldName}" to "${newName}"`);
+    }
+
+    // Remove the old exercise
+    delete d.exerciseLibrary[oldName];
+    d.editingExerciseName = newName;
+  });
+
+  // Update all sessions
+  sessionHandles.forEach((sessionHandle) => {
+    sessionHandle.change((d: Session) => {
+      d.exercises.forEach((exercise) => {
+        if (exercise.name === oldName) {
+          exercise.name = newName;
+        }
+      });
+    });
+  });
+
+  // Update all templates
+  templateHandles.forEach((templateHandle) => {
+    templateHandle.change((d: SessionTemplate) => {
+      d.exercises.forEach((exercise) => {
+        if (exercise.name === oldName) {
+          exercise.name = newName;
+        }
+      });
+    });
+  });
+
+  console.log(`Successfully renamed exercise "${oldName}" to "${newName}"`);
+}
+
+function renderExerciseDocumentEditor(ctx: RenderContext): HTMLDivElement {
+  const exerciseName = ctx.gymLog.editingExerciseName;
   const editorDiv = document.createElement('div');
+  if (!exerciseName) {
+    console.error(
+      `Something went wrong, trying to render exerciseDocumentEditor while ctx.gymLog.editingExerciseName is null`
+    );
+    return editorDiv;
+  }
   // Create header
   const headerRow = createFormRow();
   const header = document.createElement('label');
@@ -917,13 +943,9 @@ function renderExerciseDocumentEditor(
   header.textContent = 'Edit Exercise';
   headerRow.append(header);
 
-  const nameInput = createExerciseNameInput(doc.name);
+  const nameInput = createExerciseNameInput(exerciseName);
   nameInput.addEventListener('blur', () => {
-    handle.change((d: ExerciseDocument) => {
-      d.name = nameInput.value;
-      d.lastEditedAt = new Date().toISOString();
-      d.lastEditedBy = ctx.gymLog.userId;
-    });
+    renameExercise(ctx, exerciseName, nameInput.value.trim());
   });
 
   headerRow.append(nameInput);
@@ -933,16 +955,20 @@ function renderExerciseDocumentEditor(
   const doneBtn = document.createElement('button');
   doneBtn.textContent = 'Done';
   doneBtn.className = 'ok-btn';
-  doneBtn.onclick = () => stopEditing(ctx);
+  doneBtn.onclick = () => {
+    ctx.gymLogHandle.change((d: GymLog) => {
+      d.editingExerciseName = null;
+    });
+  };
 
   doneRow.append(doneBtn);
 
   // Assemble the editor
   editorDiv.append(
     headerRow,
-    renderExerciseMetaData(doc),
-    createNotesSection(doc, handle, ctx.gymLog.userId),
-    renderTagsEditor(doc, handle, ctx.gymLog.userId),
+    renderExerciseMetaData(ctx.gymLog.exerciseLibrary[exerciseName]),
+    createNotesSection(ctx),
+    // renderTagsEditor(ctx),
     doneRow
   );
   return editorDiv;
@@ -958,41 +984,30 @@ function createExerciseNameInput(value: string = ''): HTMLInputElement {
   return nameInput;
 }
 
-function getExerciseName(ctx: RenderContext, url: AutomergeUrl): string {
-  return ctx.exerciseInfoCache[url].name;
-}
-
-function getOrCreateExerciseDocUrl(ctx: RenderContext, exerciseName: string): AutomergeUrl | null {
-  if (!exerciseName.trim()) {
-    alert('Please enter an exercise name!');
-    return null;
+function getOrCreateExercise(ctx: RenderContext, exerciseName: string): ExerciseDocument {
+  // Check if exercise already exists
+  if (exerciseName in ctx.gymLog.exerciseLibrary) {
+    return ctx.gymLog.exerciseLibrary[exerciseName];
   }
 
-  const maybeUrl = (Object.keys(ctx.exerciseInfoCache) as AutomergeUrl[]).find(
-    (url) => ctx.exerciseInfoCache[url].name == exerciseName
-  );
-
-  if (maybeUrl) {
-    return maybeUrl;
-  }
-
+  // Create new exercise inline
   const now = new Date().toISOString();
-
-  const newExerciseDocHandle = repo.create<ExerciseDocument>({
+  const newExercise: ExerciseDocument = {
     name: exerciseName,
+    aliases: [],
     createdAt: now,
     lastEditedAt: now,
     createdBy: ctx.gymLog.userId,
     lastEditedBy: ctx.gymLog.userId,
     notes: '',
     tags: [],
-  });
+  };
 
   ctx.gymLogHandle.change((d: GymLog) => {
-    d.exerciseLibrary.push(newExerciseDocHandle.url);
+    d.exerciseLibrary[exerciseName] = newExercise;
   });
 
-  return newExerciseDocHandle.url;
+  return newExercise;
 }
 
 function renderExerciseEditor(
@@ -1011,12 +1026,12 @@ function renderExerciseEditor(
   const nameLabel = document.createElement('label');
   nameLabel.textContent = 'Exercise Name:';
 
-  const nameInput = createExerciseNameInput(ctx.exerciseInfoCache[exercise.docUrl].name);
+  const nameInput = createExerciseNameInput(exercise.name);
   nameInput.addEventListener('blur', () => {
-    sessionHandle.change((d: Session | SessionTemplate) => {
-      const exerciseUrl = getOrCreateExerciseDocUrl(ctx, nameInput.value);
-      if (exerciseUrl) {
-        d.exercises[exerciseIndex].docUrl = exerciseUrl;
+    sessionHandle.change((session: Session | SessionTemplate) => {
+      const exercise = getOrCreateExercise(ctx, nameInput.value);
+      if (exercise) {
+        session.exercises[exerciseIndex].name = exercise.name;
       }
     });
   });
@@ -1151,12 +1166,6 @@ function renderSetEditor(
   return setDiv;
 }
 
-function addExercise(handle: DocHandle<Session | SessionTemplate>, exercise: Exercise): void {
-  handle.change((d: Session | SessionTemplate) => {
-    d.exercises.push(exercise);
-  });
-}
-
 function addSetToExercise(
   handle: DocHandle<Session | SessionTemplate>,
   exerciseIndex: number,
@@ -1191,7 +1200,11 @@ function renderSessionInfo(ctx: RenderContext, session: Session): HTMLDivElement
   if (session.template) {
     const templateInfo = document.createElement('span');
     templateInfo.className = 'info-item';
-    templateInfo.textContent = `From Template: ${ctx.templateCache[session.template].doc().name}`;
+    templateInfo.textContent = `From Template: ${
+      session.template in ctx.templateCache
+        ? ctx.templateCache[session.template].doc().name
+        : '[Removed]'
+    }`;
     sessionInfoDiv.append(templateInfo);
   }
 
@@ -1231,7 +1244,7 @@ function renderExerciseMetaData(exercise: ExerciseDocument): HTMLDivElement {
   return metadataDiv;
 }
 
-function renderExerciseInfo(exercise: ExerciseDocument): HTMLDivElement {
+function renderExerciseInfo(ctx: RenderContext, exercise: ExerciseDocument): HTMLDivElement {
   const exerciseInfoDiv = document.createElement('div');
   exerciseInfoDiv.className = 'info-container';
 
@@ -1243,6 +1256,10 @@ function renderExerciseInfo(exercise: ExerciseDocument): HTMLDivElement {
 
   const metaDataDiv = renderExerciseMetaData(exercise);
   metaDataDiv.appendChild(renderTags(exercise));
+
+  const usageStats = renderExerciseUsageStats(ctx, exercise.name);
+  metaDataDiv.appendChild(usageStats);
+
   exerciseInfoDiv.appendChild(metaDataDiv);
 
   if (exercise.notes && exercise.notes.trim()) {
@@ -1262,6 +1279,103 @@ function renderExerciseInfo(exercise: ExerciseDocument): HTMLDivElement {
     exerciseInfoDiv.appendChild(notesDiv);
   }
   return exerciseInfoDiv;
+}
+
+function renderExerciseUsageStats(ctx: RenderContext, exerciseName: string): HTMLDivElement {
+  const usageDiv = document.createElement('div');
+  usageDiv.className = 'exercise-usage-stats';
+
+  // Helper to check if exercise matches (including aliases)
+  const isMatchingExercise = (exercise: { name: string }) => {
+    if (exercise.name === exerciseName) return true;
+
+    // Check if this exercise name is an alias for the target exercise
+    const targetExercise = ctx.gymLog.exerciseLibrary[exerciseName];
+    if (targetExercise?.aliases?.includes(exercise.name)) return true;
+
+    return false;
+  };
+
+  // Count sessions
+  const sessionsWithExercise = Object.values(ctx.sessionCache).filter((handle) =>
+    handle.doc().exercises.some((exercise) => isMatchingExercise(exercise))
+  );
+
+  const sessionCount = sessionsWithExercise.length;
+
+  // Count templates
+  const templatesWithExercise = Object.values(ctx.templateCache).filter((handle) =>
+    handle.doc().exercises.some((exercise) => isMatchingExercise(exercise))
+  );
+
+  const templateCount = templatesWithExercise.length;
+
+  // Count total sets and get date range
+  const matchingExercises = Object.values(ctx.sessionCache)
+    .flatMap((handle) => ({
+      session: handle.doc(),
+      exercises: handle.doc().exercises.filter((exercise) => isMatchingExercise(exercise)),
+    }))
+    .filter((item) => item.exercises.length > 0);
+
+  const totalSets = matchingExercises
+    .flatMap((item) => item.exercises)
+    .reduce((total, exercise) => total + exercise.sets.length, 0);
+
+  // Find first and last usage dates
+  let firstUsed: Date | null = null;
+  let lastUsed: Date | null = null;
+
+  if (matchingExercises.length > 0) {
+    const sessionDates = matchingExercises.map((item) => new Date(item.session.startedAt));
+    firstUsed = new Date(Math.min(...sessionDates.map((d) => d.getTime())));
+    lastUsed = new Date(Math.max(...sessionDates.map((d) => d.getTime())));
+  }
+
+  // Render stats
+  const stats: string[] = [];
+
+  if (sessionCount > 0) {
+    stats.push(`${sessionCount} session${sessionCount === 1 ? '' : 's'}`);
+  }
+
+  if (templateCount > 0) {
+    stats.push(`${templateCount} template${templateCount === 1 ? '' : 's'}`);
+  }
+
+  if (totalSets > 0) {
+    stats.push(`${totalSets} total set${totalSets === 1 ? '' : 's'}`);
+  }
+
+  if (stats.length > 0) {
+    const usageSpan = document.createElement('span');
+    usageSpan.className = 'info-item exercise-usage';
+    usageSpan.textContent = `Used in: ${stats.join(', ')}`;
+    usageDiv.appendChild(usageSpan);
+
+    // Add date range if available
+    if (firstUsed && lastUsed) {
+      const dateSpan = document.createElement('span');
+      dateSpan.className = 'info-item exercise-date-range';
+
+      if (firstUsed.getTime() === lastUsed.getTime()) {
+        dateSpan.textContent = `Used on: ${firstUsed.toLocaleDateString()}`;
+      } else {
+        dateSpan.textContent = `Used from ${firstUsed.toLocaleDateString()} to ${lastUsed.toLocaleDateString()}`;
+      }
+
+      usageDiv.appendChild(dateSpan);
+    }
+  } else {
+    const unusedSpan = document.createElement('span');
+    unusedSpan.className = 'info-item exercise-unused';
+    unusedSpan.textContent = 'Not used in any workouts';
+    unusedSpan.style.color = '#666';
+    unusedSpan.style.fontStyle = 'italic';
+    usageDiv.appendChild(unusedSpan);
+  }
+
+  return usageDiv;
 }
 
 function renderTags(doc: ExerciseDocument): HTMLDivElement {
@@ -1401,20 +1515,16 @@ function renderTemplateBasedSessionContent(
   const exercisesContainer = document.createElement('div');
 
   template.exercises.forEach((exerciseTemplate) => {
-    const templateName = getExerciseName(ctx, exerciseTemplate.docUrl);
-
     const exerciseDiv = document.createElement('div');
     exerciseDiv.className = 'template-exercise-container';
     exerciseDiv.style.cssText =
       'margin: 20px 0; padding: 15px; border: 2px solid #ddd; border-radius: 8px; background: #f9f9f9;';
 
     const exerciseTitle = document.createElement('h3');
-    exerciseTitle.textContent = templateName;
+    exerciseTitle.textContent = exerciseTemplate.name;
     exerciseDiv.appendChild(exerciseTitle);
 
-    const completedExercise = session.exercises.find(
-      (ex) => getExerciseName(ctx, ex.docUrl) === templateName
-    );
+    const completedExercise = session.exercises.find((ex) => ex.name === exerciseTemplate.name);
     const completedSets = completedExercise?.sets || [];
 
     exerciseTemplate.sets.forEach((setTemplate, setIndex) => {
@@ -1430,7 +1540,7 @@ function renderTemplateBasedSessionContent(
         const setForm = createTemplateSetForm(
           ctx,
           setTemplate,
-          templateName,
+          exerciseTemplate.name,
           session,
           sessionHandle,
           ctx.gymLog.userId
@@ -1558,11 +1668,8 @@ function createTemplateSetForm(
         return;
       }
       // This might trigger a re-render via adding a new exerciseUrl to the mainDoc.
-      const exerciseUrl = getOrCreateExerciseDocUrl(ctx, exerciseName);
-      if (!exerciseUrl) {
-        return;
-      }
-      logSet(setData, exerciseUrl, sessionHandle);
+      const exercise = getOrCreateExercise(ctx, exerciseName);
+      logSet(setData, exercise.name, sessionHandle);
       // Re-render this section or mark as completed
       formContainer.style.display = 'none'; // Simple approach
     }
@@ -1706,11 +1813,8 @@ function renderFreeFormSessionContent(
       return;
     }
     // This might trigger a re-render via adding a new exerciseUrl to the mainDoc.
-    const exerciseUrl = getOrCreateExerciseDocUrl(ctx, exerciseNameInput.value);
-    if (!exerciseUrl) {
-      return;
-    }
-    logSet(setData, exerciseUrl, sessionHandle);
+    const exercise = getOrCreateExercise(ctx, exerciseNameInput.value);
+    logSet(setData, exercise.name, sessionHandle);
   });
 
   form.append(logSetButton);
@@ -1740,7 +1844,7 @@ function renderExerciseDisplay(
 
   const exerciseTitle = document.createElement('h3');
   exerciseTitle.className = 'container-header';
-  exerciseTitle.textContent = getExerciseName(ctx, exercise.docUrl);
+  exerciseTitle.textContent = exercise.name;
   exerciseDiv.appendChild(exerciseTitle);
 
   if (isSession(doc)) {
@@ -1872,18 +1976,14 @@ function createSetDataFromForm(
   return setData;
 }
 
-function logSet(
-  set: ExerciseSet,
-  exerciseUrl: AutomergeUrl,
-  sessionHandle: DocHandle<Session>
-): void {
-  sessionHandle.change((d: Session) => {
-    let exercise = d.exercises.find((ex) => ex.docUrl === exerciseUrl);
+function logSet(set: ExerciseSet, exerciseName: string, sessionHandle: DocHandle<Session>): void {
+  sessionHandle.change((session: Session) => {
+    let exercise = session.exercises.find((ex) => ex.name === exerciseName);
     if (exercise) {
       exercise.sets.push(set);
     } else {
-      d.exercises.push({
-        docUrl: exerciseUrl,
+      session.exercises.push({
+        name: exerciseName,
         sets: [set],
         notes: '',
       });
@@ -1916,13 +2016,6 @@ function serialize(ctx: RenderContext): string {
 
   debugInfo.sessionTemplates = Object.fromEntries(
     Object.values(ctx.templateCache).map((handle) => [handle.url, handle.doc()])
-  );
-
-  debugInfo.exerciseLibrary = Object.fromEntries(
-    Object.entries(ctx.exerciseInfoCache).map(([url, info]) => [
-      url,
-      info.handle ? info.handle.doc() : 'unavailable',
-    ])
   );
 
   debugInfo.activeSession = ctx.activeSession;
@@ -2029,34 +2122,12 @@ function renderExerciseList(ctx: RenderContext): HTMLDivElement {
   const contentListDiv = document.createElement('div');
   contentListDiv.id = 'content-list';
 
-  const exerciseUrls = Object.keys(ctx.exerciseInfoCache) as AutomergeUrl[];
-
   contentListDiv.append(
-    ...exerciseUrls
-      .sort((urlA, urlB) => {
-        const a = ctx.exerciseInfoCache[urlA];
-        const b = ctx.exerciseInfoCache[urlB];
-
-        const aAvailable = a.handle !== null;
-        const bAvailable = b.handle !== null;
-
-        // Primary sort: availability status
-        if (aAvailable !== bAvailable) {
-          return aAvailable ? -1 : 1; // Available exercises first
-        }
-
-        // Secondary sort: within same availability group
-        if (aAvailable) {
-          // Both available: sort by most recently edited
-          const aDate = new Date(a.handle!.doc().lastEditedAt).getTime();
-          const bDate = new Date(b.handle!.doc().lastEditedAt).getTime();
-          return bDate - aDate; // Newest first
-        } else {
-          // Both unavailable: sort alphabetically by name
-          return a.name.localeCompare(b.name);
-        }
+    ...Object.entries(ctx.gymLog.exerciseLibrary)
+      .sort(([nameA, _], [nameB, __]) => {
+        return nameA.localeCompare(nameB);
       })
-      .map((url) => renderExerciseListElement(ctx, url, ctx.exerciseInfoCache[url]))
+      .map(([_, exerciseDoc]) => renderExerciseListElement(ctx, exerciseDoc))
   );
 
   return contentListDiv;
@@ -2082,8 +2153,7 @@ function createShareButton(url: AutomergeUrl): HTMLButtonElement {
 
 function renderExerciseListElement(
   ctx: RenderContext,
-  exerciseUrl: AutomergeUrl,
-  exerciseInfo: ExerciseInfoCache
+  exerciseDoc: ExerciseDocument
 ): HTMLDivElement {
   const templateDiv = document.createElement('div');
   templateDiv.className = 'list-item';
@@ -2092,63 +2162,35 @@ function renderExerciseListElement(
   sessionHeader.className = 'item-header';
 
   let headerContent: HTMLDivElement;
-  if (exerciseInfo.handle !== null) {
-    // Available exercise - render normally
-    headerContent = renderExerciseInfo(exerciseInfo.handle.doc());
-  } else {
-    // Unavailable exercise - render minimal info
-    headerContent = renderUnavailableExerciseInfo(exerciseInfo);
-  }
+  headerContent = renderExerciseInfo(ctx, exerciseDoc);
 
   const buttonContainer = document.createElement('div');
   buttonContainer.className = 'item-actions';
 
-  const editButton = createEditButton(ctx, exerciseUrl);
-  const copyButton = createShareButton(exerciseUrl);
-
-  const replaceButton = document.createElement('button');
-  replaceButton.textContent = 'Replace...';
-  replaceButton.onclick = () => {
-    replaceExerciseFromUrlPrompt(ctx, exerciseUrl, exerciseInfo.name);
-  };
-
-  buttonContainer.append(editButton, copyButton, replaceButton);
-
-  if (ctx.exerciseInfoCache[exerciseUrl].referencedBy.length === 0) {
-    const removeButton = document.createElement('button');
-    removeButton.textContent = 'Remove';
-    removeButton.className = 'btn btn-danger';
-    removeButton.addEventListener('click', () => {
-      mainDocHandle?.change((d: GymLog) => {
-        d.exerciseLibrary = d.exerciseLibrary.filter((url) => url !== exerciseUrl);
-      });
+  const editButton = document.createElement('button');
+  editButton.textContent = 'Edit';
+  editButton.className = 'btn';
+  editButton.addEventListener('click', () => {
+    ctx.gymLogHandle.change((d: GymLog) => {
+      d.editingExerciseName = exerciseDoc.name;
     });
-    buttonContainer.append(removeButton);
-  }
+  });
+
+  buttonContainer.append(editButton);
+
+  const removeButton = document.createElement('button');
+  removeButton.textContent = 'Remove';
+  removeButton.className = 'btn btn-danger';
+  removeButton.addEventListener('click', () => {
+    mainDocHandle?.change((d: GymLog) => {
+      delete d.exerciseLibrary[exerciseDoc.name];
+    });
+  });
+  buttonContainer.append(removeButton);
 
   sessionHeader.append(headerContent, buttonContainer);
   templateDiv.append(sessionHeader);
   return templateDiv;
-}
-
-function renderUnavailableExerciseInfo(exerciseInfo: ExerciseInfoCache): HTMLDivElement {
-  const exerciseInfoDiv = document.createElement('div');
-  exerciseInfoDiv.className = 'info-container unavailable-exercise';
-
-  const nameHeader = document.createElement('h3');
-  nameHeader.className = 'exercise-name';
-  nameHeader.textContent = exerciseInfo.name;
-  nameHeader.style.color = '#666';
-  exerciseInfoDiv.append(nameHeader);
-
-  const statusDiv = document.createElement('div');
-  statusDiv.className = 'info-item';
-  statusDiv.textContent = 'Exercise is currently unavailable';
-  statusDiv.style.color = '#666';
-  statusDiv.style.fontStyle = 'italic';
-  exerciseInfoDiv.appendChild(statusDiv);
-
-  return exerciseInfoDiv;
 }
 
 function renderDocListElement(
@@ -2271,78 +2313,6 @@ function loadTemplateFromUrlPrompt() {
   });
 }
 
-function loadExerciseFromUrlPrompt() {
-  const maybeUrl = promptUrlInput('Enter Exercise URL', 'automerge:...');
-  if (!maybeUrl) {
-    return;
-  }
-
-  mainDocHandle!.change((d: GymLog) => {
-    if (!d.exerciseLibrary.includes(maybeUrl)) {
-      d.exerciseLibrary.push(maybeUrl);
-    }
-  });
-}
-
-async function replaceExerciseFromUrlPrompt(
-  ctx: RenderContext,
-  existingUrl: AutomergeUrl,
-  existinExerciseName: string
-) {
-  const newUrl = promptUrlInput('Enter Exercise URL', 'automerge:...');
-  if (!newUrl) {
-    return;
-  }
-
-  try {
-    // Validate new URL is accessible
-    await repo.find<ExerciseDocument>(newUrl);
-  } catch {
-    alert(`Exercise URL: ${newUrl} is inaccessible.`);
-    return;
-  }
-
-  // Show warning and get confirmation
-  const confirmed = confirm(
-    `Replace "${existinExerciseName}"?\n\n` +
-      `This will:\n` +
-      `• Replace this exercise in ALL your workouts and templates\n` +
-      `• Delete your current exercise settings and notes\n` +
-      `• Use the shared exercise going forward\n\n` +
-      `This cannot be undone. Continue?`
-  );
-
-  if (!confirmed) return;
-
-  ctx.exerciseInfoCache[existingUrl].referencedBy
-    .map((url) => {
-      if (url in ctx.sessionCache) {
-        return ctx.sessionCache[url];
-      } else if (url in ctx.templateCache) {
-        return ctx.templateCache[url];
-      } else {
-        return null;
-      }
-    })
-    .filter((handle) => handle !== null)
-    .forEach((handle) => {
-      handle.change((d: Session | SessionTemplate) => {
-        d.exercises.forEach((exercise) => {
-          if (exercise.docUrl == existingUrl) {
-            exercise.docUrl = newUrl;
-          }
-        });
-      });
-    });
-
-  mainDocHandle!.change((d: GymLog) => {
-    if (!d.exerciseLibrary.includes(newUrl)) {
-      const idx = d.exerciseLibrary.findIndex((url) => url == existingUrl);
-      d.exerciseLibrary[idx] = newUrl;
-    }
-  });
-}
-
 function copyToClipboard(
   data: string,
   successText: string,
@@ -2444,6 +2414,7 @@ type Migration = (mainDocHandle: DocHandle<any>, repo: Repo) => Promise<void>;
 const migrationFunctionsByVersion: Record<number, Migration> = {
   2: migrateV1ToV2,
   3: migrateV2ToV3,
+  4: migrateV3ToV4,
 };
 
 function isObject(value: any): value is Record<string, any> {
@@ -2557,7 +2528,7 @@ interface ExerciseV2 {
   notes?: string;
 }
 
-function gymlogV2ToV3(gymLog: GymLogV2, exerciseLibrary: AutomergeUrl[]): GymLog {
+function gymlogV2ToV3(gymLog: GymLogV2, exerciseLibrary: AutomergeUrl[]): GymLogV3 {
   return {
     schemaVersion: 3,
     userId: gymLog.userId,
@@ -2571,7 +2542,7 @@ function gymlogV2ToV3(gymLog: GymLogV2, exerciseLibrary: AutomergeUrl[]): GymLog
   };
 }
 
-function exerciseV2ToV3(exercise: ExerciseV2, exerciseDoc: AutomergeUrl): Exercise {
+function exerciseV2ToV3(exercise: ExerciseV2, exerciseDoc: AutomergeUrl): ExerciseV3 {
   return {
     sets: [...exercise.sets],
     notes: exercise.notes || '',
@@ -2582,12 +2553,6 @@ function exerciseV2ToV3(exercise: ExerciseV2, exerciseDoc: AutomergeUrl): Exerci
 async function migrateV2ToV3(handle: DocHandle<GymLogV2>, repo: Repo) {
   const gymLog = handle.doc();
 
-  let currentSession: Session | null = null;
-  if (gymLog.currentSessionUrl) {
-    const currentSessionHandle = await repo.find<Session>(gymLog.currentSessionUrl);
-    currentSession = currentSessionHandle.doc();
-  }
-
   const allUrls = [
     ...gymLog.completedSessions,
     ...gymLog.sessionTemplates,
@@ -2595,7 +2560,7 @@ async function migrateV2ToV3(handle: DocHandle<GymLogV2>, repo: Repo) {
   ];
 
   const now = new Date().toISOString();
-  const exerciseDocsByName: Record<string, DocHandle<ExerciseDocument>> = {};
+  const exerciseDocsByName: Record<string, DocHandle<ExerciseDocumentV3>> = {};
 
   await Promise.all(
     allUrls.map(async (sessionUrl) => {
@@ -2604,7 +2569,7 @@ async function migrateV2ToV3(handle: DocHandle<GymLogV2>, repo: Repo) {
         sessionHandle.change((session: Session | SessionTemplate) => {
           session.exercises.forEach((exercise: any) => {
             if (!(exercise.name in exerciseDocsByName)) {
-              exerciseDocsByName[exercise.name] = repo.create<ExerciseDocument>({
+              exerciseDocsByName[exercise.name] = repo.create<ExerciseDocumentV3>({
                 name: exercise.name,
                 createdAt: now,
                 lastEditedAt: now,
@@ -2632,4 +2597,261 @@ async function migrateV2ToV3(handle: DocHandle<GymLogV2>, repo: Repo) {
       )
     );
   });
+}
+
+// V3 -> V4
+// V3 interfaces (what we're migrating FROM)
+interface GymLogV3 {
+  schemaVersion: number;
+  userId: string;
+  displayName: string;
+  activeSessionUrl: AutomergeUrl | null;
+  editingDocUrl: AutomergeUrl | null;
+  completedSessions: AutomergeUrl[];
+  createdAt: string;
+  sessionTemplates: AutomergeUrl[];
+  exerciseLibrary: AutomergeUrl[]; // Array of exercise document URLs
+}
+
+interface ExerciseV3 {
+  sets: ExerciseSet[];
+  docUrl: AutomergeUrl; // Reference to exercise document
+  notes: string;
+}
+
+interface ExerciseDocumentV3 {
+  name: string;
+  notes: string;
+  tags: string[];
+  createdAt: string;
+  createdBy: string;
+  lastEditedAt: string;
+  lastEditedBy: string;
+}
+
+// Transformation functions
+function gymlogV3ToV4(gymLog: GymLogV3, exerciseLibrary: Record<string, ExerciseDocument>): GymLog {
+  return {
+    schemaVersion: 4,
+    userId: gymLog.userId,
+    displayName: gymLog.displayName,
+    activeSessionUrl: gymLog.activeSessionUrl,
+    editingDocUrl: gymLog.editingDocUrl,
+    completedSessions: gymLog.completedSessions,
+    createdAt: gymLog.createdAt,
+    sessionTemplates: gymLog.sessionTemplates,
+    exerciseLibrary: exerciseLibrary,
+    editingExerciseName: null,
+  };
+}
+
+function exerciseV3ToV4(exercise: ExerciseV3, exerciseName: string): Exercise {
+  return {
+    name: exerciseName,
+    sets: [...exercise.sets],
+    notes: exercise.notes || '',
+  };
+}
+
+async function migrateV3ToV4(handle: DocHandle<GymLogV3>, repo: Repo) {
+  const gymLog = handle.doc();
+
+  console.log(
+    'Migrating V3 to V4: Converting from separate exercise documents to inline exercises'
+  );
+
+  // First, load all exercise documents and create the inline library
+  const exerciseLibrary: Record<string, ExerciseDocument> = {};
+  const exerciseUrlToName: Map<AutomergeUrl, string> = new Map();
+
+  // Load all exercises and detect name conflicts
+  const loadedExercises: { url: AutomergeUrl; doc: ExerciseDocument | null }[] = [];
+
+  await Promise.all(
+    gymLog.exerciseLibrary.map(async (exerciseUrl) => {
+      try {
+        const exerciseHandle = await repo.find<ExerciseDocument>(exerciseUrl, {
+          allowableStates: ['ready', 'unavailable'],
+        });
+
+        if (exerciseHandle.isReady()) {
+          const exerciseDoc = exerciseHandle.doc();
+          loadedExercises.push({ url: exerciseUrl, doc: exerciseDoc });
+        } else {
+          // Handle unavailable exercise documents
+          const fallbackDoc: ExerciseDocument = {
+            name: `[Unavailable Exercise ${exerciseUrl.slice(-8)}]`,
+            createdAt: new Date().toISOString(),
+            lastEditedAt: new Date().toISOString(),
+            createdBy: gymLog.userId,
+            lastEditedBy: gymLog.userId,
+            notes: 'This exercise was unavailable during migration',
+            tags: ['migrated', 'unavailable'],
+            aliases: [],
+          };
+          loadedExercises.push({ url: exerciseUrl, doc: fallbackDoc });
+        }
+      } catch (error) {
+        console.warn('Failed to load exercise document during migration:', exerciseUrl, error);
+
+        // Create fallback exercise for completely failed loads
+        const fallbackDoc: ExerciseDocument = {
+          name: `[Failed Exercise ${exerciseUrl.slice(-8)}]`,
+          createdAt: new Date().toISOString(),
+          lastEditedAt: new Date().toISOString(),
+          createdBy: gymLog.userId,
+          lastEditedBy: gymLog.userId,
+          notes: 'This exercise failed to load during migration',
+          tags: ['migrated', 'failed'],
+          aliases: [],
+        };
+        loadedExercises.push({ url: exerciseUrl, doc: fallbackDoc });
+      }
+    })
+  );
+
+  // Group exercises by name to detect conflicts
+  const exercisesByName = new Map<string, { url: AutomergeUrl; doc: ExerciseDocument }[]>();
+
+  loadedExercises.forEach(({ url, doc }) => {
+    if (!doc) return;
+
+    const name = doc.name;
+    if (!exercisesByName.has(name)) {
+      exercisesByName.set(name, []);
+    }
+    exercisesByName.get(name)!.push({ url, doc });
+  });
+
+  // Resolve conflicts and build the exercise library
+  for (const [name, exercises] of exercisesByName) {
+    if (exercises.length === 1) {
+      // No conflict - use the exercise as-is
+      const { url, doc } = exercises[0];
+      exerciseLibrary[name] = {
+        ...doc,
+        aliases: doc.aliases || [],
+      };
+      exerciseUrlToName.set(url, name);
+    } else {
+      // Conflict detected - merge exercises
+      console.warn(
+        `Name conflict detected for "${name}" (${exercises.length} exercises). Merging...`
+      );
+
+      // Choose the "primary" exercise (most recently edited, or first created)
+      const sortedExercises = exercises.sort((a, b) => {
+        // Prefer most recently edited
+        const aTime = new Date(a.doc.lastEditedAt || a.doc.createdAt).getTime();
+        const bTime = new Date(b.doc.lastEditedAt || b.doc.createdAt).getTime();
+        return bTime - aTime;
+      });
+
+      const primaryExercise = sortedExercises[0];
+      const otherExercises = sortedExercises.slice(1);
+
+      // Create merged exercise
+      const mergedExercise: ExerciseDocument = {
+        ...primaryExercise.doc,
+        aliases: primaryExercise.doc.aliases || [],
+      };
+
+      // Merge data from other exercises
+      otherExercises.forEach(({ url, doc }) => {
+        // Add notes if they don't already exist or are different
+        if (doc.notes && doc.notes.trim() && doc.notes !== mergedExercise.notes) {
+          if (mergedExercise.notes && mergedExercise.notes.trim()) {
+            mergedExercise.notes += `\n\n--- Merged from duplicate exercise ---\n${doc.notes}`;
+          } else {
+            mergedExercise.notes = doc.notes;
+          }
+        }
+
+        // Merge tags
+        const newTags = doc.tags.filter((tag) => !mergedExercise.tags.includes(tag));
+        mergedExercise.tags.push(...newTags);
+
+        // Merge aliases
+        const newAliases = (doc.aliases || []).filter(
+          (alias) => !mergedExercise.aliases.includes(alias)
+        );
+        mergedExercise.aliases.push(...newAliases);
+      });
+
+      // Add a migration tag
+      if (!mergedExercise.tags.includes('merged-during-migration')) {
+        mergedExercise.tags.push('merged-during-migration');
+      }
+
+      // Update metadata
+      mergedExercise.lastEditedAt = new Date().toISOString();
+      mergedExercise.lastEditedBy = gymLog.userId;
+
+      // Store the merged exercise
+      exerciseLibrary[name] = mergedExercise;
+
+      // Map ALL URLs to this name
+      exercises.forEach(({ url }) => {
+        exerciseUrlToName.set(url, name);
+      });
+
+      console.log(`Merged ${exercises.length} exercises with name "${name}"`);
+    }
+  }
+
+  // Update all sessions and templates to use exercise names instead of URLs
+  const allDocumentUrls = [
+    ...gymLog.completedSessions,
+    ...gymLog.sessionTemplates,
+    ...(gymLog.activeSessionUrl ? [gymLog.activeSessionUrl] : []),
+  ];
+
+  await Promise.all(
+    allDocumentUrls.map(async (documentUrl) => {
+      try {
+        const documentHandle = await repo.find<Session | SessionTemplate>(documentUrl);
+        documentHandle.change((document: Session | SessionTemplate) => {
+          document.exercises.forEach((exercise: any) => {
+            const exerciseName = exerciseUrlToName.get(exercise.docUrl);
+            if (exerciseName) {
+              // Transform exercise from V3 to V4
+              updateObject(exercise, exerciseV3ToV4(exercise, exerciseName));
+            } else {
+              console.warn('Could not find exercise name for URL:', exercise.docUrl);
+              // Fallback: create exercise with URL as name
+              const fallbackName = `[Unknown Exercise ${exercise.docUrl.slice(-8)}]`;
+              updateObject(exercise, exerciseV3ToV4(exercise, fallbackName));
+
+              // Add to library if not already there
+              if (!exerciseLibrary[fallbackName]) {
+                exerciseLibrary[fallbackName] = {
+                  name: fallbackName,
+                  createdAt: new Date().toISOString(),
+                  lastEditedAt: new Date().toISOString(),
+                  createdBy: gymLog.userId,
+                  lastEditedBy: gymLog.userId,
+                  notes: 'This exercise was created during migration due to missing reference',
+                  tags: ['migrated', 'unknown'],
+                  aliases: [],
+                };
+              }
+            }
+          });
+        });
+      } catch (error) {
+        console.warn('Failed to update document during migration:', documentUrl, error);
+      }
+    })
+  );
+
+  // Finally, update the main gym log document
+  handle.change((d: any) => {
+    updateObject(d, gymlogV3ToV4(d as GymLogV3, exerciseLibrary));
+  });
+
+  console.log(
+    `Migration V3->V4 complete. Migrated ${
+      Object.keys(exerciseLibrary).length
+    } exercises from separate documents to inline format.`
+  );
 }
