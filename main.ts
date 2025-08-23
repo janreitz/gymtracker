@@ -124,7 +124,7 @@ let mainDocHandle: DocHandle<GymLog> | null = null;
 
 interface ExerciseInfoCache {
   name: string;
-  handle: DocHandle<ExerciseDocument>;
+  handle: DocHandle<ExerciseDocument> | null;
   referencedBy: AutomergeUrl[];
 }
 
@@ -164,25 +164,32 @@ async function createRenderContext(gymLogHandle: DocHandle<GymLog>): Promise<Ren
 
   const activeSession = activeSessionHandle ? activeSessionHandle.doc() : null;
 
+  // First, load known exercises
   const exerciseInfoCache: Record<AutomergeUrl, ExerciseInfoCache> = {};
   await Promise.all(
     gymLog.exerciseLibrary.map(async (exerciseUrl) => {
+      let infoCache: ExerciseInfoCache = {
+        name: '[Unavailable Exercise]',
+        handle: null,
+        referencedBy: [],
+      };
       try {
         const handle = await repo.find<ExerciseDocument>(exerciseUrl);
         const exerciseDoc = handle.doc();
-        exerciseInfoCache[exerciseUrl] = {
-          name: exerciseDoc.name,
-          handle: handle,
-          referencedBy: [],
-        };
+        infoCache.name = exerciseDoc.name;
+        infoCache.handle = handle;
       } catch (error) {
         console.warn('Failed to load ExerciseDocument:', exerciseUrl, error);
       }
+      exerciseInfoCache[exerciseUrl] = infoCache;
     })
   );
 
   const sessionCache: Record<AutomergeUrl, DocHandle<Session>> = {};
   const templateCache: Record<AutomergeUrl, DocHandle<SessionTemplate>> = {};
+  // Handle corrupted documents, where not all referenced ExerciseUrls are in exerciseLibrary
+  const missingExerciseUrls = new Set<AutomergeUrl>();
+
   await Promise.all([
     ...gymLog.completedSessions.map(async (sessionUrl) => {
       try {
@@ -192,7 +199,11 @@ async function createRenderContext(gymLogHandle: DocHandle<GymLog>): Promise<Ren
           .doc()
           .exercises.map((exercise) => exercise.docUrl)
           .forEach((url) => {
-            exerciseInfoCache[url].referencedBy.push(sessionHandle.url);
+            if (url in exerciseInfoCache) {
+              exerciseInfoCache[url].referencedBy.push(sessionHandle.url);
+            } else {
+              missingExerciseUrls.add(url);
+            }
           });
       } catch (error) {
         console.warn('Failed to load session:', sessionUrl, error);
@@ -206,13 +217,70 @@ async function createRenderContext(gymLogHandle: DocHandle<GymLog>): Promise<Ren
           .doc()
           .exercises.map((exercise) => exercise.docUrl)
           .forEach((url) => {
-            exerciseInfoCache[url].referencedBy.push(handle.url);
+            if (url in exerciseInfoCache) {
+              exerciseInfoCache[url].referencedBy.push(handle.url);
+            } else {
+              missingExerciseUrls.add(url);
+            }
           });
       } catch (error) {
         console.warn('Failed to load template:', url, error);
       }
     }),
   ]);
+
+  // Load missing exercises and add them to the library
+  if (missingExerciseUrls.size > 0) {
+    console.warn(
+      `Missing ${missingExerciseUrls.size} exercises, adding to library:`,
+      Array.from(missingExerciseUrls)
+    );
+
+    await Promise.all(
+      Array.from(missingExerciseUrls).map(async (exerciseUrl) => {
+        let infoCache: ExerciseInfoCache = {
+          name: '[Unavailable Exercise]',
+          handle: null,
+          referencedBy: [],
+        };
+        try {
+          const handle = await repo.find<ExerciseDocument>(exerciseUrl);
+          const exerciseDoc = handle.doc();
+          infoCache.name = exerciseDoc.name;
+          infoCache.handle = handle;
+        } catch (error) {
+          console.warn('Failed to load missing ExerciseDocument:', exerciseUrl, error);
+        }
+        exerciseInfoCache[exerciseUrl] = infoCache;
+      })
+    );
+
+    // Add missing exercises to the gym log
+    gymLogHandle.change((d: GymLog) => {
+      missingExerciseUrls.forEach((url) => {
+        if (!d.exerciseLibrary.includes(url)) {
+          d.exerciseLibrary.push(url);
+        }
+      });
+    });
+
+    // Now populate referencedBy for the newly loaded exercises
+    Object.values(sessionCache).forEach((sessionHandle) => {
+      sessionHandle.doc().exercises.forEach((exercise) => {
+        if (missingExerciseUrls.has(exercise.docUrl) && exercise.docUrl in exerciseInfoCache) {
+          exerciseInfoCache[exercise.docUrl].referencedBy.push(sessionHandle.url);
+        }
+      });
+    });
+
+    Object.values(templateCache).forEach((templateHandle) => {
+      templateHandle.doc().exercises.forEach((exercise) => {
+        if (missingExerciseUrls.has(exercise.docUrl) && exercise.docUrl in exerciseInfoCache) {
+          exerciseInfoCache[exercise.docUrl].referencedBy.push(templateHandle.url);
+        }
+      });
+    });
+  }
 
   return {
     gymLog: gymLog,
@@ -943,10 +1011,7 @@ function renderExerciseEditor(
   const nameLabel = document.createElement('label');
   nameLabel.textContent = 'Exercise Name:';
 
-  const exerciseDocHandle = ctx.exerciseInfoCache[exercise.docUrl]!.handle; // TODO handle non-existance
-  const exerciseDoc = exerciseDocHandle.doc();
-
-  const nameInput = createExerciseNameInput(exerciseDoc.name);
+  const nameInput = createExerciseNameInput(ctx.exerciseInfoCache[exercise.docUrl].name);
   nameInput.addEventListener('blur', () => {
     sessionHandle.change((d: Session | SessionTemplate) => {
       const exerciseUrl = getOrCreateExerciseDocUrl(ctx, nameInput.value);
@@ -1854,7 +1919,10 @@ function serialize(ctx: RenderContext): string {
   );
 
   debugInfo.exerciseLibrary = Object.fromEntries(
-    Object.values(ctx.exerciseInfoCache).map((info) => [info.handle.url, info.handle.doc()])
+    Object.entries(ctx.exerciseInfoCache).map(([url, info]) => [
+      url,
+      info.handle ? info.handle.doc() : 'unavailable',
+    ])
   );
 
   debugInfo.activeSession = ctx.activeSession;
@@ -1961,15 +2029,34 @@ function renderExerciseList(ctx: RenderContext): HTMLDivElement {
   const contentListDiv = document.createElement('div');
   contentListDiv.id = 'content-list';
 
+  const exerciseUrls = Object.keys(ctx.exerciseInfoCache) as AutomergeUrl[];
+
   contentListDiv.append(
-    ...Object.values(ctx.exerciseInfoCache)
-      .sort((a, b) => {
-        return (
-          new Date(b.handle.doc().lastEditedAt).getTime() -
-          new Date(a.handle.doc().lastEditedAt).getTime()
-        );
+    ...exerciseUrls
+      .sort((urlA, urlB) => {
+        const a = ctx.exerciseInfoCache[urlA];
+        const b = ctx.exerciseInfoCache[urlB];
+
+        const aAvailable = a.handle !== null;
+        const bAvailable = b.handle !== null;
+
+        // Primary sort: availability status
+        if (aAvailable !== bAvailable) {
+          return aAvailable ? -1 : 1; // Available exercises first
+        }
+
+        // Secondary sort: within same availability group
+        if (aAvailable) {
+          // Both available: sort by most recently edited
+          const aDate = new Date(a.handle!.doc().lastEditedAt).getTime();
+          const bDate = new Date(b.handle!.doc().lastEditedAt).getTime();
+          return bDate - aDate; // Newest first
+        } else {
+          // Both unavailable: sort alphabetically by name
+          return a.name.localeCompare(b.name);
+        }
       })
-      .map((info) => renderExerciseListElement(ctx, info.handle))
+      .map((url) => renderExerciseListElement(ctx, url, ctx.exerciseInfoCache[url]))
   );
 
   return contentListDiv;
@@ -1995,7 +2082,8 @@ function createShareButton(url: AutomergeUrl): HTMLButtonElement {
 
 function renderExerciseListElement(
   ctx: RenderContext,
-  handle: DocHandle<ExerciseDocument>
+  exerciseUrl: AutomergeUrl,
+  exerciseInfo: ExerciseInfoCache
 ): HTMLDivElement {
   const templateDiv = document.createElement('div');
   templateDiv.className = 'list-item';
@@ -2003,29 +2091,36 @@ function renderExerciseListElement(
   const sessionHeader = document.createElement('div');
   sessionHeader.className = 'item-header';
 
-  const headerContent = renderExerciseInfo(handle.doc());
+  let headerContent: HTMLDivElement;
+  if (exerciseInfo.handle !== null) {
+    // Available exercise - render normally
+    headerContent = renderExerciseInfo(exerciseInfo.handle.doc());
+  } else {
+    // Unavailable exercise - render minimal info
+    headerContent = renderUnavailableExerciseInfo(exerciseInfo);
+  }
 
   const buttonContainer = document.createElement('div');
   buttonContainer.className = 'item-actions';
 
-  const editButton = createEditButton(ctx, handle.url);
-  const copyButton = createShareButton(handle.url);
+  const editButton = createEditButton(ctx, exerciseUrl);
+  const copyButton = createShareButton(exerciseUrl);
 
   const replaceButton = document.createElement('button');
   replaceButton.textContent = 'Replace...';
   replaceButton.onclick = () => {
-    replaceExerciseFromUrlPrompt(ctx, handle.url, handle.doc().name);
+    replaceExerciseFromUrlPrompt(ctx, exerciseUrl, exerciseInfo.name);
   };
 
   buttonContainer.append(editButton, copyButton, replaceButton);
 
-  if (ctx.exerciseInfoCache[handle.url].referencedBy.length === 0) {
+  if (ctx.exerciseInfoCache[exerciseUrl].referencedBy.length === 0) {
     const removeButton = document.createElement('button');
     removeButton.textContent = 'Remove';
     removeButton.className = 'btn btn-danger';
     removeButton.addEventListener('click', () => {
       mainDocHandle?.change((d: GymLog) => {
-        d.exerciseLibrary = d.exerciseLibrary.filter((exerciseUrl) => exerciseUrl !== handle.url);
+        d.exerciseLibrary = d.exerciseLibrary.filter((url) => url !== exerciseUrl);
       });
     });
     buttonContainer.append(removeButton);
@@ -2034,6 +2129,26 @@ function renderExerciseListElement(
   sessionHeader.append(headerContent, buttonContainer);
   templateDiv.append(sessionHeader);
   return templateDiv;
+}
+
+function renderUnavailableExerciseInfo(exerciseInfo: ExerciseInfoCache): HTMLDivElement {
+  const exerciseInfoDiv = document.createElement('div');
+  exerciseInfoDiv.className = 'info-container unavailable-exercise';
+
+  const nameHeader = document.createElement('h3');
+  nameHeader.className = 'exercise-name';
+  nameHeader.textContent = exerciseInfo.name;
+  nameHeader.style.color = '#666';
+  exerciseInfoDiv.append(nameHeader);
+
+  const statusDiv = document.createElement('div');
+  statusDiv.className = 'info-item';
+  statusDiv.textContent = 'Exercise is currently unavailable';
+  statusDiv.style.color = '#666';
+  statusDiv.style.fontStyle = 'italic';
+  exerciseInfoDiv.appendChild(statusDiv);
+
+  return exerciseInfoDiv;
 }
 
 function renderDocListElement(
