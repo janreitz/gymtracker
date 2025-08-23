@@ -550,7 +550,7 @@ function renderTemplateContainer(ctx: RenderContext): HTMLDivElement {
 
   const loadButton = document.createElement('button');
   loadButton.textContent = 'Load...';
-  loadButton.onclick = () => loadTemplateFromUrlPrompt();
+  loadButton.onclick = () => loadTemplateFromUrlPrompt(ctx);
 
   topButtonRow.append(createButton, loadButton);
   container.append(header, topButtonRow);
@@ -2300,17 +2300,161 @@ function promptUrlInput(text: string, placeholder: string): AutomergeUrl | null 
   return url;
 }
 
-function loadTemplateFromUrlPrompt() {
+function unique<T>(array: T[]): T[] {
+  return Array.from(new Set(array));
+}
+
+async function loadTemplateFromUrlPrompt(ctx: RenderContext) {
   const maybeUrl = promptUrlInput('Enter Plan URL', 'automerge:...');
   if (!maybeUrl) {
     return;
   }
 
+  if (maybeUrl in ctx.templateCache) {
+    console.log('Loaded template already exists');
+    return;
+  }
+
+  let templateHandle;
+  try {
+    templateHandle = await repo.find<SessionTemplate>(maybeUrl);
+  } catch (error) {
+    console.error('Failed to import template:', error);
+    alert('Failed to load template. Please check the URL and try again.');
+    return;
+  }
+  const template = templateHandle.doc();
+  const templateExerciseNames = unique(template.exercises.map((e) => e.name));
+
+  const knownPrimaryExerciseNames = Object.keys(ctx.gymLog.exerciseLibrary);
+  const knownExerciseAliases = Object.values(ctx.gymLog.exerciseLibrary).flatMap(
+    (ex) => ex.aliases
+  );
+
+  const knownExerciseNames = new Set([...knownPrimaryExerciseNames, ...knownExerciseAliases]);
+  const unknownTemplateExerciseNames = templateExerciseNames.filter(
+    (name) => !knownExerciseNames.has(name)
+  );
+
+  const commands: CommandAliasOrCreate[] = unknownTemplateExerciseNames
+    .map((unknownName) => {
+      return (
+        knownPrimaryExerciseNames
+          .map((knownName): PotentialMatch => {
+            return {
+              similarity: calculateSimilarity(unknownName, knownName),
+              potentialMatch: knownName,
+              name: unknownName,
+            };
+          })
+          // Filter out bad matches
+          .filter((obj) => obj.similarity > 0.5)
+          // Sort and choose top matches
+          .sort((a, b) => b.similarity - a.similarity)
+          .slice(0, 3)
+      );
+    })
+    // Filter out empty matches
+    .filter((matches) => matches.length > 0)
+    // Get user input
+    .map((topMatches) => {
+      return promptForAliasOrCreate(topMatches);
+    });
+
+  const now = new Date().toISOString();
+  // Add template to library
   mainDocHandle!.change((d: GymLog) => {
-    if (!d.sessionTemplates.includes(maybeUrl)) {
-      d.sessionTemplates.push(maybeUrl);
-    }
+    d.sessionTemplates.push(maybeUrl);
+
+    commands.forEach((cmd) => {
+      if (cmd.aliasFor) {
+        d.exerciseLibrary[cmd.aliasFor].aliases.push(cmd.name);
+      } else {
+        d.exerciseLibrary[cmd.name] = {
+          name: cmd.name,
+          aliases: [],
+          notes: '',
+          tags: [],
+          createdAt: now,
+          createdBy: d.userId,
+          lastEditedAt: now,
+          lastEditedBy: d.userId,
+        };
+      }
+    });
   });
+
+  console.log(`Successfully imported template "${template.name}"`);
+}
+
+interface PotentialMatch {
+  similarity: number;
+  name: string;
+  potentialMatch: string;
+}
+
+interface CommandAliasOrCreate {
+  name: string;
+  aliasFor?: string; // If not alias, create
+}
+
+function promptForAliasOrCreate(topMatches: PotentialMatch[]): CommandAliasOrCreate {
+  const unknownName = topMatches[0].name; // They all have the same name
+
+  let message = `Template contains "${unknownName}" which is not in your library.\n\n`;
+  message += `Similar exercises found:\n`;
+  topMatches.forEach((match, index) => {
+    message += `${index + 1}. "${match.potentialMatch}" (${Math.round(
+      match.similarity * 100
+    )}% similar)\n`;
+  });
+  message += `\nWhat would you like to do?\n`;
+  message += `• Press 1-${topMatches.length} to add as alias to that exercise\n`;
+  message += `• Press 0 to create new exercise`;
+
+  const userInput = prompt(message);
+
+  if (userInput === '0' || userInput === null) {
+    return { name: unknownName }; // Create new
+  }
+
+  const choice = parseInt(userInput) - 1;
+  if (choice >= 0 && choice < topMatches.length) {
+    return {
+      name: unknownName,
+      aliasFor: topMatches[choice].potentialMatch,
+    };
+  }
+
+  return { name: unknownName }; // Default to create new
+}
+
+function normalizeExerciseName(name: string): string {
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s]/g, '') // Remove special characters
+    .replace(/\s+/g, ' '); // Normalize whitespace
+}
+
+function calculateSimilarity(name1: string, name2: string): number {
+  const norm1 = normalizeExerciseName(name1);
+  const norm2 = normalizeExerciseName(name2);
+
+  // Simple similarity: check if one contains the other
+  if (norm1 === norm2) return 1.0;
+  if (norm1.includes(norm2) || norm2.includes(norm1)) return 0.8;
+
+  // Check for common words
+  const words1 = norm1.split(' ');
+  const words2 = norm2.split(' ');
+  const commonWords = words1.filter((word) => words2.includes(word));
+
+  if (commonWords.length > 0) {
+    return commonWords.length / Math.max(words1.length, words2.length);
+  }
+
+  return 0;
 }
 
 function copyToClipboard(
