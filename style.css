@@ -529,14 +529,23 @@ button:active {
     cursor: pointer;
 }
 
-.set-drag-handle, .exercise-drag-handle {
+.drag-handle {
+    cursor: grab;
+    user-select: none;
+}
+
+.drag-handle:active {
+    cursor: grabbing;
+}
+
+.exercise-drag-handle {
     position: absolute;
     right: 0.5rem;
     width: 1.5rem;
     height: 1.5rem;
-    background: #f1f1f1; /* Light gray background */
+    background: #f1f1f1;
     font-size: 0.875rem;
-    color: #414141; /* Gray text */
+    color: #414141;
     cursor: grab;
     display: flex;
     align-items: center;
@@ -550,12 +559,6 @@ button:active {
     padding: 0;
     margin: 0;
     user-select: none;
-}
-
-/* Set-specific positioning (keep current behavior) */
-.set-drag-handle {
-    top: 50%;
-    transform: translateY(-50%);
 }
 
 /* Exercise-specific positioning */
@@ -573,13 +576,13 @@ button:active {
 }
 }
 
-.set-drag-handle:hover, .exercise-drag-handle:hover {
+.drag-handle:hover, .exercise-drag-handle:hover {
     background: #e5e7eb;
     border-color: #d1d5db;
     color: #4b5563;
 }
 
-.set-drag-handle:active, .exercise-drag-handle:active {
+.drag-handle:active, .exercise-drag-handle:active {
     cursor: grabbing;
     background: #d1d5db;
     border-color: #9ca3af;
@@ -732,57 +735,16 @@ button:active {
     font-style: italic;
 }
 
-.set-summary .edit-btn {
-    /* Positioning */
-    position: absolute;
-    right: 4.5rem;
-    top: 50%;
-    transform: translateY(-50%);
-    /* Sizing */
-    width: 1.5rem;
-    height: 1.5rem;
-    min-width: auto;
-    min-height: auto;
-    padding: 0;
-    margin: 0;
-    /* Styling */
-    font-size: 0.875rem;
-    font-weight: bold;
-    cursor: pointer;
-    background: #f1f1f1;
-    border-radius: 0.1875rem;
-    transition: all 0.2s ease;
-
-}
-
-.set-summary .edit-btn:hover {
-    background: #f3f4f6;
-    border-color: #d1d5db;
-}
 
 .done-btn {
-    padding: 4px 8px;
-    border-radius: 4px;
-    background: #28a745;
-    color: #FFF;
-    font-size: 16px;
-    font-weight:bolder;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    min-width: auto;
-    min-height: auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 2rem;
-    height: 2rem;
-    position: absolute;
-    bottom: 0.5rem;
-    right: 0.5rem;
+    background: #d1fae5 !important;
+    border-color: #10b981 !important;
+    color: #065f46 !important;
 }
 
 .done-btn:hover {
-    background: #28a745;
+    background: #a7f3d0 !important;
+    border-color: #059669 !important;
 }
 
 /* Mobile responsive for set summary */
@@ -849,11 +811,34 @@ button:active {
     font-size: 16px;
 }
 
-/* Compact Button Styles */
-.compact-btn {
+/* Compact Button Row */
+.compact-button-row {
     position: absolute;
     top: 0.5rem;
+    right: 0.5rem;
+    display: flex;
+    gap: 0.5rem;
+}
 
+/* Override positioning for buttons within the row */
+.compact-button-row .close-btn,
+.set-button-row .close-btn {
+    position: static;
+    top: auto;
+    right: auto;
+}
+
+/* Set Button Row */
+.set-button-row {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    display: flex;
+    gap: 0.5rem;
+}
+
+/* Compact Button Styles */
+.compact-btn {
     width: 1.5rem;
     height: 1.5rem;
     min-width: auto;
@@ -889,15 +874,7 @@ button:active {
     border-color: #059669;
 }
 
-.share-btn:hover {
-    background: #e0f2fe;
-    border-color: #0369a1;
-}
 
-.list-close-btn {
-    top: 0.5rem;
-    transform: none;
-}
 
 /* Compact Session Info Layout */
 .session-info-compact {
@@ -937,7 +914,7 @@ button:active {
 /* Mobile responsive for compact lists */
 @media (max-width: 768px) {
     .item-header-wrapper {
-        padding-right: 8rem; /* Less space needed for smaller buttons */
+        padding-right: 6rem; /* Less space needed with better spacing */
     }
     
     .compact-btn {

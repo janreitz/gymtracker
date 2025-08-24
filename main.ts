@@ -1129,9 +1129,13 @@ function renderSetSummary(
     notesDiv.textContent = set.notes;
   }
   
+  // Create button row
+  const buttonRow = document.createElement('div');
+  buttonRow.className = 'set-button-row';
+
   // Edit button
   const editBtn = document.createElement('button');
-  editBtn.className = 'edit-btn';
+  editBtn.className = 'compact-btn';
   editBtn.textContent = '✏️';
   editBtn.title = 'Edit set';
   editBtn.onclick = (e) => {
@@ -1153,13 +1157,16 @@ function renderSetSummary(
   
   // Drag handle
   const dragHandle = document.createElement('div');
-  dragHandle.className = 'set-drag-handle';
+  dragHandle.className = 'compact-btn drag-handle';
   dragHandle.textContent = '⋮';
+  dragHandle.title = 'Drag to reorder';
   
+  buttonRow.append(editBtn, removeSetBtn, dragHandle);
+
   if (notesDiv) {
-    summaryDiv.append(summarySpan, notesDiv, editBtn, removeSetBtn, dragHandle);
+    summaryDiv.append(summarySpan, notesDiv, buttonRow);
   } else {
-    summaryDiv.append(summarySpan, editBtn, removeSetBtn, dragHandle);
+    summaryDiv.append(summarySpan, buttonRow);
   }
   return summaryDiv;
 }
@@ -1208,9 +1215,13 @@ function renderSetEditor(
   // Create form layout
   const setDiv = createSetInputLayout(formElements, doc, userId);
 
+  // Create button row
+  const buttonRow = document.createElement('div');
+  buttonRow.className = 'set-button-row';
+
   // Add done button to switch back to summary view
   const doneBtn = document.createElement('button');
-  doneBtn.className = 'done-btn';
+  doneBtn.className = 'compact-btn done-btn';
   doneBtn.textContent = '✓';
   doneBtn.title = 'Done editing';
   doneBtn.onclick = (e) => {
@@ -1220,7 +1231,25 @@ function renderSetEditor(
     setDiv.replaceWith(summaryView);
   };
 
-  setDiv.append(doneBtn);
+  // Remove button
+  const removeSetBtn = document.createElement('button');
+  removeSetBtn.className = 'close-btn';
+  removeSetBtn.textContent = '×';
+  removeSetBtn.title = 'Remove set';
+  removeSetBtn.onclick = () => {
+    handle.change((d: Session | SessionTemplate) => {
+      d.exercises[exerciseIndex].sets.splice(setIndex, 1);
+    });
+  };
+  
+  // Drag handle
+  const dragHandle = document.createElement('div');
+  dragHandle.className = 'compact-btn drag-handle';
+  dragHandle.textContent = '⋮';
+  dragHandle.title = 'Drag to reorder';
+
+  buttonRow.append(doneBtn, removeSetBtn, dragHandle);
+  setDiv.append(buttonRow);
   return setDiv;
 }
 
@@ -2290,16 +2319,15 @@ function renderDocListElement(
     headerContent.textContent = doc.name;
   }
 
-  // Create compact buttons positioned absolutely
-  let buttonOffset = 0.5; // rem from right edge
+  // Create button row container
+  const buttonRow = document.createElement('div');
+  buttonRow.className = 'compact-button-row';
 
   // Remove button (×)
   const removeButton = document.createElement('button');
-  removeButton.className = 'close-btn list-close-btn';
+  removeButton.className = 'close-btn';
   removeButton.textContent = '×';
   removeButton.title = isSession(doc) ? 'Remove session' : 'Remove template';
-  removeButton.style.right = `${buttonOffset}rem`;
-  removeButton.style.top = '0.5rem';
   if (isSession(doc)) {
     removeButton.addEventListener('click', () => {
       mainDocHandle?.change((d) => {
@@ -2310,27 +2338,22 @@ function renderDocListElement(
   } else {
     removeButton.addEventListener('click', () => removeSessionTemplate(sessionHandle.url));
   }
-  buttonOffset += 2; // spacing between buttons
 
   // Share button (📤)
   const copyButton = document.createElement('button');
-  copyButton.className = 'compact-btn share-btn';
+  copyButton.className = 'compact-btn';
   copyButton.textContent = '📤';
   copyButton.title = 'Share';
-  copyButton.style.right = `${buttonOffset}rem`;
   copyButton.addEventListener('click', () =>
     copyToClipboard(sessionHandle.url, 'Share URL copied to clipboard', 'Copy the share URL: ')
   );
-  buttonOffset += 2;
 
   // Edit button (✏️)
   const editButton = document.createElement('button');
-  editButton.className = 'compact-btn edit-btn';
+  editButton.className = 'compact-btn';
   editButton.textContent = '✏️';
   editButton.title = 'Edit';
-  editButton.style.right = `${buttonOffset}rem`;
   editButton.addEventListener('click', () => edit(ctx, sessionHandle.url));
-  buttonOffset += 2;
 
   // Start button (▶️) - only for templates
   if (isSessionTemplate(doc)) {
@@ -2338,14 +2361,15 @@ function renderDocListElement(
     startButton.className = 'compact-btn start-btn';
     startButton.textContent = '▶️';
     startButton.title = 'Start session';
-    startButton.style.right = `${buttonOffset}rem`;
     startButton.addEventListener('click', () => startSession(ctx, sessionHandle.url));
-    templateDiv.appendChild(startButton);
+    buttonRow.append(startButton, editButton, copyButton, removeButton);
+  } else {
+    buttonRow.append(editButton, copyButton, removeButton);
   }
 
   sessionHeader.append(headerContent);
   headerWrapper.append(sessionHeader);
-  templateDiv.append(headerWrapper, editButton, copyButton, removeButton, renderExerciseDetails(ctx, doc));
+  templateDiv.append(headerWrapper, buttonRow, renderExerciseDetails(ctx, doc));
 
   return templateDiv;
 }
