@@ -1050,11 +1050,12 @@ function renderExerciseEditor(
   exerciseHeader.append(nameLabel, nameInput);
 
   // Create the sets container section
-  const setsContainerDiv = document.createElement('div');
-  setsContainerDiv.className = 'template-sets-container';
+  const setsDetails = document.createElement('details');
+  setsDetails.className = 'content-details';
+  setsDetails.open = true;
 
-  const setsLabel = document.createElement('strong');
-  setsLabel.textContent = 'Sets:';
+  const setsLabel = document.createElement('summary');
+  setsLabel.textContent = `${exercise.sets.length} Sets`;
 
   const setsListDiv = document.createElement('div');
   setsListDiv.className = 'template-sets-list';
@@ -1093,13 +1094,13 @@ function renderExerciseEditor(
   addSetButton.style.marginTop = '5px';
   addSetButton.onclick = () => addSetToExercise(sessionHandle, exerciseIndex);
 
-  setsContainerDiv.append(setsLabel, setsListDiv, addSetButton);
+  setsDetails.append(setsLabel, setsListDiv, addSetButton);
 
   const dragHandle = document.createElement('div');
   dragHandle.className = 'exercise-drag-handle';
   dragHandle.textContent = '⋮';
 
-  exerciseDiv.append(exerciseHeader, setsContainerDiv, removeButton, dragHandle);
+  exerciseDiv.append(exerciseHeader, setsDetails, removeButton, dragHandle);
   return exerciseDiv;
 }
 
