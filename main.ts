@@ -662,8 +662,7 @@ function renderSessionEditor(
   // Create header
   const headerRow = createFormRow();
   const header = document.createElement('label');
-  header.className = 'container-header';
-  header.textContent = isSessionTemplate(sessionDoc) ? 'Edit Plan: ' : 'Edit Session';
+  header.textContent = isSessionTemplate(sessionDoc) ? 'Plan: ' : 'Session';
 
   headerRow.append(header);
 
@@ -696,6 +695,7 @@ function renderSessionEditor(
   // Initialize sortable for exercises
   Sortable.create(exercisesBuilder, {
     animation: 150,
+    handle: '.exercise-drag-handle', // Only allow dragging from elements with this class
     onEnd: (evt) => {
       const oldIndex = evt.oldIndex!;
       const newIndex = evt.newIndex!;
@@ -1069,6 +1069,7 @@ function renderExerciseEditor(
   // Initialize sortable for sets within this exercise
   Sortable.create(setsListDiv, {
     animation: 150,
+    handle: '.set-drag-handle', // Only allow dragging from elements with this class
     onEnd: (evt) => {
       const oldIndex = evt.oldIndex!;
       const newIndex = evt.newIndex!;
@@ -1079,7 +1080,6 @@ function renderExerciseEditor(
 
       sessionHandle.change((d: Session | SessionTemplate) => {
         const exercise = d.exercises[exerciseIndex];
-        // Create a shallow copy using spread
         const setToMove = JSON.parse(JSON.stringify(exercise.sets[oldIndex]));
         // Remove and insert
         exercise.sets.splice(oldIndex, 1);
@@ -1095,7 +1095,11 @@ function renderExerciseEditor(
 
   setsContainerDiv.append(setsLabel, setsListDiv, addSetButton);
 
-  exerciseDiv.append(exerciseHeader, setsContainerDiv, removeButton);
+  const dragHandle = document.createElement('div');
+  dragHandle.className = 'exercise-drag-handle';
+  dragHandle.textContent = '⋮';
+
+  exerciseDiv.append(exerciseHeader, setsContainerDiv, removeButton, dragHandle);
   return exerciseDiv;
 }
 
@@ -1162,7 +1166,12 @@ function renderSetEditor(
       d.exercises[exerciseIndex].sets.splice(setIndex, 1);
     });
   };
-  setDiv.append(removeSetBtn);
+  
+  const dragHandle = document.createElement('div');
+  dragHandle.className = 'set-drag-handle';
+  dragHandle.textContent = '⋮';
+
+  setDiv.append(removeSetBtn, dragHandle);
   return setDiv;
 }
 
