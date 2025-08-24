@@ -489,17 +489,19 @@ function renderSessionSetup(ctx: RenderContext): HTMLDivElement {
   header.textContent = 'Sessions';
 
   const topButtonRow = document.createElement('div');
-  topButtonRow.className = 'top-button-row';
+  topButtonRow.className = 'compact-button-row';
 
-  const newButton = document.createElement('button');
-  newButton.textContent = 'Start';
-  newButton.onclick = () => startSession(ctx);
+  const startButton = document.createElement('button');
+  startButton.className = "compact-btn start-btn"
+  startButton.textContent = '▶️';
+  startButton.onclick = () => startSession(ctx);
 
   const joinButton = document.createElement('button');
-  joinButton.textContent = 'Join...';
+  joinButton.className = "compact-btn btn-colors-subtle"
+  joinButton.textContent = '📥';
   joinButton.onclick = () => joinSessionFromUrlPrompt(ctx);
 
-  topButtonRow.append(newButton, joinButton);
+  topButtonRow.append(startButton, joinButton);
   container.append(header, topButtonRow);
 
   // Create details element for completed sessions
@@ -540,16 +542,19 @@ function renderTemplateContainer(ctx: RenderContext): HTMLDivElement {
   header.textContent = 'Plans';
 
   const topButtonRow = document.createElement('div');
-  topButtonRow.className = 'top-button-row';
+  topButtonRow.className = 'compact-button-row';
 
   const createButton = document.createElement('button');
-  createButton.textContent = 'Create';
+  createButton.className = 'compact-btn btn-colors-subtle'
+  createButton.textContent = '➕';
+  createButton.style.fontWeight = 'bolder'
   createButton.onclick = () => {
     createAndEditTemplate(ctx);
   };
 
   const loadButton = document.createElement('button');
-  loadButton.textContent = 'Load...';
+  loadButton.className = 'compact-btn btn-colors-subtle'
+  loadButton.textContent = '📥';
   loadButton.onclick = () => loadTemplateFromUrlPrompt(ctx);
 
   topButtonRow.append(createButton, loadButton);
