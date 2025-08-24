@@ -846,3 +846,54 @@ button:active {
         gap: 0.5rem;
     }
 }
+
+/* Compact Exercise Info Layout */
+.exercise-info-compact {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    flex: 1;
+}
+
+.exercise-primary-info {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.exercise-name-compact {
+    font-weight: 600;
+    color: #1f2937;
+    font-size: 1rem;
+}
+
+.exercise-secondary-info {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.exercise-usage-compact,
+.exercise-tags-compact,
+.exercise-last-time,
+.exercise-last-data {
+    font-size: 0.8rem;
+    color: #6b7280;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.exercise-last-time,
+.exercise-last-data {
+    font-weight: 500;
+    color: #374151;
+}
+
+.exercise-notes-compact {
+    font-size: 0.8rem;
+    color: #6b7280;
+    font-style: italic;
+    margin-top: 0.25rem;
+    line-height: 1.3;
+}

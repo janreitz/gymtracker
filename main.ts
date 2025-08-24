@@ -1343,139 +1343,101 @@ function renderExerciseMetaData(exercise: ExerciseDocument): HTMLDivElement {
   return metadataDiv;
 }
 
-function renderExerciseInfo(ctx: RenderContext, exercise: ExerciseDocument): HTMLDivElement {
-  const exerciseInfoDiv = document.createElement('div');
-  exerciseInfoDiv.className = 'info-container';
 
-  // Exercise name header
-  const nameHeader = document.createElement('h3');
-  nameHeader.className = 'exercise-name';
-  nameHeader.textContent = exercise.name;
-  exerciseInfoDiv.append(nameHeader);
+function renderExercisePrimaryInfo(exercise: ExerciseDocument): HTMLDivElement {
+  const primaryInfoDiv = document.createElement('div');
+  primaryInfoDiv.className = 'exercise-primary-info';
+  
+  const nameSpan = document.createElement('span');
+  nameSpan.className = 'exercise-name-compact';
+  nameSpan.textContent = exercise.name;
+  
+  primaryInfoDiv.appendChild(nameSpan);
+  return primaryInfoDiv;
+}
 
-  const metaDataDiv = renderExerciseMetaData(exercise);
-  metaDataDiv.appendChild(renderTags(exercise));
+function renderExerciseSecondaryInfo(ctx: RenderContext, exercise: ExerciseDocument): HTMLDivElement {
+  const secondaryContainer = document.createElement('div');
+  secondaryContainer.className = 'exercise-info-compact';
+  
+  // Create secondary info line for usage stats and tags
+  const secondaryInfoDiv = document.createElement('div');
+  secondaryInfoDiv.className = 'exercise-secondary-info';
 
-  const usageStats = renderExerciseUsageStats(ctx, exercise.name);
-  metaDataDiv.appendChild(usageStats);
+  // Find the most recent performance of this exercise
+  let lastPerformance: { date: Date; set: ExerciseSet; session: Session } | null = null;
+  
+  Object.values(ctx.sessionCache).forEach(handle => {
+    const session = handle.doc();
+    const sessionDate = new Date(session.startedAt);
+    
+    session.exercises.forEach(ex => {
+      if (ex.name === exercise.name && ex.sets.length > 0) {
+        // Find the last set in this exercise that has actual performance data
+        const lastSet = ex.sets
+          .filter(set => set.weight_kg || set.reps || set.duration_seconds)
+          .pop();
+        
+        if (lastSet && (!lastPerformance || sessionDate > lastPerformance.date)) {
+          lastPerformance = { date: sessionDate, set: lastSet, session };
+        }
+      }
+    });
+  });
 
-  exerciseInfoDiv.appendChild(metaDataDiv);
+  // Display last performance info
+  if (lastPerformance) {
+    // Last performance time
+    const lastTimeSpan = document.createElement('span');
+    lastTimeSpan.className = 'exercise-last-time';
+    const timeAgo = formatTimeAgo(lastPerformance.date);
+    lastTimeSpan.textContent = `📅 ${timeAgo}`;
+    secondaryInfoDiv.appendChild(lastTimeSpan);
 
+    // Last performance data
+    const lastDataSpan = document.createElement('span');
+    lastDataSpan.className = 'exercise-last-data';
+    const setInfo = formatExerciseSet(lastPerformance.set);
+    lastDataSpan.textContent = `🏋️ ${setInfo || 'No data'}`;
+    secondaryInfoDiv.appendChild(lastDataSpan);
+  }
+
+  // Add simplified usage stats
+  const totalSessions = Object.values(ctx.sessionCache).filter(handle =>
+    handle.doc().exercises.some(ex => ex.name === exercise.name)
+  ).length;
+
+  if (totalSessions > 0) {
+    const usageSpan = document.createElement('span');
+    usageSpan.className = 'exercise-usage-compact';
+    usageSpan.textContent = `📊 ${totalSessions} sessions`;
+    secondaryInfoDiv.appendChild(usageSpan);
+  }
+
+  // Add tags if present (simplified)
+  if (exercise.tags && exercise.tags.length > 0) {
+    const tagsSpan = document.createElement('span');
+    tagsSpan.className = 'exercise-tags-compact';
+    const tagText = exercise.tags.length > 2 
+      ? `🏷️ ${exercise.tags.slice(0, 2).join(', ')}...`
+      : `🏷️ ${exercise.tags.join(', ')}`;
+    tagsSpan.textContent = tagText;
+    secondaryInfoDiv.appendChild(tagsSpan);
+  }
+
+  secondaryContainer.appendChild(secondaryInfoDiv);
+
+  // Add notes if present
   if (exercise.notes && exercise.notes.trim()) {
     const notesDiv = document.createElement('div');
-    notesDiv.className = 'exercise-notes-section';
-
-    const notesLabel = document.createElement('h4');
-    notesLabel.textContent = 'Notes';
-    notesLabel.className = 'exercise-notes-label';
-
-    const notesContent = document.createElement('p');
-    notesContent.className = 'exercise-notes-content';
-    notesContent.textContent = exercise.notes;
-
-    notesDiv.appendChild(notesLabel);
-    notesDiv.appendChild(notesContent);
-    exerciseInfoDiv.appendChild(notesDiv);
+    notesDiv.className = 'exercise-notes-compact';
+    notesDiv.textContent = exercise.notes;
+    secondaryContainer.appendChild(notesDiv);
   }
-  return exerciseInfoDiv;
+
+  return secondaryContainer;
 }
 
-function renderExerciseUsageStats(ctx: RenderContext, exerciseName: string): HTMLDivElement {
-  const usageDiv = document.createElement('div');
-  usageDiv.className = 'exercise-usage-stats';
-
-  // Helper to check if exercise matches (including aliases)
-  const isMatchingExercise = (exercise: { name: string }) => {
-    if (exercise.name === exerciseName) return true;
-
-    // Check if this exercise name is an alias for the target exercise
-    const targetExercise = ctx.gymLog.exerciseLibrary[exerciseName];
-    if (targetExercise?.aliases?.includes(exercise.name)) return true;
-
-    return false;
-  };
-
-  // Count sessions
-  const sessionsWithExercise = Object.values(ctx.sessionCache).filter((handle) =>
-    handle.doc().exercises.some((exercise) => isMatchingExercise(exercise))
-  );
-
-  const sessionCount = sessionsWithExercise.length;
-
-  // Count templates
-  const templatesWithExercise = Object.values(ctx.templateCache).filter((handle) =>
-    handle.doc().exercises.some((exercise) => isMatchingExercise(exercise))
-  );
-
-  const templateCount = templatesWithExercise.length;
-
-  // Count total sets and get date range
-  const matchingExercises = Object.values(ctx.sessionCache)
-    .flatMap((handle) => ({
-      session: handle.doc(),
-      exercises: handle.doc().exercises.filter((exercise) => isMatchingExercise(exercise)),
-    }))
-    .filter((item) => item.exercises.length > 0);
-
-  const totalSets = matchingExercises
-    .flatMap((item) => item.exercises)
-    .reduce((total, exercise) => total + exercise.sets.length, 0);
-
-  // Find first and last usage dates
-  let firstUsed: Date | null = null;
-  let lastUsed: Date | null = null;
-
-  if (matchingExercises.length > 0) {
-    const sessionDates = matchingExercises.map((item) => new Date(item.session.startedAt));
-    firstUsed = new Date(Math.min(...sessionDates.map((d) => d.getTime())));
-    lastUsed = new Date(Math.max(...sessionDates.map((d) => d.getTime())));
-  }
-
-  // Render stats
-  const stats: string[] = [];
-
-  if (sessionCount > 0) {
-    stats.push(`${sessionCount} session${sessionCount === 1 ? '' : 's'}`);
-  }
-
-  if (templateCount > 0) {
-    stats.push(`${templateCount} template${templateCount === 1 ? '' : 's'}`);
-  }
-
-  if (totalSets > 0) {
-    stats.push(`${totalSets} total set${totalSets === 1 ? '' : 's'}`);
-  }
-
-  if (stats.length > 0) {
-    const usageSpan = document.createElement('span');
-    usageSpan.className = 'info-item exercise-usage';
-    usageSpan.textContent = `Used in: ${stats.join(', ')}`;
-    usageDiv.appendChild(usageSpan);
-
-    // Add date range if available
-    if (firstUsed && lastUsed) {
-      const dateSpan = document.createElement('span');
-      dateSpan.className = 'info-item exercise-date-range';
-
-      if (firstUsed.getTime() === lastUsed.getTime()) {
-        dateSpan.textContent = `Used on: ${firstUsed.toLocaleDateString()}`;
-      } else {
-        dateSpan.textContent = `Used from ${firstUsed.toLocaleDateString()} to ${lastUsed.toLocaleDateString()}`;
-      }
-
-      usageDiv.appendChild(dateSpan);
-    }
-  } else {
-    const unusedSpan = document.createElement('span');
-    unusedSpan.className = 'info-item exercise-unused';
-    unusedSpan.textContent = 'Not used in any workouts';
-    unusedSpan.style.color = '#666';
-    unusedSpan.style.fontStyle = 'italic';
-    usageDiv.appendChild(unusedSpan);
-  }
-
-  return usageDiv;
-}
 
 function renderTags(doc: ExerciseDocument): HTMLDivElement {
   const tagsContainer = document.createElement('div');
@@ -2236,40 +2198,66 @@ function renderExerciseListElement(
   exerciseDoc: ExerciseDocument
 ): HTMLDivElement {
   const templateDiv = document.createElement('div');
-  templateDiv.className = 'list-item';
+  templateDiv.className = 'list-item list-item--compact';
+
+  // Create wrapper for primary header content to avoid button collision
+  const headerWrapper = document.createElement('div');
+  headerWrapper.className = 'item-header-wrapper';
 
   const sessionHeader = document.createElement('div');
   sessionHeader.className = 'item-header';
 
-  let headerContent: HTMLDivElement;
-  headerContent = renderExerciseInfo(ctx, exerciseDoc);
+  // Only put primary info (exercise name) in the padded wrapper
+  const primaryInfo = renderExercisePrimaryInfo(exerciseDoc);
+  sessionHeader.append(primaryInfo);
+  headerWrapper.append(sessionHeader);
 
-  const buttonContainer = document.createElement('div');
-  buttonContainer.className = 'item-actions';
+  // Check if exercise is referenced by any sessions or templates
+  const isReferencedInSessions = Object.values(ctx.sessionCache).some(handle =>
+    handle.doc().exercises.some(ex => ex.name === exerciseDoc.name)
+  );
+  
+  const isReferencedInTemplates = Object.values(ctx.templateCache).some(handle =>
+    handle.doc().exercises.some(ex => ex.name === exerciseDoc.name)
+  );
+  
+  const isInUse = isReferencedInSessions || isReferencedInTemplates;
 
+  // Create compact button row
+  const buttonRow = document.createElement('div');
+  buttonRow.className = 'compact-button-row';
+
+  // Edit button (✏️)
   const editButton = document.createElement('button');
-  editButton.textContent = 'Edit';
-  editButton.className = 'btn';
+  editButton.className = 'compact-btn btn-colors-subtle';
+  editButton.textContent = '✏️';
+  editButton.title = 'Edit exercise';
   editButton.addEventListener('click', () => {
     ctx.gymLogHandle.change((d: GymLog) => {
       d.editingExerciseName = exerciseDoc.name;
     });
   });
 
-  buttonContainer.append(editButton);
+  buttonRow.append(editButton);
 
-  const removeButton = document.createElement('button');
-  removeButton.textContent = 'Remove';
-  removeButton.className = 'btn close-btn';
-  removeButton.addEventListener('click', () => {
-    mainDocHandle?.change((d: GymLog) => {
-      delete d.exerciseLibrary[exerciseDoc.name];
+  // Only add remove button if exercise is not in use
+  if (!isInUse) {
+    const removeButton = document.createElement('button');
+    removeButton.className = 'compact-btn close-btn';
+    removeButton.textContent = '×';
+    removeButton.title = 'Remove exercise';
+    removeButton.addEventListener('click', () => {
+      mainDocHandle?.change((d: GymLog) => {
+        delete d.exerciseLibrary[exerciseDoc.name];
+      });
     });
-  });
-  buttonContainer.append(removeButton);
+    buttonRow.append(removeButton);
+  }
 
-  sessionHeader.append(headerContent, buttonContainer);
-  templateDiv.append(sessionHeader);
+  // Secondary info can use full width - it goes outside the header wrapper
+  const secondaryInfo = renderExerciseSecondaryInfo(ctx, exerciseDoc);
+
+  templateDiv.append(headerWrapper, buttonRow, secondaryInfo);
   return templateDiv;
 }
 
@@ -2614,6 +2602,27 @@ function formatDuration(totalSeconds: number, preferredUnit?: string): string {
   } else {
     return date.toISOString().slice(14, 19); // MM:SS
   }
+}
+
+function formatTimeAgo(date: Date): string {
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffSeconds = Math.floor(diffMs / 1000);
+  const diffMinutes = Math.floor(diffSeconds / 60);
+  const diffHours = Math.floor(diffMinutes / 60);
+  const diffDays = Math.floor(diffHours / 24);
+  const diffWeeks = Math.floor(diffDays / 7);
+  const diffMonths = Math.floor(diffDays / 30);
+
+  if (diffSeconds < 60) return 'just now';
+  if (diffMinutes < 60) return `${diffMinutes}m ago`;
+  if (diffHours < 24) return `${diffHours}h ago`;
+  if (diffDays < 7) return `${diffDays}d ago`;
+  if (diffWeeks < 4) return `${diffWeeks}w ago`;
+  if (diffMonths < 12) return `${diffMonths}mo ago`;
+  
+  const diffYears = Math.floor(diffMonths / 12);
+  return `${diffYears}y ago`;
 }
 
 // Common session rendering utilities
