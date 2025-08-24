@@ -1250,23 +1250,39 @@ function renderSessionInfo(ctx: RenderContext, session: Session): HTMLDivElement
   const sessionInfoDiv = document.createElement('div');
   sessionInfoDiv.className = 'info-container';
 
+  // Create primary info line with start time
+  const primaryInfoDiv = document.createElement('div');
+  primaryInfoDiv.className = 'session-primary-info';
+  
   const startTimeSpan = document.createElement('span');
   const startedAt = new Date(session.startedAt);
-  startTimeSpan.className = 'info-item';
-  startTimeSpan.textContent = `Started: ${startedAt.toLocaleString()}`;
+  startTimeSpan.className = 'session-start-time';
+  startTimeSpan.textContent = startedAt.toLocaleString();
+  
+  primaryInfoDiv.appendChild(startTimeSpan);
+
+  // Create secondary info line for template and participants
+  const secondaryInfoDiv = document.createElement('div');
+  secondaryInfoDiv.className = 'session-secondary-info';
 
   if (session.template) {
     const templateInfo = document.createElement('span');
-    templateInfo.className = 'info-item';
-    templateInfo.textContent = `From Template: ${
-      session.template in ctx.templateCache
-        ? ctx.templateCache[session.template].doc().name
-        : '[Removed]'
-    }`;
-    sessionInfoDiv.append(templateInfo);
+    templateInfo.className = 'session-template-info';
+    const templateName = session.template in ctx.templateCache
+      ? ctx.templateCache[session.template].doc().name
+      : '[Removed]';
+    templateInfo.textContent = `📋 ${templateName}`;
+    secondaryInfoDiv.appendChild(templateInfo);
   }
 
-  sessionInfoDiv.append(renderParticipantsList(session), startTimeSpan);
+  // Add participants with icon
+  const participantsList = renderParticipantsList(session);
+  participantsList.className = 'session-participants-info';
+  const participantsText = participantsList.textContent || '';
+  participantsList.textContent = `👥 ${participantsText.replace('Participants: ', '')}`;
+  secondaryInfoDiv.appendChild(participantsList);
+
+  sessionInfoDiv.append(primaryInfoDiv, secondaryInfoDiv);
   return sessionInfoDiv;
 }
 
@@ -2256,7 +2272,11 @@ function renderDocListElement(
   sessionHandle: DocHandle<Session | SessionTemplate>
 ): HTMLDivElement {
   const templateDiv = document.createElement('div');
-  templateDiv.className = 'list-item';
+  templateDiv.className = 'list-item list-item--compact';
+
+  // Create wrapper for header content to avoid button collision
+  const headerWrapper = document.createElement('div');
+  headerWrapper.className = 'item-header-wrapper';
 
   const sessionHeader = document.createElement('div');
   sessionHeader.className = 'item-header';
@@ -2266,26 +2286,20 @@ function renderDocListElement(
     headerContent = renderSessionInfo(ctx, doc);
   } else {
     headerContent = document.createElement('div');
-    headerContent.style.fontWeight = 'bold';
+    headerContent.className = 'item-title-text';
     headerContent.textContent = doc.name;
   }
 
-  const buttonContainer = document.createElement('div');
-  buttonContainer.className = 'item-actions';
+  // Create compact buttons positioned absolutely
+  let buttonOffset = 0.5; // rem from right edge
 
-  if (isSessionTemplate(doc)) {
-    const startButton = document.createElement('button');
-    startButton.textContent = 'Start';
-    startButton.addEventListener('click', () => startSession(ctx, sessionHandle.url));
-    buttonContainer.append(startButton);
-  }
-
-  const editButton = createEditButton(ctx, sessionHandle.url);
-  const copyButton = createShareButton(sessionHandle.url);
-
+  // Remove button (×)
   const removeButton = document.createElement('button');
-  removeButton.textContent = 'Remove';
-  removeButton.className = 'btn btn-danger';
+  removeButton.className = 'close-btn list-close-btn';
+  removeButton.textContent = '×';
+  removeButton.title = isSession(doc) ? 'Remove session' : 'Remove template';
+  removeButton.style.right = `${buttonOffset}rem`;
+  removeButton.style.top = '0.5rem';
   if (isSession(doc)) {
     removeButton.addEventListener('click', () => {
       mainDocHandle?.change((d) => {
@@ -2296,10 +2310,42 @@ function renderDocListElement(
   } else {
     removeButton.addEventListener('click', () => removeSessionTemplate(sessionHandle.url));
   }
+  buttonOffset += 2; // spacing between buttons
 
-  buttonContainer.append(editButton, copyButton, removeButton);
-  sessionHeader.append(headerContent, buttonContainer);
-  templateDiv.append(sessionHeader, renderExerciseDetails(ctx, doc));
+  // Share button (📤)
+  const copyButton = document.createElement('button');
+  copyButton.className = 'compact-btn share-btn';
+  copyButton.textContent = '📤';
+  copyButton.title = 'Share';
+  copyButton.style.right = `${buttonOffset}rem`;
+  copyButton.addEventListener('click', () =>
+    copyToClipboard(sessionHandle.url, 'Share URL copied to clipboard', 'Copy the share URL: ')
+  );
+  buttonOffset += 2;
+
+  // Edit button (✏️)
+  const editButton = document.createElement('button');
+  editButton.className = 'compact-btn edit-btn';
+  editButton.textContent = '✏️';
+  editButton.title = 'Edit';
+  editButton.style.right = `${buttonOffset}rem`;
+  editButton.addEventListener('click', () => edit(ctx, sessionHandle.url));
+  buttonOffset += 2;
+
+  // Start button (▶️) - only for templates
+  if (isSessionTemplate(doc)) {
+    const startButton = document.createElement('button');
+    startButton.className = 'compact-btn start-btn';
+    startButton.textContent = '▶️';
+    startButton.title = 'Start session';
+    startButton.style.right = `${buttonOffset}rem`;
+    startButton.addEventListener('click', () => startSession(ctx, sessionHandle.url));
+    templateDiv.appendChild(startButton);
+  }
+
+  sessionHeader.append(headerContent);
+  headerWrapper.append(sessionHeader);
+  templateDiv.append(headerWrapper, editButton, copyButton, removeButton, renderExerciseDetails(ctx, doc));
 
   return templateDiv;
 }
@@ -2309,6 +2355,7 @@ function renderExerciseDetails(
   session: Session | SessionTemplate
 ): HTMLDetailsElement {
   const exerciseDetailsList = document.createElement('details');
+  exerciseDetailsList.className = 'content-details';
   exerciseDetailsList.ontoggle = () => {
     if (!exerciseDetailsList.open) {
       return;

@@ -461,6 +461,7 @@ button:active {
     border: 1px solid #e5e7eb;
     border-radius: 6px;
     overflow: hidden;
+    width: 100%;
 }
 
 .content-details summary {
@@ -731,7 +732,7 @@ button:active {
     font-style: italic;
 }
 
-.edit-btn {
+.set-summary .edit-btn {
     /* Positioning */
     position: absolute;
     right: 4.5rem;
@@ -754,7 +755,7 @@ button:active {
 
 }
 
-.edit-btn:hover {
+.set-summary .edit-btn:hover {
     background: #f3f4f6;
     border-color: #d1d5db;
 }
@@ -829,5 +830,130 @@ button:active {
 @media (max-width: 768px) {
     .set-meta-info {
         font-size: 0.8rem;
+    }
+}
+
+/* Compact List Item Styles */
+.list-item--compact {
+    position: relative;
+}
+
+.item-header-wrapper {
+    padding-right: 8rem; /* Space for buttons */
+    min-height: 2rem;
+}
+
+.item-title-text {
+    font-weight: bold;
+    color: #1f2937;
+    font-size: 16px;
+}
+
+/* Compact Button Styles */
+.compact-btn {
+    position: absolute;
+    top: 0.5rem;
+
+    width: 1.5rem;
+    height: 1.5rem;
+    min-width: auto;
+    min-height: auto;
+    padding: 0;
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: bold;
+    cursor: pointer;
+    background: #f1f1f1;
+    border: 1px solid #e5e7eb;
+    border-radius: 0.1875rem;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.compact-btn:hover {
+    background: #e5e7eb;
+    border-color: #d1d5db;
+}
+
+/* Specific button styling */
+.start-btn {
+    background: #d1fae5;
+    border-color: #10b981;
+    color: #065f46;
+}
+
+.start-btn:hover {
+    background: #a7f3d0;
+    border-color: #059669;
+}
+
+.share-btn:hover {
+    background: #e0f2fe;
+    border-color: #0369a1;
+}
+
+.list-close-btn {
+    top: 0.5rem;
+    transform: none;
+}
+
+/* Compact Session Info Layout */
+.session-info-compact {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    flex: 1;
+}
+
+.session-primary-info {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.session-start-time {
+    font-weight: 600;
+    color: #1f2937;
+    font-size: 0.95rem;
+}
+
+.session-secondary-info {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.session-template-info,
+.session-participants-info {
+    font-size: 0.8rem;
+    color: #6b7280;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+/* Mobile responsive for compact lists */
+@media (max-width: 768px) {
+    .item-header-wrapper {
+        padding-right: 8rem; /* Less space needed for smaller buttons */
+    }
+    
+    .compact-btn {
+        font-size: 0.75rem;
+    }
+    
+    .session-start-time {
+        font-size: 0.9rem;
+    }
+    
+    .session-template-info,
+    .session-participants-info {
+        font-size: 0.75rem;
+    }
+    
+    .session-secondary-info {
+        gap: 0.5rem;
     }
 }
