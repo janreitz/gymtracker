@@ -1600,6 +1600,7 @@ function createSetInputLayout(
 ): HTMLDivElement {
   const form = document.createElement('div');
   form.className = 'container';
+  form.style.position = 'relative';
 
   const setInputsRow = document.createElement('div');
   setInputsRow.className = 'set-input-row';
