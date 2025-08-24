@@ -1063,7 +1063,7 @@ function renderExerciseEditor(
 
   exercise.sets.forEach((setTemplate, setIndex) => {
     setsListDiv.appendChild(
-      renderSetEditor(doc, sessionHandle, ctx.gymLog.userId, setTemplate, exerciseIndex, setIndex)
+      renderSetSummary(doc, sessionHandle, ctx.gymLog.userId, setTemplate, exerciseIndex, setIndex)
     );
   });
 
@@ -1102,6 +1102,66 @@ function renderExerciseEditor(
 
   exerciseDiv.append(exerciseHeader, setsDetails, removeButton, dragHandle);
   return exerciseDiv;
+}
+
+function renderSetSummary(
+  doc: Session | SessionTemplate,
+  handle: DocHandle<Session | SessionTemplate>,
+  userId: string,
+  set: ExerciseSet,
+  exerciseIndex: number,
+  setIndex: number
+): HTMLDivElement {
+  const summaryDiv = document.createElement('div');
+  summaryDiv.className = 'set-summary';
+  
+  // Format the set summary text
+  const summaryText = formatExerciseSet(set) || 'Empty set';
+  const summarySpan = document.createElement('span');
+  summarySpan.className = 'set-summary-text';
+  summarySpan.textContent = `${summaryText}`;
+  
+  // Create notes as separate element if present
+  let notesDiv = null;
+  if (set.notes && set.notes.trim()) {
+    notesDiv = document.createElement('div');
+    notesDiv.className = 'set-notes-preview';
+    notesDiv.textContent = set.notes;
+  }
+  
+  // Edit button
+  const editBtn = document.createElement('button');
+  editBtn.className = 'edit-btn';
+  editBtn.textContent = '✏️';
+  editBtn.title = 'Edit set';
+  editBtn.onclick = (e) => {
+    e.preventDefault();
+    const fullEditor = renderSetEditor(doc, handle, userId, set, exerciseIndex, setIndex);
+    summaryDiv.replaceWith(fullEditor);
+  };
+  
+  // Remove button
+  const removeSetBtn = document.createElement('button');
+  removeSetBtn.className = 'close-btn';
+  removeSetBtn.textContent = '×';
+  removeSetBtn.title = 'Remove set';
+  removeSetBtn.onclick = () => {
+    handle.change((d: Session | SessionTemplate) => {
+      d.exercises[exerciseIndex].sets.splice(setIndex, 1);
+    });
+  };
+  
+  // Drag handle
+  const dragHandle = document.createElement('div');
+  dragHandle.className = 'set-drag-handle';
+  dragHandle.textContent = '⋮';
+  
+  if (notesDiv) {
+    summaryDiv.append(summarySpan, notesDiv, editBtn, removeSetBtn, dragHandle);
+  } else {
+    summaryDiv.append(summarySpan, editBtn, removeSetBtn, dragHandle);
+  }
+  return summaryDiv;
 }
 
 function renderSetEditor(
@@ -1145,34 +1205,22 @@ function renderSetEditor(
       }
     });
   };
-
-  formElements.weight.addEventListener('blur', updateSetFromForm);
-  formElements.weightUnit.addEventListener('change', updateSetFromForm);
-  formElements.reps.addEventListener('blur', updateSetFromForm);
-  formElements.duration.addEventListener('blur', updateSetFromForm);
-  formElements.durationUnit.addEventListener('change', updateSetFromForm);
-  formElements.notes.addEventListener('blur', updateSetFromForm);
-  formElements.performedBy!.addEventListener('change', updateSetFromForm);
-
   // Create form layout
   const setDiv = createSetInputLayout(formElements, doc, userId);
 
-  // Add close button in top right corner
-  const removeSetBtn = document.createElement('button');
-  removeSetBtn.className = 'close-btn';
-  removeSetBtn.textContent = '×';
-  removeSetBtn.title = 'Remove set';
-  removeSetBtn.onclick = () => {
-    handle.change((d: Session | SessionTemplate) => {
-      d.exercises[exerciseIndex].sets.splice(setIndex, 1);
-    });
+  // Add done button to switch back to summary view
+  const doneBtn = document.createElement('button');
+  doneBtn.className = 'done-btn';
+  doneBtn.textContent = '✓';
+  doneBtn.title = 'Done editing';
+  doneBtn.onclick = (e) => {
+    updateSetFromForm();
+    e.preventDefault();
+    const summaryView = renderSetSummary(doc, handle, userId, set, exerciseIndex, setIndex);
+    setDiv.replaceWith(summaryView);
   };
-  
-  const dragHandle = document.createElement('div');
-  dragHandle.className = 'set-drag-handle';
-  dragHandle.textContent = '⋮';
 
-  setDiv.append(removeSetBtn, dragHandle);
+  setDiv.append(doneBtn);
   return setDiv;
 }
 
