@@ -2243,24 +2243,6 @@ function renderExerciseList(ctx: RenderContext): HTMLDivElement {
   return contentListDiv;
 }
 
-function createEditButton(ctx: RenderContext, url: AutomergeUrl): HTMLButtonElement {
-  const editButton = document.createElement('button');
-  editButton.textContent = 'Edit';
-  editButton.className = 'btn';
-  editButton.addEventListener('click', () => edit(ctx, url));
-  return editButton;
-}
-
-function createShareButton(url: AutomergeUrl): HTMLButtonElement {
-  const shareButton = document.createElement('button');
-  shareButton.textContent = 'Share';
-  shareButton.className = 'btn btn-colors-subtle';
-  shareButton.addEventListener('click', () =>
-    copyToClipboard(url, 'Share URL copied to clipboard', 'Copy the share URL: ')
-  );
-  return shareButton;
-}
-
 function renderExerciseListElement(
   ctx: RenderContext,
   exerciseDoc: ExerciseDocument
