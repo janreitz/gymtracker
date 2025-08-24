@@ -492,8 +492,8 @@ function renderSessionSetup(ctx: RenderContext): HTMLDivElement {
   topButtonRow.className = 'compact-button-row';
 
   const startButton = document.createElement('button');
-  startButton.className = "compact-btn start-btn"
-  startButton.textContent = '▶️';
+  startButton.className = "compact-btn ok-btn"
+  startButton.textContent = '▶';
   startButton.onclick = () => startSession(ctx);
 
   const joinButton = document.createElement('button');
@@ -1234,7 +1234,7 @@ function renderSetEditor(
 
   // Add done button to switch back to summary view
   const doneBtn = document.createElement('button');
-  doneBtn.className = 'compact-btn done-btn';
+  doneBtn.className = 'compact-btn ok-btn';
   doneBtn.textContent = '✓';
   doneBtn.title = 'Done editing';
   doneBtn.onclick = (e) => {
@@ -1244,24 +1244,7 @@ function renderSetEditor(
     setDiv.replaceWith(summaryView);
   };
 
-  // Remove button
-  const removeSetBtn = document.createElement('button');
-  removeSetBtn.className = 'compact-btn close-btn';
-  removeSetBtn.textContent = '×';
-  removeSetBtn.title = 'Remove set';
-  removeSetBtn.onclick = () => {
-    handle.change((d: Session | SessionTemplate) => {
-      d.exercises[exerciseIndex].sets.splice(setIndex, 1);
-    });
-  };
-  
-  // Drag handle
-  const dragHandle = document.createElement('div');
-  dragHandle.className = 'compact-btn btn-colors-subtle drag-handle';
-  dragHandle.textContent = '⋮';
-  dragHandle.title = 'Drag to reorder';
-
-  buttonRow.append(doneBtn, removeSetBtn, dragHandle);
+  buttonRow.append(doneBtn);
   setDiv.append(buttonRow);
   return setDiv;
 }
@@ -2277,7 +2260,7 @@ function renderExerciseListElement(
 
   const removeButton = document.createElement('button');
   removeButton.textContent = 'Remove';
-  removeButton.className = 'btn btn-danger';
+  removeButton.className = 'btn close-btn';
   removeButton.addEventListener('click', () => {
     mainDocHandle?.change((d: GymLog) => {
       delete d.exerciseLibrary[exerciseDoc.name];
@@ -2321,7 +2304,7 @@ function renderDocListElement(
   // Remove button (×)
   const removeButton = document.createElement('button');
   removeButton.className = 'compact-btn close-btn';
-  removeButton.textContent = '×';
+  removeButton.textContent = '✘';
   removeButton.title = isSession(doc) ? 'Remove session' : 'Remove template';
   if (isSession(doc)) {
     removeButton.addEventListener('click', () => {
@@ -2353,8 +2336,8 @@ function renderDocListElement(
   // Start button (▶️) - only for templates
   if (isSessionTemplate(doc)) {
     const startButton = document.createElement('button');
-    startButton.className = 'compact-btn start-btn';
-    startButton.textContent = '▶️';
+    startButton.className = 'compact-btn ok-btn';
+    startButton.textContent = '▶';
     startButton.title = 'Start session';
     startButton.addEventListener('click', () => startSession(ctx, sessionHandle.url));
     buttonRow.append(startButton, editButton, copyButton, removeButton);

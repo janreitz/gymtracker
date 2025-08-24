@@ -345,31 +345,16 @@ button:active {
 
 
 .close-btn {
-    border-color: #f5c6cb;
-    background: #f8d7da;
-    color: #721c24;
+    background: #d14855;
+    color: #FFF;
 }
 
 .close-btn:hover {
-    background: #f1b0b7;
-    border-color: #f1b0b7;
-    color: #491217;
+    background: #b6313f;
 }
 
 .close-btn:active {
-    background: #ea868f;
-    border-color: #e2818a;
-}
-
-.btn-danger {
-    background: #dc3545;
-    color: white;
-    border-color: #dc3545;
-}
-
-.btn-danger:hover {
-    background: #dc2626;
-    border-color: #dc2626;
+    background: #a72330;
 }
 
 .btn-remove-tag {
@@ -672,18 +657,6 @@ button:active {
     color: #6b7280;
     font-weight: 400;
     font-style: italic;
-}
-
-
-.done-btn {
-    background: #d1fae5 !important;
-    border-color: #10b981 !important;
-    color: #065f46 !important;
-}
-
-.done-btn:hover {
-    background: #a7f3d0 !important;
-    border-color: #059669 !important;
 }
 
 /* Mobile responsive for set summary */
