@@ -784,6 +784,41 @@ function createNotesSection(ctx: RenderContext): HTMLDivElement {
   return notesSection;
 }
 
+function createTagsSection(ctx: RenderContext): HTMLDivElement {
+  const tagsSection = document.createElement('div');
+  tagsSection.className = 'form-section';
+
+  const exerciseName = ctx.gymLog.editingExerciseName;
+  if (!exerciseName) {
+    console.error(
+      `Something went wrong, trying to render tags section while ctx.gymLog.editingExerciseName is null`
+    );
+    return tagsSection;
+  }
+
+  const exercise = ctx.gymLog.exerciseLibrary[exerciseName];
+  
+  const tagsLabel = document.createElement('label');
+  tagsLabel.textContent = 'Tags';
+  tagsLabel.className = 'field-label';
+
+  // Create a mock handle for the tags editor (it expects a DocHandle)
+  const mockHandle = {
+    change: (fn: (doc: ExerciseDocument) => void) => {
+      ctx.gymLogHandle.change((d: GymLog) => {
+        fn(d.exerciseLibrary[exerciseName]);
+        d.exerciseLibrary[exerciseName].lastEditedAt = new Date().toISOString();
+        d.exerciseLibrary[exerciseName].lastEditedBy = ctx.gymLog.userId;
+      });
+    }
+  } as DocHandle<ExerciseDocument>;
+
+  const tagsEditor = renderTagsEditor(exercise, mockHandle, ctx.gymLog.userId);
+  
+  tagsSection.append(tagsLabel, tagsEditor);
+  return tagsSection;
+}
+
 async function renameExercise(ctx: RenderContext, oldName: string, newName: string) {
   if (!oldName.trim() || !newName.trim()) {
     console.error('Exercise names cannot be empty');
@@ -961,7 +996,7 @@ function renderExerciseDocumentEditor(ctx: RenderContext): HTMLDivElement {
     headerRow,
     renderExerciseMetaData(ctx.gymLog.exerciseLibrary[exerciseName]),
     createNotesSection(ctx),
-    // renderTagsEditor(ctx),
+    createTagsSection(ctx),
     doneRow
   );
   return editorDiv;
