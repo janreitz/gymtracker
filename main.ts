@@ -1921,8 +1921,7 @@ function renderExerciseDisplay(
 
 function renderCompletedSet(set: ExerciseSet, index: number, session: Session): HTMLDivElement {
   const setDiv = document.createElement('div');
-  setDiv.style.cssText =
-    'border-left: 4px solid #28a745; background: #f8fff9; padding: 10px; margin: 5px 0;';
+  setDiv.className = 'set-summary set-summary--completed';
 
   const setInfo = formatExerciseSet(set);
   const performedByName = session.participants[set.performedBy!]?.displayName || 'Unknown User';
@@ -1933,20 +1932,20 @@ function renderCompletedSet(set: ExerciseSet, index: number, session: Session): 
   const performedInfo = performedByName !== loggedByName ? ` (logged by ${loggedByName})` : '';
 
   const setInfoSpan = document.createElement('span');
-  setInfoSpan.style.cssText = 'font-weight: bold; color: #155724;';
-  setInfoSpan.textContent = `✓ Set ${index + 1}: ${setInfo}${performedInfo}`;
+  setInfoSpan.className = 'set-summary-text set-summary-text--completed';
+  setInfoSpan.textContent = `${setInfo}${performedInfo}`;
 
-  const timeInfoSpan = document.createElement('span');
-  timeInfoSpan.style.cssText = 'color: #6c757d; font-size: 0.9em; margin-left: 10px;';
+  const timeInfoSpan = document.createElement('div');
+  timeInfoSpan.className = 'set-meta-info';
   const loggedTime = new Date(set.loggedAt!).toLocaleTimeString();
   timeInfoSpan.textContent = `${performedByName} @ ${loggedTime}`;
 
   setDiv.append(setInfoSpan, timeInfoSpan);
 
-  if (set.notes) {
+  if (set.notes && set.notes.trim()) {
     const notesDiv = document.createElement('div');
-    notesDiv.style.cssText = 'font-style: italic; color: #666; margin-top: 5px;';
-    notesDiv.textContent = `Notes: ${set.notes}`;
+    notesDiv.className = 'set-notes-preview';
+    notesDiv.textContent = set.notes;
     setDiv.appendChild(notesDiv);
   }
   return setDiv;
@@ -1954,21 +1953,20 @@ function renderCompletedSet(set: ExerciseSet, index: number, session: Session): 
 
 function renderPlannedSet(set: any, index: number): HTMLDivElement {
   const setDiv = document.createElement('div');
-  setDiv.style.cssText =
-    'border-left: 4px solid #6c757d; background: #f8f9fa; padding: 10px; margin: 5px 0;';
+  setDiv.className = 'set-summary set-summary--planned';
 
   const setInfoSpan = document.createElement('span');
-  setInfoSpan.style.cssText = 'color: #6c757d;';
+  setInfoSpan.className = 'set-summary-text set-summary-text--planned';
 
   const plannedInfo = formatPlannedSet(set);
   setInfoSpan.textContent = `Set ${index + 1}: ${plannedInfo}`;
 
   setDiv.appendChild(setInfoSpan);
 
-  if (set.notes) {
+  if (set.notes && set.notes.trim()) {
     const notesDiv = document.createElement('div');
-    notesDiv.style.cssText = 'font-style: italic; color: #6c757d; margin-top: 5px;';
-    notesDiv.textContent = `${set.notes}`;
+    notesDiv.className = 'set-notes-preview';
+    notesDiv.textContent = set.notes;
     setDiv.appendChild(notesDiv);
   }
   return setDiv;

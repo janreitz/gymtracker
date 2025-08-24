@@ -798,3 +798,36 @@ button:active {
         word-break: break-word;
     }
 }
+
+/* Completed and Planned Set Variants */
+.set-summary--completed {
+    border-left: 4px solid #28a745;
+    background: #f8fff9;
+}
+
+.set-summary--planned {
+    border-left: 4px solid #6c757d;
+    background: #f8f9fa;
+}
+
+.set-summary-text--completed {
+    color: #155724;
+    font-weight: bold;
+}
+
+.set-summary-text--planned {
+    color: #6c757d;
+}
+
+.set-meta-info {
+    font-size: 0.85rem;
+    color: #6b7280;
+    margin-top: 0.25rem;
+}
+
+/* Mobile responsive for set variants */
+@media (max-width: 768px) {
+    .set-meta-info {
+        font-size: 0.8rem;
+    }
+}
