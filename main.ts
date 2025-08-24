@@ -596,19 +596,7 @@ function renderExerciseLibrary(ctx: RenderContext): HTMLDivElement {
   header.className = 'container-header';
   header.textContent = 'Exercise Library';
 
-  const topButtonRow = document.createElement('div');
-  topButtonRow.className = 'top-button-row';
-
-  const exerciseNameInput = createExerciseNameInput();
-
-  const addExerciseBtn = document.createElement('button');
-  addExerciseBtn.textContent = 'Add Exercise';
-  addExerciseBtn.onclick = () => {
-    getOrCreateExercise(ctx, exerciseNameInput.value);
-  };
-
-  topButtonRow.append(exerciseNameInput, addExerciseBtn);
-  container.append(header, topButtonRow);
+  container.append(header);
 
   // Create details element for existing exercises
   const exerciseCount = Object.keys(ctx.gymLog.exerciseLibrary).length;
