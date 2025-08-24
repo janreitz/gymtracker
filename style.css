@@ -337,42 +337,17 @@ button:active {
     padding: 4px 12px;
     border: 1px solid transparent;
     border-radius: 4px;
-    background: rgba(107, 114, 128, 0.1);
-    color: #374151;
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
     transition: all 0.15s ease;
 }
 
-.btn-subtle:hover {
-    background: rgba(107, 114, 128, 0.1);
-    color: #374151;
-}
 
 .close-btn {
-    position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
-    width: 1.5rem;
-    height: 1.5rem;
-    border: 0.0625rem solid #f5c6cb;
+    border-color: #f5c6cb;
     background: #f8d7da;
-    font-size: 0.875rem;
-    font-weight: bold;
     color: #721c24;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 0.1875rem;
-    transition: all 0.2s ease;
-    box-sizing: border-box;
-    line-height: 1;
-    min-width: auto;
-    min-height: auto;
-    padding: 0;
-    margin: 0;
 }
 
 .close-btn:hover {
@@ -538,51 +513,14 @@ button:active {
     cursor: grabbing;
 }
 
-.exercise-drag-handle {
-    position: absolute;
-    right: 0.5rem;
-    width: 1.5rem;
-    height: 1.5rem;
-    background: #f1f1f1;
-    font-size: 0.875rem;
-    color: #414141;
-    cursor: grab;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 0.1875rem;
-    transition: all 0.2s ease;
-    box-sizing: border-box;
-    line-height: 1;
-    min-width: auto;
-    min-height: auto;
-    padding: 0;
-    margin: 0;
-    user-select: none;
-}
 
-/* Exercise-specific positioning */
-.exercise-drag-handle {
-    top: 2.5rem;
-    transform: none;
-}
-
-/* Responsive Design */
-@media (max-width: 768px) {
-    .exercise-drag-handle {
-    top: 0.5rem;
-    right: 2.5rem;
-    transform: none;
-}
-}
-
-.drag-handle:hover, .exercise-drag-handle:hover {
+.drag-handle:hover {
     background: #e5e7eb;
     border-color: #d1d5db;
     color: #4b5563;
 }
 
-.drag-handle:active, .exercise-drag-handle:active {
+.drag-handle:active {
     cursor: grabbing;
     background: #d1d5db;
     border-color: #9ca3af;
@@ -820,16 +758,8 @@ button:active {
     gap: 0.5rem;
 }
 
-/* Override positioning for buttons within the row */
-.compact-button-row .close-btn,
-.set-button-row .close-btn {
-    position: static;
-    top: auto;
-    right: auto;
-}
 
-/* Set Button Row */
-.set-button-row {
+.compact-button-row {
     position: absolute;
     top: 0.5rem;
     right: 0.5rem;
@@ -837,7 +767,7 @@ button:active {
     gap: 0.5rem;
 }
 
-/* Compact Button Styles */
+/* Compact Button Layout (no colors) */
 .compact-btn {
     width: 1.5rem;
     height: 1.5rem;
@@ -848,18 +778,25 @@ button:active {
     font-size: 0.875rem;
     font-weight: bold;
     cursor: pointer;
-    background: #f1f1f1;
-    border: 1px solid #e5e7eb;
     border-radius: 0.1875rem;
     transition: all 0.2s ease;
     display: flex;
     align-items: center;
     justify-content: center;
+    border: 1px solid transparent;
 }
 
-.compact-btn:hover {
+/* Compact Button Theme - Subtle Grey */
+.btn-colors-subtle {
+    background: #f1f1f1;
+    border-color: #e5e7eb;
+    color: #374151;
+}
+
+.btn-colors-subtle:hover {
     background: #e5e7eb;
     border-color: #d1d5db;
+    color: #374151;
 }
 
 /* Specific button styling */
@@ -917,9 +854,6 @@ button:active {
         padding-right: 6rem; /* Less space needed with better spacing */
     }
     
-    .compact-btn {
-        font-size: 0.75rem;
-    }
     
     .session-start-time {
         font-size: 0.9rem;

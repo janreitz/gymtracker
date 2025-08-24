@@ -695,7 +695,7 @@ function renderSessionEditor(
   // Initialize sortable for exercises
   Sortable.create(exercisesBuilder, {
     animation: 150,
-    handle: '.exercise-drag-handle', // Only allow dragging from elements with this class
+    handle: '.drag-handle', // Only allow dragging from elements with this class
     onEnd: (evt) => {
       const oldIndex = evt.oldIndex!;
       const newIndex = evt.newIndex!;
@@ -1036,9 +1036,15 @@ function renderExerciseEditor(
     });
   });
 
-  // Add close button in top right corner
+  exerciseHeader.append(nameLabel, nameInput);
+
+  // Create button row
+  const buttonRow = document.createElement('div');
+  buttonRow.className = 'compact-button-row';
+
+  // Add close button
   const removeButton = document.createElement('button');
-  removeButton.className = 'close-btn';
+  removeButton.className = 'compact-btn close-btn';
   removeButton.textContent = '×';
   removeButton.title = 'Remove exercise';
   removeButton.onclick = () => {
@@ -1047,7 +1053,13 @@ function renderExerciseEditor(
     });
   };
 
-  exerciseHeader.append(nameLabel, nameInput);
+  // Drag handle
+  const dragHandle = document.createElement('div');
+  dragHandle.className = 'compact-btn btn-colors-subtle drag-handle';
+  dragHandle.textContent = '⋮';
+  dragHandle.title = 'Drag to reorder';
+
+  buttonRow.append(removeButton, dragHandle);
 
   // Create the sets container section
   const setsDetails = document.createElement('details');
@@ -1070,7 +1082,7 @@ function renderExerciseEditor(
   // Initialize sortable for sets within this exercise
   Sortable.create(setsListDiv, {
     animation: 150,
-    handle: '.set-drag-handle', // Only allow dragging from elements with this class
+    handle: '.drag-handle', // Updated to use the new class name
     onEnd: (evt) => {
       const oldIndex = evt.oldIndex!;
       const newIndex = evt.newIndex!;
@@ -1096,11 +1108,7 @@ function renderExerciseEditor(
 
   setsDetails.append(setsLabel, setsListDiv, addSetButton);
 
-  const dragHandle = document.createElement('div');
-  dragHandle.className = 'exercise-drag-handle';
-  dragHandle.textContent = '⋮';
-
-  exerciseDiv.append(exerciseHeader, setsDetails, removeButton, dragHandle);
+  exerciseDiv.append(exerciseHeader, setsDetails, buttonRow);
   return exerciseDiv;
 }
 
@@ -1131,11 +1139,11 @@ function renderSetSummary(
   
   // Create button row
   const buttonRow = document.createElement('div');
-  buttonRow.className = 'set-button-row';
+  buttonRow.className = 'compact-button-row';
 
   // Edit button
   const editBtn = document.createElement('button');
-  editBtn.className = 'compact-btn';
+  editBtn.className = 'compact-btn btn-colors-subtle';
   editBtn.textContent = '✏️';
   editBtn.title = 'Edit set';
   editBtn.onclick = (e) => {
@@ -1146,7 +1154,7 @@ function renderSetSummary(
   
   // Remove button
   const removeSetBtn = document.createElement('button');
-  removeSetBtn.className = 'close-btn';
+  removeSetBtn.className = 'compact-btn close-btn';
   removeSetBtn.textContent = '×';
   removeSetBtn.title = 'Remove set';
   removeSetBtn.onclick = () => {
@@ -1157,7 +1165,7 @@ function renderSetSummary(
   
   // Drag handle
   const dragHandle = document.createElement('div');
-  dragHandle.className = 'compact-btn drag-handle';
+  dragHandle.className = 'compact-btn btn-colors-subtle drag-handle';
   dragHandle.textContent = '⋮';
   dragHandle.title = 'Drag to reorder';
   
@@ -1217,7 +1225,7 @@ function renderSetEditor(
 
   // Create button row
   const buttonRow = document.createElement('div');
-  buttonRow.className = 'set-button-row';
+  buttonRow.className = 'compact-button-row';
 
   // Add done button to switch back to summary view
   const doneBtn = document.createElement('button');
@@ -1233,7 +1241,7 @@ function renderSetEditor(
 
   // Remove button
   const removeSetBtn = document.createElement('button');
-  removeSetBtn.className = 'close-btn';
+  removeSetBtn.className = 'compact-btn close-btn';
   removeSetBtn.textContent = '×';
   removeSetBtn.title = 'Remove set';
   removeSetBtn.onclick = () => {
@@ -1244,7 +1252,7 @@ function renderSetEditor(
   
   // Drag handle
   const dragHandle = document.createElement('div');
-  dragHandle.className = 'compact-btn drag-handle';
+  dragHandle.className = 'compact-btn btn-colors-subtle drag-handle';
   dragHandle.textContent = '⋮';
   dragHandle.title = 'Drag to reorder';
 
@@ -2246,7 +2254,7 @@ function createEditButton(ctx: RenderContext, url: AutomergeUrl): HTMLButtonElem
 function createShareButton(url: AutomergeUrl): HTMLButtonElement {
   const shareButton = document.createElement('button');
   shareButton.textContent = 'Share';
-  shareButton.className = 'btn';
+  shareButton.className = 'btn btn-colors-subtle';
   shareButton.addEventListener('click', () =>
     copyToClipboard(url, 'Share URL copied to clipboard', 'Copy the share URL: ')
   );
@@ -2325,7 +2333,7 @@ function renderDocListElement(
 
   // Remove button (×)
   const removeButton = document.createElement('button');
-  removeButton.className = 'close-btn';
+  removeButton.className = 'compact-btn close-btn';
   removeButton.textContent = '×';
   removeButton.title = isSession(doc) ? 'Remove session' : 'Remove template';
   if (isSession(doc)) {
@@ -2341,7 +2349,7 @@ function renderDocListElement(
 
   // Share button (📤)
   const copyButton = document.createElement('button');
-  copyButton.className = 'compact-btn';
+  copyButton.className = 'compact-btn btn-colors-subtle';
   copyButton.textContent = '📤';
   copyButton.title = 'Share';
   copyButton.addEventListener('click', () =>
@@ -2350,7 +2358,7 @@ function renderDocListElement(
 
   // Edit button (✏️)
   const editButton = document.createElement('button');
-  editButton.className = 'compact-btn';
+  editButton.className = 'compact-btn btn-colors-subtle';
   editButton.textContent = '✏️';
   editButton.title = 'Edit';
   editButton.addEventListener('click', () => edit(ctx, sessionHandle.url));
