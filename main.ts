@@ -1355,11 +1355,11 @@ function renderExerciseSecondaryInfo(ctx: RenderContext, exercise: ExerciseDocum
   // Find the most recent performance of this exercise
   let lastPerformance: { date: Date; set: ExerciseSet; session: Session } | null = null;
   
-  Object.values(ctx.sessionCache).forEach(handle => {
+  for (const handle of Object.values(ctx.sessionCache)) {
     const session = handle.doc();
     const sessionDate = new Date(session.startedAt);
     
-    session.exercises.forEach(ex => {
+    for (const ex of session.exercises) {
       if (ex.name === exercise.name && ex.sets.length > 0) {
         // Find the last set in this exercise that has actual performance data
         const lastSet = ex.sets
@@ -1370,8 +1370,8 @@ function renderExerciseSecondaryInfo(ctx: RenderContext, exercise: ExerciseDocum
           lastPerformance = { date: sessionDate, set: lastSet, session };
         }
       }
-    });
-  });
+    }
+  }
 
   // Display last performance info
   if (lastPerformance) {
