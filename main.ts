@@ -1516,10 +1516,15 @@ function renderActiveSession(ctx: RenderContext) {
   const title = document.createElement('h2');
   title.textContent = 'Current Session';
 
-  const copyBtn = document.createElement('button');
-  copyBtn.className = 'copy-btn';
-  copyBtn.textContent = 'Share';
-  copyBtn.addEventListener('click', () =>
+  
+  const buttonRow = document.createElement('div');
+  buttonRow.className = 'compact-button-row';
+
+  const shareButton = document.createElement('button');
+  shareButton.className = 'compact-btn btn-colors-subtle';
+  shareButton.textContent = '📤';
+  shareButton.title = 'Copy session share URL';
+  shareButton.addEventListener('click', () =>
     copyToClipboard(
       activeSessionHandle.url,
       'Session share URL copied to clipboard',
@@ -1527,7 +1532,9 @@ function renderActiveSession(ctx: RenderContext) {
     )
   );
 
-  header.append(title, copyBtn);
+  buttonRow.append(shareButton)
+
+  header.append(title, buttonRow  );
 
   // Create session info
   const session = activeSessionHandle.doc();
