@@ -446,7 +446,7 @@ async function render(): Promise<void> {
     return;
   }
 
-  document.getElementById('app-content')!.style.display = 'block';
+  document.getElementById('app-content')!.style.display = 'flex';
 
   // Update derived state
   const ctx = await createRenderContext(mainDocHandle);
@@ -467,7 +467,7 @@ async function render(): Promise<void> {
     renderActiveSession(ctx);
   } else {
     const mainMenuDiv = document.getElementById('main-menu-div')!;
-    mainMenuDiv.style.display = 'block';
+    mainMenuDiv.style.display = 'flex';
     mainMenuDiv.innerHTML = '';
     mainMenuDiv.append(
       renderSessionSetup(ctx),

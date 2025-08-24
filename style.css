@@ -209,8 +209,6 @@ input[type="text"]:read-only {
     justify-content: space-between;
     align-items: center;
     padding: 12px 20px;
-    top: 20px;
-    z-index: 10;
 }
 
 .user-info-text {
@@ -392,13 +390,18 @@ button:active {
     }
 }
 
+.column-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
 .container {
     position: relative;
     background: white;
-    border-radius: 8px;
+    border-radius: 0.5rem;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-    padding: 20px;
-    margin-bottom: 20px;
+    padding: 0.5rem;
     max-width: 800px;
     width: 100%; /* Add this line */
     box-sizing: border-box; /* Also add this for safety */
