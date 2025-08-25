@@ -819,7 +819,27 @@ function createTagsSection(ctx: RenderContext): HTMLDivElement {
   return tagsSection;
 }
 
-async function renameExercise(ctx: RenderContext, oldName: string, newName: string) {
+function mergeExerciseMetaData(src: ExerciseDocument, dst: ExerciseDocument, userId: string) {
+  // Merge notes (if both exist, combine them)
+      if (dst.notes.trim()) {
+        if (dst.notes.trim()) {
+          dst.notes = `${dst.notes}\n\n--- Merged from "${src.name}" ---\n${dst.notes}`;
+        } else {
+          dst.notes = dst.notes;
+        }
+      }
+
+      dst.tags = unique([...dst.tags, ...dst.tags]).sort();
+      dst.aliases = unique([...src.aliases, ...dst.aliases]).sort();
+
+      // Update metadata
+      dst.lastEditedAt = new Date().toISOString();
+      dst.lastEditedBy = userId;
+
+      console.log(`Merged "${src.name}" into existing "${dst.name}"`);
+}
+
+async function renameExercise(ctx: RenderContext, oldName: string, newName: string, allowMerge: boolean) {
   if (!oldName.trim() || !newName.trim()) {
     console.error('Exercise names cannot be empty');
     return;
@@ -837,17 +857,9 @@ async function renameExercise(ctx: RenderContext, oldName: string, newName: stri
   // Check if target exercise already exists - offer merge
   let isMergeOperation = false;
   if (ctx.gymLog.exerciseLibrary[newName]) {
-    if (
-      !confirm(
-        `Exercise "${newName}" already exists.\n\n` +
-          `Choose OK to merge "${oldName}" into "${newName}":\n` +
-          `• All references to "${oldName}" will point to "${newName}"\n` +
-          `• "${oldName}" will be deleted\n` +
-          `• Notes and tags from both exercises will be combined\n\n` +
-          `Cancel to abort the operation.`
-      )
-    ) {
-      return; // User cancelled
+    if (!allowMerge) {
+      alert(`Exercise ${newName} already exists.`)
+      return;
     }
 
     isMergeOperation = true;
@@ -889,32 +901,7 @@ async function renameExercise(ctx: RenderContext, oldName: string, newName: stri
   // 2. Apply all changes
   ctx.gymLogHandle.change((d: GymLog) => {
     if (isMergeOperation) {
-      // Merge operation: combine data from both exercises
-      const oldExercise = d.exerciseLibrary[oldName];
-      const existingExercise = d.exerciseLibrary[newName];
-
-      // Merge notes (if both exist, combine them)
-      if (oldExercise.notes.trim()) {
-        if (existingExercise.notes.trim()) {
-          existingExercise.notes = `${existingExercise.notes}\n\n--- Merged from "${oldName}" ---\n${oldExercise.notes}`;
-        } else {
-          existingExercise.notes = oldExercise.notes;
-        }
-      }
-
-      // Merge tags (combine and deduplicate)
-      existingExercise.tags = [...new Set([...existingExercise.tags, ...oldExercise.tags])];
-
-      // Merge aliases (add oldName as an alias, plus any existing aliases)
-      existingExercise.aliases = [
-        ...new Set([...existingExercise.aliases, ...oldExercise.aliases]),
-      ];
-
-      // Update metadata
-      existingExercise.lastEditedAt = new Date().toISOString();
-      existingExercise.lastEditedBy = ctx.gymLog.userId;
-
-      console.log(`Merged "${oldName}" into existing "${newName}"`);
+      mergeExerciseMetaData(d.exerciseLibrary[oldName], d.exerciseLibrary[newName], ctx.gymLog.userId)
     } else {
       // Regular rename operation
       d.exerciseLibrary[newName] = JSON.parse(JSON.stringify(d.exerciseLibrary[oldName]));
@@ -955,6 +942,30 @@ async function renameExercise(ctx: RenderContext, oldName: string, newName: stri
   console.log(`Successfully renamed exercise "${oldName}" to "${newName}"`);
 }
 
+async function aliasExercise(ctx: RenderContext, sourceExerciseName: string, targetExerciseName: string) {
+  const sourceExercise = ctx.gymLog.exerciseLibrary[sourceExerciseName];
+  const targetExercise = ctx.gymLog.exerciseLibrary[targetExerciseName];
+  
+  if (!sourceExercise || !targetExercise) {
+    console.error('Source or target exercise not found');
+    return;
+  }
+  
+  ctx.gymLogHandle.change((d: GymLog) => {
+    // Add source exercise name as alias to target exercise
+    targetExercise.aliases.push(sourceExercise.name);
+    mergeExerciseMetaData(sourceExercise, targetExercise, ctx.gymLog.userId)
+    // Remove the source exercise
+    delete d.exerciseLibrary[sourceExerciseName];
+
+    if (d.editingExerciseName === sourceExerciseName) {
+      d.editingExerciseName = targetExerciseName;
+    }
+  });
+  
+  console.log(`Successfully merged "${sourceExerciseName}" as alias of "${targetExerciseName}"`);
+}
+
 function renderExerciseDocumentEditor(ctx: RenderContext): HTMLDivElement {
   const exerciseName = ctx.gymLog.editingExerciseName;
   const editorDiv = document.createElement('div');
@@ -968,15 +979,72 @@ function renderExerciseDocumentEditor(ctx: RenderContext): HTMLDivElement {
   const headerRow = createFormRow();
   const header = document.createElement('label');
   header.className = 'container-header';
-  header.textContent = 'Edit Exercise';
+  header.textContent = 'Exercise: ';
   headerRow.append(header);
 
   const nameInput = createExerciseNameInput(exerciseName);
-  nameInput.addEventListener('blur', () => {
-    renameExercise(ctx, exerciseName, nameInput.value.trim());
-  });
-
-  headerRow.append(nameInput);
+  
+  
+  // Rename button (always available)
+  const renameBtn = document.createElement('button');
+  renameBtn.textContent = 'Rename';
+  renameBtn.className = 'btn-colors-subtle';
+  renameBtn.disabled = true;
+  renameBtn.onclick = () => {
+    const newName = nameInput.value.trim();
+    if (newName && newName !== exerciseName) {
+      renameExercise(ctx, exerciseName, newName, false);
+    }
+  };
+  
+  // Merge button (only when target exists)
+  const mergeBtn = document.createElement('button');
+  mergeBtn.textContent = 'Merge';
+  mergeBtn.className = 'btn-colors-subtle';
+  mergeBtn.disabled = true;
+  mergeBtn.onclick = () => {
+    const newName = nameInput.value.trim();
+    if (newName && newName !== exerciseName) {
+      renameExercise(ctx, exerciseName, newName, true);
+    }
+  };
+  
+  // Alias button (only when target exists)
+  const aliasBtn = document.createElement('button');
+  aliasBtn.textContent = 'Make Alias';
+  aliasBtn.className = 'btn-colors-subtle'
+  aliasBtn.disabled = true;;
+  aliasBtn.onclick = () => {
+    const newName = nameInput.value.trim();
+    if (newName && newName !== exerciseName) {
+      aliasExercise(ctx, exerciseName, newName);
+    }
+  };
+  
+  // Update button states when input changes
+  const updateButtonStates = () => {
+    const newName = nameInput.value.trim();
+    const hasChanged = newName !== exerciseName;
+    const targetExists = newName in ctx.gymLog.exerciseLibrary;
+    const isEmpty = !newName;
+    
+    renameBtn.disabled = !hasChanged || isEmpty || targetExists;
+    
+    if (targetExists && hasChanged) {
+      mergeBtn.disabled = false;
+      aliasBtn.disabled = false;
+      renameBtn.disabled = true;
+    } else {
+      mergeBtn.disabled = true;
+      aliasBtn.disabled = true;
+      renameBtn.disabled = false;
+    }
+  };
+  
+  nameInput.addEventListener('input', updateButtonStates);
+  nameInput.addEventListener('blur', updateButtonStates);
+  
+  headerRow.append(nameInput, renameBtn, mergeBtn, aliasBtn);
 
   // Done button
   const doneRow = createFormRow();
