@@ -873,21 +873,9 @@ button:active {
     flex-wrap: wrap;
 }
 
-.exercise-usage-compact,
-.exercise-tags-compact,
-.exercise-last-time,
-.exercise-last-data {
+.exercise-secondary-info-item {
     font-size: 0.8rem;
-    color: #6b7280;
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-}
-
-.exercise-last-time,
-.exercise-last-data {
-    font-weight: 500;
-    color: #374151;
+    color: #374151;;
 }
 
 .exercise-notes-compact {

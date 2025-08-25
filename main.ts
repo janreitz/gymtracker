@@ -1422,14 +1422,14 @@ function renderExerciseSecondaryInfo(
   if (lastPerformance) {
     // Last performance time
     const lastTimeSpan = document.createElement('span');
-    lastTimeSpan.className = 'exercise-last-time';
+    lastTimeSpan.className = 'exercise-secondary-info-item';
     const timeAgo = formatTimeAgo(lastPerformance.date);
     lastTimeSpan.textContent = `📅 ${timeAgo}`;
     secondaryInfoDiv.appendChild(lastTimeSpan);
 
     // Last performance data
     const lastDataSpan = document.createElement('span');
-    lastDataSpan.className = 'exercise-last-data';
+    lastDataSpan.className = 'exercise-secondary-info-item';
     const setInfo = formatExerciseSet(lastPerformance.set);
     lastDataSpan.textContent = `🏋️ ${setInfo || 'No data'}`;
     secondaryInfoDiv.appendChild(lastDataSpan);
@@ -1442,7 +1442,7 @@ function renderExerciseSecondaryInfo(
 
   if (totalSessions > 0) {
     const usageSpan = document.createElement('span');
-    usageSpan.className = 'exercise-usage-compact';
+    usageSpan.className = 'exercise-secondary-info-item';
     usageSpan.textContent = `📊 ${totalSessions} sessions`;
     secondaryInfoDiv.appendChild(usageSpan);
   }
@@ -1450,13 +1450,25 @@ function renderExerciseSecondaryInfo(
   // Add tags if present (simplified)
   if (exercise.tags && exercise.tags.length > 0) {
     const tagsSpan = document.createElement('span');
-    tagsSpan.className = 'exercise-tags-compact';
+    tagsSpan.className = 'exercise-secondary-info-item';
     const tagText =
       exercise.tags.length > 2
         ? `🏷️ ${exercise.tags.slice(0, 2).join(', ')}...`
         : `🏷️ ${exercise.tags.join(', ')}`;
     tagsSpan.textContent = tagText;
     secondaryInfoDiv.appendChild(tagsSpan);
+  }
+
+  // Add aliases if present
+  if (exercise.aliases && exercise.aliases.length > 0) {
+    const aliasesDiv = document.createElement('div');
+    aliasesDiv.className = 'exercise-secondary-info-item';
+    const aliasText = exercise.aliases.length > 2
+      ? `🔗 ${exercise.aliases.slice(0, 2).join(', ')}...`
+      : `🔗 ${exercise.aliases.join(', ')}`;
+    aliasesDiv.textContent = aliasText;
+    aliasesDiv.title = `Aliases: ${exercise.aliases.join(', ')}`;
+    secondaryInfoDiv.appendChild(aliasesDiv);
   }
 
   secondaryContainer.appendChild(secondaryInfoDiv);
