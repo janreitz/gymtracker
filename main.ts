@@ -492,12 +492,12 @@ function renderSessionSetup(ctx: RenderContext): HTMLDivElement {
   topButtonRow.className = 'compact-button-row';
 
   const startButton = document.createElement('button');
-  startButton.className = "compact-btn ok-btn"
+  startButton.className = 'compact-btn ok-btn';
   startButton.textContent = '▶';
   startButton.onclick = () => startSession(ctx);
 
   const joinButton = document.createElement('button');
-  joinButton.className = "compact-btn btn-colors-subtle"
+  joinButton.className = 'compact-btn btn-colors-subtle';
   joinButton.textContent = '📥';
   joinButton.onclick = () => joinSessionFromUrlPrompt(ctx);
 
@@ -545,15 +545,15 @@ function renderTemplateContainer(ctx: RenderContext): HTMLDivElement {
   topButtonRow.className = 'compact-button-row';
 
   const createButton = document.createElement('button');
-  createButton.className = 'compact-btn btn-colors-subtle'
+  createButton.className = 'compact-btn btn-colors-subtle';
   createButton.textContent = '➕';
-  createButton.style.fontWeight = 'bolder'
+  createButton.style.fontWeight = 'bolder';
   createButton.onclick = () => {
     createAndEditTemplate(ctx);
   };
 
   const loadButton = document.createElement('button');
-  loadButton.className = 'compact-btn btn-colors-subtle'
+  loadButton.className = 'compact-btn btn-colors-subtle';
   loadButton.textContent = '📥';
   loadButton.onclick = () => loadTemplateFromUrlPrompt(ctx);
 
@@ -797,7 +797,7 @@ function createTagsSection(ctx: RenderContext): HTMLDivElement {
   }
 
   const exercise = ctx.gymLog.exerciseLibrary[exerciseName];
-  
+
   const tagsLabel = document.createElement('label');
   tagsLabel.textContent = 'Tags';
   tagsLabel.className = 'field-label';
@@ -810,11 +810,11 @@ function createTagsSection(ctx: RenderContext): HTMLDivElement {
         d.exerciseLibrary[exerciseName].lastEditedAt = new Date().toISOString();
         d.exerciseLibrary[exerciseName].lastEditedBy = ctx.gymLog.userId;
       });
-    }
+    },
   } as DocHandle<ExerciseDocument>;
 
   const tagsEditor = renderTagsEditor(exercise, mockHandle, ctx.gymLog.userId);
-  
+
   tagsSection.append(tagsLabel, tagsEditor);
   return tagsSection;
 }
@@ -1014,7 +1014,7 @@ function createExerciseNameInput(value: string = ''): HTMLInputElement {
 
 function getOrCreateExercise(ctx: RenderContext, exerciseName: string): string | null {
   if (!exerciseName.trim()) {
-    alert("Exercise name cannot be empty.")
+    alert('Exercise name cannot be empty.');
     return null;
   }
 
@@ -1023,7 +1023,7 @@ function getOrCreateExercise(ctx: RenderContext, exerciseName: string): string |
     if (exercise.name == exerciseName || exercise.aliases.includes(exerciseName)) {
       return exercise.name;
     }
-  };
+  }
 
   // Create new exercise inline
   const now = new Date().toISOString();
@@ -1157,13 +1157,13 @@ function renderSetSummary(
 ): HTMLDivElement {
   const summaryDiv = document.createElement('div');
   summaryDiv.className = 'set-summary';
-  
+
   // Format the set summary text
   const summaryText = formatExerciseSet(set) || 'Empty set';
   const summarySpan = document.createElement('span');
   summarySpan.className = 'set-summary-text';
   summarySpan.textContent = `${summaryText}`;
-  
+
   // Create notes as separate element if present
   let notesDiv = null;
   if (set.notes && set.notes.trim()) {
@@ -1171,7 +1171,7 @@ function renderSetSummary(
     notesDiv.className = 'set-notes-preview';
     notesDiv.textContent = set.notes;
   }
-  
+
   // Create button row
   const buttonRow = document.createElement('div');
   buttonRow.className = 'compact-button-row';
@@ -1186,7 +1186,7 @@ function renderSetSummary(
     const fullEditor = renderSetEditor(doc, handle, userId, set, exerciseIndex, setIndex);
     summaryDiv.replaceWith(fullEditor);
   };
-  
+
   // Remove button
   const removeSetBtn = document.createElement('button');
   removeSetBtn.className = 'compact-btn close-btn';
@@ -1197,13 +1197,13 @@ function renderSetSummary(
       d.exercises[exerciseIndex].sets.splice(setIndex, 1);
     });
   };
-  
+
   // Drag handle
   const dragHandle = document.createElement('div');
   dragHandle.className = 'compact-btn btn-colors-subtle drag-handle';
   dragHandle.textContent = '⋮';
   dragHandle.title = 'Drag to reorder';
-  
+
   buttonRow.append(editBtn, removeSetBtn, dragHandle);
 
   if (notesDiv) {
@@ -1308,12 +1308,12 @@ function renderSessionInfo(ctx: RenderContext, session: Session): HTMLDivElement
   // Create primary info line with start time
   const primaryInfoDiv = document.createElement('div');
   primaryInfoDiv.className = 'session-primary-info';
-  
+
   const startTimeSpan = document.createElement('span');
   const startedAt = new Date(session.startedAt);
   startTimeSpan.className = 'session-start-time';
   startTimeSpan.textContent = startedAt.toLocaleString();
-  
+
   primaryInfoDiv.appendChild(startTimeSpan);
 
   // Create secondary info line for template and participants
@@ -1323,9 +1323,10 @@ function renderSessionInfo(ctx: RenderContext, session: Session): HTMLDivElement
   if (session.template) {
     const templateInfo = document.createElement('span');
     templateInfo.className = 'session-template-info';
-    const templateName = session.template in ctx.templateCache
-      ? ctx.templateCache[session.template].doc().name
-      : '[Removed]';
+    const templateName =
+      session.template in ctx.templateCache
+        ? ctx.templateCache[session.template].doc().name
+        : '[Removed]';
     templateInfo.textContent = `📋 ${templateName}`;
     secondaryInfoDiv.appendChild(templateInfo);
   }
@@ -1373,41 +1374,43 @@ function renderExerciseMetaData(exercise: ExerciseDocument): HTMLDivElement {
   return metadataDiv;
 }
 
-
 function renderExercisePrimaryInfo(exercise: ExerciseDocument): HTMLDivElement {
   const primaryInfoDiv = document.createElement('div');
   primaryInfoDiv.className = 'exercise-primary-info';
-  
+
   const nameSpan = document.createElement('span');
   nameSpan.className = 'exercise-name-compact';
   nameSpan.textContent = exercise.name;
-  
+
   primaryInfoDiv.appendChild(nameSpan);
   return primaryInfoDiv;
 }
 
-function renderExerciseSecondaryInfo(ctx: RenderContext, exercise: ExerciseDocument): HTMLDivElement {
+function renderExerciseSecondaryInfo(
+  ctx: RenderContext,
+  exercise: ExerciseDocument
+): HTMLDivElement {
   const secondaryContainer = document.createElement('div');
   secondaryContainer.className = 'exercise-info-compact';
-  
+
   // Create secondary info line for usage stats and tags
   const secondaryInfoDiv = document.createElement('div');
   secondaryInfoDiv.className = 'exercise-secondary-info';
 
   // Find the most recent performance of this exercise
   let lastPerformance: { date: Date; set: ExerciseSet; session: Session } | null = null;
-  
+
   for (const handle of Object.values(ctx.sessionCache)) {
     const session = handle.doc();
     const sessionDate = new Date(session.startedAt);
-    
+
     for (const ex of session.exercises) {
       if (ex.name === exercise.name && ex.sets.length > 0) {
         // Find the last set in this exercise that has actual performance data
         const lastSet = ex.sets
-          .filter(set => set.weight_kg || set.reps || set.duration_seconds)
+          .filter((set) => set.weight_kg || set.reps || set.duration_seconds)
           .pop();
-        
+
         if (lastSet && (!lastPerformance || sessionDate > lastPerformance.date)) {
           lastPerformance = { date: sessionDate, set: lastSet, session };
         }
@@ -1433,8 +1436,8 @@ function renderExerciseSecondaryInfo(ctx: RenderContext, exercise: ExerciseDocum
   }
 
   // Add simplified usage stats
-  const totalSessions = Object.values(ctx.sessionCache).filter(handle =>
-    handle.doc().exercises.some(ex => ex.name === exercise.name)
+  const totalSessions = Object.values(ctx.sessionCache).filter((handle) =>
+    handle.doc().exercises.some((ex) => ex.name === exercise.name)
   ).length;
 
   if (totalSessions > 0) {
@@ -1448,9 +1451,10 @@ function renderExerciseSecondaryInfo(ctx: RenderContext, exercise: ExerciseDocum
   if (exercise.tags && exercise.tags.length > 0) {
     const tagsSpan = document.createElement('span');
     tagsSpan.className = 'exercise-tags-compact';
-    const tagText = exercise.tags.length > 2 
-      ? `🏷️ ${exercise.tags.slice(0, 2).join(', ')}...`
-      : `🏷️ ${exercise.tags.join(', ')}`;
+    const tagText =
+      exercise.tags.length > 2
+        ? `🏷️ ${exercise.tags.slice(0, 2).join(', ')}...`
+        : `🏷️ ${exercise.tags.join(', ')}`;
     tagsSpan.textContent = tagText;
     secondaryInfoDiv.appendChild(tagsSpan);
   }
@@ -1467,7 +1471,6 @@ function renderExerciseSecondaryInfo(ctx: RenderContext, exercise: ExerciseDocum
 
   return secondaryContainer;
 }
-
 
 function renderTags(doc: ExerciseDocument): HTMLDivElement {
   const tagsContainer = document.createElement('div');
@@ -1558,7 +1561,6 @@ function renderActiveSession(ctx: RenderContext) {
   const title = document.createElement('h2');
   title.textContent = 'Current Session';
 
-  
   const buttonRow = document.createElement('div');
   buttonRow.className = 'compact-button-row';
 
@@ -1574,9 +1576,9 @@ function renderActiveSession(ctx: RenderContext) {
     )
   );
 
-  buttonRow.append(shareButton)
+  buttonRow.append(shareButton);
 
-  header.append(title, buttonRow  );
+  header.append(title, buttonRow);
 
   // Create session info
   const session = activeSessionHandle.doc();
@@ -2255,14 +2257,14 @@ function renderExerciseListElement(
   headerWrapper.append(sessionHeader);
 
   // Check if exercise is referenced by any sessions or templates
-  const isReferencedInSessions = Object.values(ctx.sessionCache).some(handle =>
-    handle.doc().exercises.some(ex => ex.name === exerciseDoc.name)
+  const isReferencedInSessions = Object.values(ctx.sessionCache).some((handle) =>
+    handle.doc().exercises.some((ex) => ex.name === exerciseDoc.name)
   );
-  
-  const isReferencedInTemplates = Object.values(ctx.templateCache).some(handle =>
-    handle.doc().exercises.some(ex => ex.name === exerciseDoc.name)
+
+  const isReferencedInTemplates = Object.values(ctx.templateCache).some((handle) =>
+    handle.doc().exercises.some((ex) => ex.name === exerciseDoc.name)
   );
-  
+
   const isInUse = isReferencedInSessions || isReferencedInTemplates;
 
   // Create compact button row
@@ -2306,7 +2308,7 @@ function renderExerciseListElement(
 function renderDocListElement(
   ctx: RenderContext,
   doc: Session | SessionTemplate,
-  sessionHandle: DocHandle<Session | SessionTemplate>
+  handle: DocHandle<Session | SessionTemplate>
 ): HTMLDivElement {
   const templateDiv = document.createElement('div');
   templateDiv.className = 'list-item list-item--compact';
@@ -2331,48 +2333,60 @@ function renderDocListElement(
   const buttonRow = document.createElement('div');
   buttonRow.className = 'compact-button-row';
 
-  // Remove button (×)
-  const removeButton = document.createElement('button');
-  removeButton.className = 'compact-btn close-btn';
-  removeButton.textContent = '✘';
-  removeButton.title = isSession(doc) ? 'Remove session' : 'Remove template';
-  if (isSession(doc)) {
-    removeButton.addEventListener('click', () => {
-      mainDocHandle?.change((d) => {
-        const indexToRemove = d.completedSessions.findIndex((val) => val == sessionHandle.url);
-        d.completedSessions.splice(indexToRemove, 1);
-      });
-    });
-  } else {
-    removeButton.addEventListener('click', () => removeSessionTemplate(sessionHandle.url));
-  }
 
-  // Share button (📤)
-  const copyButton = document.createElement('button');
-  copyButton.className = 'compact-btn btn-colors-subtle';
-  copyButton.textContent = '📤';
-  copyButton.title = 'Share';
-  copyButton.addEventListener('click', () =>
-    copyToClipboard(sessionHandle.url, 'Share URL copied to clipboard', 'Copy the share URL: ')
-  );
+  // Start button - only for templates
+  if (isSessionTemplate(doc)) {
+    const startButton = document.createElement('button');
+    startButton.className = 'compact-btn ok-btn';
+    startButton.textContent = '▶';
+    startButton.title = 'Start session';
+    startButton.addEventListener('click', () => startSession(ctx, handle.url));
+    buttonRow.append(startButton);
+  } 
 
   // Edit button (✏️)
   const editButton = document.createElement('button');
   editButton.className = 'compact-btn btn-colors-subtle';
   editButton.textContent = '✏️';
   editButton.title = 'Edit';
-  editButton.addEventListener('click', () => edit(ctx, sessionHandle.url));
+  editButton.addEventListener('click', () => edit(ctx, handle.url));
 
-  // Start button (▶️) - only for templates
-  if (isSessionTemplate(doc)) {
-    const startButton = document.createElement('button');
-    startButton.className = 'compact-btn ok-btn';
-    startButton.textContent = '▶';
-    startButton.title = 'Start session';
-    startButton.addEventListener('click', () => startSession(ctx, sessionHandle.url));
-    buttonRow.append(startButton, editButton, copyButton, removeButton);
-  } else {
-    buttonRow.append(editButton, copyButton, removeButton);
+  buttonRow.append(editButton);
+
+
+  // Share button (📤)
+  const shareButton = document.createElement('button');
+  shareButton.className = 'compact-btn btn-colors-subtle';
+  shareButton.textContent = '📤';
+  shareButton.title = 'Share';
+  shareButton.addEventListener('click', () =>
+    copyToClipboard(handle.url, 'Share URL copied to clipboard', 'Copy the share URL: ')
+  );
+  buttonRow.append(shareButton);
+
+  if (
+    !(
+      isSessionTemplate(doc) &&
+      Object.values(ctx.sessionCache).some(
+        (sessionHandle) => sessionHandle.doc().template == handle.url
+      )
+    )
+  ) {
+    const removeButton = document.createElement('button');
+    removeButton.className = 'compact-btn close-btn';
+    removeButton.textContent = '✘';
+    removeButton.title = isSession(doc) ? 'Remove session' : 'Remove template';
+    if (isSession(doc)) {
+      removeButton.addEventListener('click', () => {
+        mainDocHandle?.change((d) => {
+          const indexToRemove = d.completedSessions.findIndex((val) => val == handle.url);
+          d.completedSessions.splice(indexToRemove, 1);
+        });
+      });
+    } else {
+      removeButton.addEventListener('click', () => removeSessionTemplate(handle.url));
+    }
+    buttonRow.append(removeButton);
   }
 
   sessionHeader.append(headerContent);
@@ -2662,7 +2676,7 @@ function formatTimeAgo(date: Date): string {
   if (diffDays < 7) return `${diffDays}d ago`;
   if (diffWeeks < 4) return `${diffWeeks}w ago`;
   if (diffMonths < 12) return `${diffMonths}mo ago`;
-  
+
   const diffYears = Math.floor(diffMonths / 12);
   return `${diffYears}y ago`;
 }
