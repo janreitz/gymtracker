@@ -457,7 +457,7 @@ async function render(): Promise<void> {
   if (ctx.editingDocHandle) {
     const editingSession = ctx.editingDocHandle.doc();
     renderEditor(ctx, editingSession, ctx.editingDocHandle);
-  } else if (ctx.gymLog.editingExerciseName !== null) {
+  } else if (ctx.gymLog.editingExerciseName) {
     let editor = document.getElementById('editor') as HTMLDivElement;
     editor.style.display = 'block';
     editor.innerHTML = '';
