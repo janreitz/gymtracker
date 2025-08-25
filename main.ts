@@ -714,11 +714,11 @@ function renderSessionEditor(
   const addExerciseBtn = document.createElement('button');
   addExerciseBtn.textContent = 'Add Exercise';
   addExerciseBtn.onclick = () => {
-    const exercise = getOrCreateExercise(ctx, exerciseNameInput.value);
-    if (exercise) {
+    const exerciseName = getOrCreateExercise(ctx, exerciseNameInput.value);
+    if (exerciseName) {
       sessionHandle.change((d: Session | SessionTemplate) => {
         d.exercises.push({
-          name: exercise.name,
+          name: exerciseName,
           sets: [{}],
           notes: '',
         });
@@ -1012,11 +1012,18 @@ function createExerciseNameInput(value: string = ''): HTMLInputElement {
   return nameInput;
 }
 
-function getOrCreateExercise(ctx: RenderContext, exerciseName: string): ExerciseDocument {
-  // Check if exercise already exists
-  if (exerciseName in ctx.gymLog.exerciseLibrary) {
-    return ctx.gymLog.exerciseLibrary[exerciseName];
+function getOrCreateExercise(ctx: RenderContext, exerciseName: string): string | null {
+  if (!exerciseName.trim()) {
+    alert("Exercise name cannot be empty.")
+    return null;
   }
+
+  // Check if exercise already exists as primary name or alias
+  for (const exercise of Object.values(ctx.gymLog.exerciseLibrary)) {
+    if (exercise.name == exerciseName || exercise.aliases.includes(exerciseName)) {
+      return exercise.name;
+    }
+  };
 
   // Create new exercise inline
   const now = new Date().toISOString();
@@ -1035,7 +1042,7 @@ function getOrCreateExercise(ctx: RenderContext, exerciseName: string): Exercise
     d.exerciseLibrary[exerciseName] = newExercise;
   });
 
-  return newExercise;
+  return newExercise.name;
 }
 
 function renderExerciseEditor(
@@ -1057,9 +1064,9 @@ function renderExerciseEditor(
   const nameInput = createExerciseNameInput(exercise.name);
   nameInput.addEventListener('blur', () => {
     sessionHandle.change((session: Session | SessionTemplate) => {
-      const exercise = getOrCreateExercise(ctx, nameInput.value);
-      if (exercise) {
-        session.exercises[exerciseIndex].name = exercise.name;
+      const exerciseName = getOrCreateExercise(ctx, nameInput.value);
+      if (exerciseName) {
+        session.exercises[exerciseIndex].name = exerciseName;
       }
     });
   });
@@ -1760,8 +1767,11 @@ function createTemplateSetForm(
         return;
       }
       // This might trigger a re-render via adding a new exerciseUrl to the mainDoc.
-      const exercise = getOrCreateExercise(ctx, exerciseName);
-      logSet(setData, exercise.name, sessionHandle);
+      const maybeExerciseName = getOrCreateExercise(ctx, exerciseName);
+      if (maybeExerciseName) {
+        logSet(setData, maybeExerciseName, sessionHandle);
+        return;
+      }
       // Re-render this section or mark as completed
       formContainer.style.display = 'none'; // Simple approach
     }
@@ -1905,8 +1915,10 @@ function renderFreeFormSessionContent(
       return;
     }
     // This might trigger a re-render via adding a new exerciseUrl to the mainDoc.
-    const exercise = getOrCreateExercise(ctx, exerciseNameInput.value);
-    logSet(setData, exercise.name, sessionHandle);
+    const exerciseName = getOrCreateExercise(ctx, exerciseNameInput.value);
+    if (exerciseName) {
+      logSet(setData, exerciseName, sessionHandle);
+    }
   });
 
   form.append(logSetButton);
