@@ -20,9 +20,11 @@ interface ExerciseSet {
 }
 
 function canBeLogged(set: ExerciseSet): boolean {
-  return (set.weight_kg !== undefined && set.weight_kg > 0) ||
-         (set.reps !== undefined && set.reps > 0) ||
-         (set.duration_seconds !== undefined && set.duration_seconds > 0);
+  return (
+    (set.weight_kg !== undefined && set.weight_kg > 0) ||
+    (set.reps !== undefined && set.reps > 0) ||
+    (set.duration_seconds !== undefined && set.duration_seconds > 0)
+  );
 }
 
 interface ExerciseDocument {
@@ -827,25 +829,30 @@ function createTagsSection(ctx: RenderContext): HTMLDivElement {
 
 function mergeExerciseMetaData(src: ExerciseDocument, dst: ExerciseDocument, userId: string) {
   // Merge notes (if both exist, combine them)
-      if (dst.notes.trim()) {
-        if (dst.notes.trim()) {
-          dst.notes = `${dst.notes}\n\n--- Merged from "${src.name}" ---\n${dst.notes}`;
-        } else {
-          dst.notes = dst.notes;
-        }
-      }
+  if (dst.notes.trim()) {
+    if (dst.notes.trim()) {
+      dst.notes = `${dst.notes}\n\n--- Merged from "${src.name}" ---\n${dst.notes}`;
+    } else {
+      dst.notes = dst.notes;
+    }
+  }
 
-      dst.tags = unique([...dst.tags, ...dst.tags]).sort();
-      dst.aliases = unique([...src.aliases, ...dst.aliases]).sort();
+  dst.tags = unique([...dst.tags, ...dst.tags]).sort();
+  dst.aliases = unique([...src.aliases, ...dst.aliases]).sort();
 
-      // Update metadata
-      dst.lastEditedAt = new Date().toISOString();
-      dst.lastEditedBy = userId;
+  // Update metadata
+  dst.lastEditedAt = new Date().toISOString();
+  dst.lastEditedBy = userId;
 
-      console.log(`Merged "${src.name}" into existing "${dst.name}"`);
+  console.log(`Merged "${src.name}" into existing "${dst.name}"`);
 }
 
-async function renameExercise(ctx: RenderContext, oldName: string, newName: string, allowMerge: boolean) {
+async function renameExercise(
+  ctx: RenderContext,
+  oldName: string,
+  newName: string,
+  allowMerge: boolean
+) {
   if (!oldName.trim() || !newName.trim()) {
     console.error('Exercise names cannot be empty');
     return;
@@ -864,7 +871,7 @@ async function renameExercise(ctx: RenderContext, oldName: string, newName: stri
   let isMergeOperation = false;
   if (ctx.gymLog.exerciseLibrary[newName]) {
     if (!allowMerge) {
-      alert(`Exercise ${newName} already exists.`)
+      alert(`Exercise ${newName} already exists.`);
       return;
     }
 
@@ -907,7 +914,11 @@ async function renameExercise(ctx: RenderContext, oldName: string, newName: stri
   // 2. Apply all changes
   ctx.gymLogHandle.change((d: GymLog) => {
     if (isMergeOperation) {
-      mergeExerciseMetaData(d.exerciseLibrary[oldName], d.exerciseLibrary[newName], ctx.gymLog.userId)
+      mergeExerciseMetaData(
+        d.exerciseLibrary[oldName],
+        d.exerciseLibrary[newName],
+        ctx.gymLog.userId
+      );
     } else {
       // Regular rename operation
       d.exerciseLibrary[newName] = JSON.parse(JSON.stringify(d.exerciseLibrary[oldName]));
@@ -948,19 +959,23 @@ async function renameExercise(ctx: RenderContext, oldName: string, newName: stri
   console.log(`Successfully renamed exercise "${oldName}" to "${newName}"`);
 }
 
-async function aliasExercise(ctx: RenderContext, sourceExerciseName: string, targetExerciseName: string) {
+async function aliasExercise(
+  ctx: RenderContext,
+  sourceExerciseName: string,
+  targetExerciseName: string
+) {
   const sourceExercise = ctx.gymLog.exerciseLibrary[sourceExerciseName];
   const targetExercise = ctx.gymLog.exerciseLibrary[targetExerciseName];
-  
+
   if (!sourceExercise || !targetExercise) {
     console.error('Source or target exercise not found');
     return;
   }
-  
+
   ctx.gymLogHandle.change((d: GymLog) => {
     // Add source exercise name as alias to target exercise
     targetExercise.aliases.push(sourceExercise.name);
-    mergeExerciseMetaData(sourceExercise, targetExercise, ctx.gymLog.userId)
+    mergeExerciseMetaData(sourceExercise, targetExercise, ctx.gymLog.userId);
     // Remove the source exercise
     delete d.exerciseLibrary[sourceExerciseName];
 
@@ -968,7 +983,7 @@ async function aliasExercise(ctx: RenderContext, sourceExerciseName: string, tar
       d.editingExerciseName = targetExerciseName;
     }
   });
-  
+
   console.log(`Successfully merged "${sourceExerciseName}" as alias of "${targetExerciseName}"`);
 }
 
@@ -989,8 +1004,7 @@ function renderExerciseDocumentEditor(ctx: RenderContext): HTMLDivElement {
   headerRow.append(header);
 
   const nameInput = createExerciseNameInput(exerciseName);
-  
-  
+
   // Rename button (always available)
   const renameBtn = document.createElement('button');
   renameBtn.textContent = 'Rename';
@@ -1002,7 +1016,7 @@ function renderExerciseDocumentEditor(ctx: RenderContext): HTMLDivElement {
       renameExercise(ctx, exerciseName, newName, false);
     }
   };
-  
+
   // Merge button (only when target exists)
   const mergeBtn = document.createElement('button');
   mergeBtn.textContent = 'Merge';
@@ -1014,28 +1028,28 @@ function renderExerciseDocumentEditor(ctx: RenderContext): HTMLDivElement {
       renameExercise(ctx, exerciseName, newName, true);
     }
   };
-  
+
   // Alias button (only when target exists)
   const aliasBtn = document.createElement('button');
   aliasBtn.textContent = 'Make Alias';
-  aliasBtn.className = 'btn-colors-subtle'
-  aliasBtn.disabled = true;;
+  aliasBtn.className = 'btn-colors-subtle';
+  aliasBtn.disabled = true;
   aliasBtn.onclick = () => {
     const newName = nameInput.value.trim();
     if (newName && newName !== exerciseName) {
       aliasExercise(ctx, exerciseName, newName);
     }
   };
-  
+
   // Update button states when input changes
   const updateButtonStates = () => {
     const newName = nameInput.value.trim();
     const hasChanged = newName !== exerciseName;
     const targetExists = newName in ctx.gymLog.exerciseLibrary;
     const isEmpty = !newName;
-    
+
     renameBtn.disabled = !hasChanged || isEmpty || targetExists;
-    
+
     if (targetExists && hasChanged) {
       mergeBtn.disabled = false;
       aliasBtn.disabled = false;
@@ -1046,10 +1060,10 @@ function renderExerciseDocumentEditor(ctx: RenderContext): HTMLDivElement {
       renameBtn.disabled = false;
     }
   };
-  
+
   nameInput.addEventListener('input', updateButtonStates);
   nameInput.addEventListener('blur', updateButtonStates);
-  
+
   headerRow.append(nameInput, renameBtn, mergeBtn, aliasBtn);
 
   // Done button
@@ -1543,9 +1557,10 @@ function renderExerciseSecondaryInfo(
   if (exercise.aliases && exercise.aliases.length > 0) {
     const aliasesDiv = document.createElement('div');
     aliasesDiv.className = 'exercise-secondary-info-item';
-    const aliasText = exercise.aliases.length > 2
-      ? `🔗 ${exercise.aliases.slice(0, 2).join(', ')}...`
-      : `🔗 ${exercise.aliases.join(', ')}`;
+    const aliasText =
+      exercise.aliases.length > 2
+        ? `🔗 ${exercise.aliases.slice(0, 2).join(', ')}...`
+        : `🔗 ${exercise.aliases.join(', ')}`;
     aliasesDiv.textContent = aliasText;
     aliasesDiv.title = `Aliases: ${exercise.aliases.join(', ')}`;
     secondaryInfoDiv.appendChild(aliasesDiv);
@@ -2024,7 +2039,7 @@ function renderFreeFormSessionContent(
 
   // Exercises display
   const completedExercisesContainer = document.createElement('div');
-  completedExercisesContainer.className = 'content-list'
+  completedExercisesContainer.className = 'content-list';
   session.exercises.forEach(async (exercise) => {
     completedExercisesContainer.appendChild(renderExerciseDisplay(exercise, session));
   });
@@ -2033,10 +2048,7 @@ function renderFreeFormSessionContent(
   return contentDiv;
 }
 
-function renderExerciseDisplay(
-  exercise: Exercise,
-  doc: Session | SessionTemplate
-): HTMLDivElement {
+function renderExerciseDisplay(exercise: Exercise, doc: Session | SessionTemplate): HTMLDivElement {
   const exerciseDiv = document.createElement('div');
   exerciseDiv.className = 'exercise';
 
@@ -2047,7 +2059,7 @@ function renderExerciseDisplay(
 
   if (isSession(doc)) {
     exercise.sets.forEach((set) => {
-      exerciseDiv.appendChild(renderCompletedSet(set,doc));
+      exerciseDiv.appendChild(renderCompletedSet(set, doc));
     });
   } else {
     exercise.sets.forEach((set, index) => {
@@ -2486,9 +2498,7 @@ function renderDocListElement(
   return templateDiv;
 }
 
-function renderExerciseDetails(
-  session: Session | SessionTemplate
-): HTMLDetailsElement {
+function renderExerciseDetails(session: Session | SessionTemplate): HTMLDetailsElement {
   const exerciseDetails = document.createElement('details');
   exerciseDetails.className = 'content-details';
   exerciseDetails.ontoggle = () => {
@@ -2500,10 +2510,12 @@ function renderExerciseDetails(
     }
 
     const exerciseList = document.createElement('div');
-    exerciseList.className = 'content-list'
-    exerciseList.append(...session.exercises.map((exercise): HTMLDivElement => {
-      return renderExerciseDisplay(exercise, session);
-    }));
+    exerciseList.className = 'content-list';
+    exerciseList.append(
+      ...session.exercises.map((exercise): HTMLDivElement => {
+        return renderExerciseDisplay(exercise, session);
+      })
+    );
     exerciseDetails.dataset.populated = 'true';
     exerciseDetails.append(exerciseList);
   };
