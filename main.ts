@@ -2026,7 +2026,7 @@ function renderFreeFormSessionContent(
   const completedExercisesContainer = document.createElement('div');
   completedExercisesContainer.className = 'content-list'
   session.exercises.forEach(async (exercise) => {
-    completedExercisesContainer.appendChild(renderExerciseDisplay(ctx, exercise, session));
+    completedExercisesContainer.appendChild(renderExerciseDisplay(exercise, session));
   });
 
   contentDiv.append(form, completeButton, completedExercisesContainer);
@@ -2034,7 +2034,6 @@ function renderFreeFormSessionContent(
 }
 
 function renderExerciseDisplay(
-  ctx: RenderContext,
   exercise: Exercise,
   doc: Session | SessionTemplate
 ): HTMLDivElement {
@@ -2047,8 +2046,8 @@ function renderExerciseDisplay(
   exerciseDiv.appendChild(exerciseTitle);
 
   if (isSession(doc)) {
-    exercise.sets.forEach((set, index) => {
-      exerciseDiv.appendChild(renderCompletedSet(set, index, doc));
+    exercise.sets.forEach((set) => {
+      exerciseDiv.appendChild(renderCompletedSet(set,doc));
     });
   } else {
     exercise.sets.forEach((set, index) => {
@@ -2059,7 +2058,7 @@ function renderExerciseDisplay(
   return exerciseDiv;
 }
 
-function renderCompletedSet(set: ExerciseSet, index: number, session: Session): HTMLDivElement {
+function renderCompletedSet(set: ExerciseSet, session: Session): HTMLDivElement {
   const setDiv = document.createElement('div');
   setDiv.className = 'set-summary set-summary--completed';
 
@@ -2482,13 +2481,12 @@ function renderDocListElement(
 
   sessionHeader.append(headerContent);
   headerWrapper.append(sessionHeader);
-  templateDiv.append(headerWrapper, buttonRow, renderExerciseDetails(ctx, doc));
+  templateDiv.append(headerWrapper, buttonRow, renderExerciseDetails(doc));
 
   return templateDiv;
 }
 
 function renderExerciseDetails(
-  ctx: RenderContext,
   session: Session | SessionTemplate
 ): HTMLDetailsElement {
   const exerciseDetails = document.createElement('details');
@@ -2504,7 +2502,7 @@ function renderExerciseDetails(
     const exerciseList = document.createElement('div');
     exerciseList.className = 'content-list'
     exerciseList.append(...session.exercises.map((exercise): HTMLDivElement => {
-      return renderExerciseDisplay(ctx, exercise, session);
+      return renderExerciseDisplay(exercise, session);
     }));
     exerciseDetails.dataset.populated = 'true';
     exerciseDetails.append(exerciseList);
@@ -3065,7 +3063,7 @@ async function migrateV3ToV4(handle: DocHandle<GymLogV3>, repo: Repo) {
       };
 
       // Merge data from other exercises
-      otherExercises.forEach(({ url, doc }) => {
+      otherExercises.forEach(({ doc }) => {
         // Add notes if they don't already exist or are different
         if (doc.notes && doc.notes.trim() && doc.notes !== mergedExercise.notes) {
           if (mergedExercise.notes && mergedExercise.notes.trim()) {
