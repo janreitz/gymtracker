@@ -19,6 +19,12 @@ interface ExerciseSet {
   notes?: string;
 }
 
+function canBeLogged(set: ExerciseSet): boolean {
+  return (set.weight_kg !== undefined && set.weight_kg > 0) ||
+         (set.reps !== undefined && set.reps > 0) ||
+         (set.duration_seconds !== undefined && set.duration_seconds > 0);
+}
+
 interface ExerciseDocument {
   name: string;
   aliases: string[];
@@ -1176,10 +1182,16 @@ function renderExerciseEditor(
   setsListDiv.className = 'template-sets-list';
   setsListDiv.id = `${exerciseId}-sets`;
 
-  exercise.sets.forEach((setTemplate, setIndex) => {
-    setsListDiv.appendChild(
-      renderSetSummary(doc, sessionHandle, ctx.gymLog.userId, setTemplate, exerciseIndex, setIndex)
-    );
+  exercise.sets.forEach((set, setIndex) => {
+    if (canBeLogged(set)) {
+      setsListDiv.appendChild(
+        renderSetSummary(doc, sessionHandle, ctx.gymLog.userId, set, exerciseIndex, setIndex)
+      );
+    } else {
+      setsListDiv.appendChild(
+        renderSetEditor(doc, sessionHandle, ctx.gymLog.userId, set, exerciseIndex, setIndex)
+      );
+    }
   });
 
   // Initialize sortable for sets within this exercise
