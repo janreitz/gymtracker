@@ -1179,7 +1179,7 @@ function renderExerciseEditor(
   setsLabel.textContent = `${exercise.sets.length} Sets`;
 
   const setsListDiv = document.createElement('div');
-  setsListDiv.className = 'template-sets-list';
+  setsListDiv.className = 'content-list';
   setsListDiv.id = `${exerciseId}-sets`;
 
   exercise.sets.forEach((set, setIndex) => {
@@ -2301,7 +2301,7 @@ function stopEditing(ctx: RenderContext): void {
 
 function renderTemplateList(ctx: RenderContext): HTMLDivElement {
   const templateListDiv = document.createElement('div');
-  templateListDiv.id = 'content-list';
+  templateListDiv.className = 'content-list';
 
   templateListDiv.append(
     ...Object.values(ctx.templateCache)
@@ -2316,7 +2316,7 @@ function renderTemplateList(ctx: RenderContext): HTMLDivElement {
 
 function renderExerciseList(ctx: RenderContext): HTMLDivElement {
   const contentListDiv = document.createElement('div');
-  contentListDiv.id = 'content-list';
+  contentListDiv.className = 'content-list';
 
   contentListDiv.append(
     ...Object.entries(ctx.gymLog.exerciseLibrary)
@@ -2514,7 +2514,7 @@ function renderExerciseDetails(
 
 function renderCompletedSessionList(ctx: RenderContext): HTMLDivElement {
   const completedSessionList = document.createElement('div');
-  completedSessionList.id = 'content-list';
+  completedSessionList.className = 'content-list';
 
   completedSessionList.append(
     ...Object.values(ctx.sessionCache)
