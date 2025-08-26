@@ -2024,6 +2024,7 @@ function renderFreeFormSessionContent(
 
   // Exercises display
   const completedExercisesContainer = document.createElement('div');
+  completedExercisesContainer.className = 'content-list'
   session.exercises.forEach(async (exercise) => {
     completedExercisesContainer.appendChild(renderExerciseDisplay(ctx, exercise, session));
   });
@@ -2490,26 +2491,28 @@ function renderExerciseDetails(
   ctx: RenderContext,
   session: Session | SessionTemplate
 ): HTMLDetailsElement {
-  const exerciseDetailsList = document.createElement('details');
-  exerciseDetailsList.className = 'content-details';
-  exerciseDetailsList.ontoggle = () => {
-    if (!exerciseDetailsList.open) {
+  const exerciseDetails = document.createElement('details');
+  exerciseDetails.className = 'content-details';
+  exerciseDetails.ontoggle = () => {
+    if (!exerciseDetails.open) {
       return;
     }
-    if (exerciseDetailsList.dataset.populated == 'true') {
+    if (exerciseDetails.dataset.populated == 'true') {
       return;
     }
 
-    const exerciseDivs = session.exercises.map((exercise): HTMLDivElement => {
+    const exerciseList = document.createElement('div');
+    exerciseList.className = 'content-list'
+    exerciseList.append(...session.exercises.map((exercise): HTMLDivElement => {
       return renderExerciseDisplay(ctx, exercise, session);
-    });
-    exerciseDetailsList.dataset.populated = 'true';
-    exerciseDetailsList.append(...exerciseDivs);
+    }));
+    exerciseDetails.dataset.populated = 'true';
+    exerciseDetails.append(exerciseList);
   };
   const exerciseSummary = document.createElement('summary');
   exerciseSummary.innerHTML = `${Object.keys(session.exercises).length} Exercises`;
-  exerciseDetailsList.append(exerciseSummary);
-  return exerciseDetailsList;
+  exerciseDetails.append(exerciseSummary);
+  return exerciseDetails;
 }
 
 function renderCompletedSessionList(ctx: RenderContext): HTMLDivElement {
