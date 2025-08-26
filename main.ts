@@ -1148,7 +1148,7 @@ function renderExerciseEditor(
   // Add close button
   const removeButton = document.createElement('button');
   removeButton.className = 'compact-btn close-btn';
-  removeButton.textContent = '×';
+  removeButton.textContent = '✘';
   removeButton.title = 'Remove exercise';
   removeButton.onclick = () => {
     sessionHandle.change((d) => {
@@ -1258,7 +1258,7 @@ function renderSetSummary(
   // Remove button
   const removeSetBtn = document.createElement('button');
   removeSetBtn.className = 'compact-btn close-btn';
-  removeSetBtn.textContent = '×';
+  removeSetBtn.textContent = '✘';
   removeSetBtn.title = 'Remove set';
   removeSetBtn.onclick = () => {
     handle.change((d: Session | SessionTemplate) => {
@@ -2368,7 +2368,7 @@ function renderExerciseListElement(
   if (!isInUse) {
     const removeButton = document.createElement('button');
     removeButton.className = 'compact-btn close-btn';
-    removeButton.textContent = '×';
+    removeButton.textContent = '✘';
     removeButton.title = 'Remove exercise';
     removeButton.addEventListener('click', () => {
       mainDocHandle?.change((d: GymLog) => {
