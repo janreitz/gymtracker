@@ -546,13 +546,6 @@ button:active {
         margin: 0.9375rem 0 0.625rem 0;
     }
 
-    /* Better spacing for mobile */
-    .add-form,
-    .session-header,
-    .exercise {
-        margin: 0.9375rem 0;
-    }
-
     /* Ensure minimum touch targets */
     select,
     input {
