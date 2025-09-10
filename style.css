@@ -55,7 +55,8 @@ body {
     gap: 0.625rem;
     display: flex;
     width: 100%;
-    min-width: 0; /* Important for flex containers */
+    min-width: 0;
+    /* Important for flex containers */
 }
 
 .form-row label {
@@ -235,19 +236,22 @@ input[type="text"]:read-only {
     font-family: inherit;
     font-size: 0.875rem;
     line-height: 1.5;
-    resize: none; /* Disable manual resize since we have auto-resize */
+    resize: none;
+    /* Disable manual resize since we have auto-resize */
     transition: all 0.2s ease;
     min-height: 100px;
 }
 
-textarea:focus, input[type="text"]:focus {
+textarea:focus,
+input[type="text"]:focus {
     outline: none;
     border-color: #3b82f6;
     background: white;
     box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
 }
 
-textarea::placeholder, input[type="text"]::placeholder {
+textarea::placeholder,
+input[type="text"]::placeholder {
     color: #9ca3af;
     font-style: italic;
 }
@@ -378,8 +382,10 @@ button:active {
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
     padding: 0.5rem;
     max-width: 800px;
-    width: 100%; /* Add this line */
-    box-sizing: border-box; /* Also add this for safety */
+    width: 100%;
+    /* Add this line */
+    box-sizing: border-box;
+    /* Also add this for safety */
 }
 
 .container-header {
@@ -599,7 +605,6 @@ button:active {
     background: white;
     position: relative;
     display: flex;
-    flex-direction: column;
     align-items: start;
     gap: 0.5rem;
     min-height: 1.5rem;
@@ -626,7 +631,7 @@ button:active {
     .set-summary {
         flex-wrap: wrap;
     }
-    
+
     .set-summary-text {
         font-size: 0.85rem;
         min-width: 0;
@@ -673,7 +678,8 @@ button:active {
 }
 
 .item-header-wrapper {
-    padding-right: 8rem; /* Space for buttons */
+    padding-right: 8rem;
+    /* Space for buttons */
     min-height: 2rem;
 }
 
@@ -785,19 +791,20 @@ button:active {
 /* Mobile responsive for compact lists */
 @media (max-width: 768px) {
     .item-header-wrapper {
-        padding-right: 6rem; /* Less space needed with better spacing */
+        padding-right: 6rem;
+        /* Less space needed with better spacing */
     }
-    
-    
+
+
     .session-start-time {
         font-size: 0.9rem;
     }
-    
+
     .session-template-info,
     .session-participants-info {
         font-size: 0.75rem;
     }
-    
+
     .session-secondary-info {
         gap: 0.5rem;
     }
@@ -831,7 +838,8 @@ button:active {
 
 .exercise-secondary-info-item {
     font-size: 0.8rem;
-    color: #374151;;
+    color: #374151;
+    ;
 }
 
 .exercise-notes-compact {
