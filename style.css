@@ -23,10 +23,13 @@ body {
 }
 
 .exercise {
-    border: 0.0625rem solid #28a745;
-    padding: 0.9375rem;
+    padding: 0.5rem;
     border-radius: 0.3125rem;
     background: #d4edda;
+}
+
+.exercise .container-header {
+    margin: 0 0 0.5rem 0;
 }
 
 .form-section {
@@ -390,7 +393,7 @@ button:active {
 
 .container-header {
     margin: 0 0 16px 0;
-    font-size: 1.25rem;
+    font-size: 1rem;
     font-weight: 600;
     color: #2d3748;
 }
@@ -605,10 +608,25 @@ button:active {
     background: white;
     position: relative;
     display: flex;
+    flex-direction: column;
     align-items: start;
     gap: 0.5rem;
     min-height: 1.5rem;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+/* Completed and Planned Set Variants */
+.set-summary--completed {
+    padding-left: 0.5rem;
+    padding-top: 0.25rem;
+    border-left: 4px solid #28a745;
+    background: #f8fff9;
+    flex-direction: unset;
+}
+
+.set-summary--planned {
+    border-left: 4px solid #6c757d;
+    background: #f8f9fa;
 }
 
 .set-summary-text {
@@ -637,17 +655,6 @@ button:active {
         min-width: 0;
         word-break: break-word;
     }
-}
-
-/* Completed and Planned Set Variants */
-.set-summary--completed {
-    border-left: 4px solid #28a745;
-    background: #f8fff9;
-}
-
-.set-summary--planned {
-    border-left: 4px solid #6c757d;
-    background: #f8f9fa;
 }
 
 .set-summary-text--completed {
