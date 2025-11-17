@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gym Tracker</title>
     <script type="module" src="./main.ts"></script>
+    <script type="module" src="./react-test.tsx"></script>
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -77,6 +78,15 @@
         <div class="container" id="debug-container">
             <h3 class="container-header">Debug Info</h3>
             <pre id="debug-output"></pre>
+        </div>
+
+        <!-- React Demo Section -->
+        <div class="container" id="react-demo-section">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h3 class="container-header">React Prototype</h3>
+                <button class="btn btn-colors-subtle" onclick="toggleReactDemo()">Toggle React Demo</button>
+            </div>
+            <div id="react-root" style="display: none;"></div>
         </div>
 
 </body>

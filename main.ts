@@ -120,6 +120,7 @@ window.createNewDocument = createNewDocument;
 window.clearData = clearData;
 window.copyMainDocumentUrl = copyMainDocumentUrl;
 window.copySerializedMainDocument = copySerializedMainDocument;
+window.toggleReactDemo = toggleReactDemo;
 
 const repo = new Repo({
   network: [new WebSocketClientAdapter('wss://sync.automerge.org')],
@@ -127,6 +128,14 @@ const repo = new Repo({
 });
 
 let mainDocHandle: DocHandle<GymLog> | null = null;
+
+// Expose global variables for React integration
+declare global {
+  interface Window {
+    mainDocHandle: DocHandle<GymLog> | null;
+    currentUserId: string;
+  }
+}
 
 interface RenderContext {
   readonly gymLog: GymLog;
@@ -273,6 +282,18 @@ async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
     scheduleRender();
   });
 
+  // Expose for React integration
+  window.mainDocHandle = mainDocHandle;
+  window.currentUserId = mainDocHandle.docSync()?.userId || '';
+  window.getCurrentEditingHandle = () => {
+    const gymLog = mainDocHandle?.docSync();
+    if (!gymLog?.editingDocUrl) return null;
+    
+    // We would need to cache this handle, but for simplicity let's return null for now
+    // The real implementation would need to be more sophisticated
+    return null;
+  };
+
   scheduleRender();
 }
 
@@ -295,6 +316,19 @@ function createMainDocument(username: string) {
     console.log('Main document changed, re-rendering');
     scheduleRender();
   });
+  
+  // Expose for React integration
+  window.mainDocHandle = mainDocHandle;
+  window.currentUserId = mainDocHandle.docSync()?.userId || '';
+  window.getCurrentEditingHandle = () => {
+    const gymLog = mainDocHandle?.docSync();
+    if (!gymLog?.editingDocUrl) return null;
+    
+    // We would need to cache this handle, but for simplicity let's return null for now
+    // The real implementation would need to be more sophisticated
+    return null;
+  };
+  
   scheduleRender();
 }
 
@@ -2272,6 +2306,17 @@ function clearData(): void {
 
     mainDocHandle = null;
     scheduleRender();
+  }
+}
+
+function toggleReactDemo(): void {
+  const reactRoot = document.getElementById('react-root');
+  if (reactRoot) {
+    if (reactRoot.style.display === 'none') {
+      reactRoot.style.display = 'block';
+    } else {
+      reactRoot.style.display = 'none';
+    }
   }
 }
 

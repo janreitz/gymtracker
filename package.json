@@ -6,6 +6,11 @@
     "@automerge/automerge-repo": "^2.0.8",
     "@automerge/automerge-repo-network-websocket": "^2.2.0",
     "@automerge/automerge-repo-storage-indexeddb": "^2.2.0",
+    "@types/react": "^19.2.5",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
     "sortablejs": "^1.15.6"
   },
   "devDependencies": {
@@ -17,6 +22,7 @@
     "vite-plugin-wasm": "^3.5.0"
   },
   "main": "index.js",
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

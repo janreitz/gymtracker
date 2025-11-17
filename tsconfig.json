@@ -12,6 +12,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
+    "jsx": "react-jsx",
 
     /* Strict type checking */
     "strict": true,
@@ -26,6 +27,6 @@
     /* DOM types */
     "types": ["node"]
   },
-  "include": ["main.ts", "**/*.ts"],
+  "include": ["main.ts", "**/*.ts", "**/*.tsx"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }
