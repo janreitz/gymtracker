@@ -184,22 +184,41 @@ function SessionEditor({ gymLogUrl, sessionUrl }: { gymLogUrl: AutomergeUrl, ses
       <div className="form-row">
         <input ref={exerciseNameRef} type="text" className="exercise-name-input" placeholder="Exercise Name..." list="exercise-suggestions" id="new-exercise-input" />
         <button
-          onClick={() => {
-            const input = document.getElementById('new-exercise-input') as HTMLInputElement;
+          onClick={async () => {
             const name = exerciseNameRef.current?.value ?? '';
             const exerciseName = getOrCreateExercise_(name, gymLog.exerciseLibrary, gymLog.userId, changeGymLog);
-            if (exerciseName) {
-
-
-
-              changeSession((d) => {
-                d.exercises.push({
-                  name: input.value,
-                  sets: [{}],
-                  notes: '',
-                });
-              });
+            if (!exerciseName) {
+              return;
             }
+
+            let sets: ExerciseSet[] = [{}];
+
+            try {
+              // Try to find previous sets, but don't block on failure
+              for (const sessionUrl of gymLog.completedSessions) {
+                const sessionHandle = await repo.find<Session>(sessionUrl);
+                const session = sessionHandle.doc();
+
+                for (const exercise of session.exercises) {
+                  if (exercise.name === exerciseName && exercise.sets.length > 0) {
+                    sets = JSON.parse(JSON.stringify(exercise.sets));
+                    console.info('found existing set')
+                    break;
+                  }
+                }
+              }
+            } catch (e) {
+              console.warn('Could not prefill sets from history:', e);
+              // Continue with default empty set
+            }
+
+            changeSession((d) => {
+              d.exercises.push({
+                name: name,
+                sets: sets,
+                notes: '',
+              });
+            });
           }}
         >
           Add Exercise
