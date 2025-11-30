@@ -1,4 +1,5 @@
 import * as Automerge from '@automerge/automerge';
+import * as React from 'react';
 
 import {
   DocHandle,
@@ -155,6 +156,130 @@ let mainDocHandle: DocHandle<GymLog> | null = null;
 
 let reactMountedDocUrl: AutomergeUrl | null = null;
 const appRoot = createRoot(document.getElementById('react-root')!);
+let reactMountedEditingDocUrl: AutomergeUrl | null = null;
+const editorRoot = createRoot(document.getElementById('editor-root')!);
+
+function SessionEditor({ gymLogUrl, sessionUrl }: { gymLogUrl: AutomergeUrl, sessionUrl: AutomergeUrl }) {
+  const [gymLog, changeGymLog] = useDocument<GymLog>(gymLogUrl);
+  const [sessionDoc, changeSession] = useDocument<Session | SessionTemplate>(sessionUrl);
+
+  if (gymLog === undefined || sessionDoc === undefined) return null;
+
+  const exerciseNameRef = React.useRef<HTMLInputElement>(null);
+
+  return (
+    <div className="container">
+      {/* Header Row */}
+      <div className="form-row" >
+        <label>{isSessionTemplate(sessionDoc) ? 'Plan: ' : 'Session'}</label>
+        {/* `condition &&` instead of `if` */}
+        {
+          isSessionTemplate(sessionDoc) && (
+            <input type="text" id="template-name-input" defaultValue={sessionDoc.name} placeholder="Push Day"
+              onBlur={(e) => {
+                changeSession((d) => { if (isSessionTemplate(d)) { d.name = e.target.value; } });
+              }} />)
+        }
+      </div >
+
+      <div id="template-exercises-builder">
+        {sessionDoc.exercises.map((_, index) => (
+          <ExerciseEditor key={index} gymLogUrl={gymLogUrl} sessionUrl={sessionUrl} exerciseIndex={index} />
+        ))}
+
+      </div>
+
+      <div className="form-row">
+        <input ref={exerciseNameRef} type="text" className="exercise-name-input" placeholder="Exercise Name..." list="exercise-suggestions" id="new-exercise-input" />
+        <button
+          onClick={() => {
+            const input = document.getElementById('new-exercise-input') as HTMLInputElement;
+            const name = exerciseNameRef.current?.value ?? '';
+            const exerciseName = getOrCreateExercise_(name, gymLog.exerciseLibrary, gymLog.userId, changeGymLog);
+            if (exerciseName) {
+              changeSession((d) => {
+                d.exercises.push({
+                  name: input.value,
+                  sets: [{}],
+                  notes: '',
+                });
+              });
+            }
+          }}
+        >
+          Add Exercise
+        </button>
+      </div>
+
+      {/* Done button */}
+      <button
+        className="ok-btn"
+        onClick={() => {
+          changeGymLog((d: GymLog) => {
+            d.editingDocUrl = null;
+          });
+        }}
+      >
+        Done
+      </button>
+
+    </div>);
+
+
+  // // Initialize sortable for exercises
+  // Sortable.create(exercisesBuilder, {
+  //   animation: 150,
+  //   handle: '.drag-handle', // Only allow dragging from elements with this class
+  //   onEnd: (evt) => {
+  //     const oldIndex = evt.oldIndex!;
+  //     const newIndex = evt.newIndex!;
+
+  //     if (oldIndex == newIndex) {
+  //       return;
+  //     }
+
+  //     sessionHandle.change((d: Session | SessionTemplate) => {
+  //       // Deep copy the exercise
+  //       const exerciseToMove = JSON.parse(JSON.stringify(d.exercises[oldIndex]));
+  //       // Remove and insert
+  //       d.exercises.splice(oldIndex, 1);
+  //       d.exercises.splice(newIndex, 0, exerciseToMove);
+  //     });
+  //   },
+  // });
+
+  // const addExerciseRow = createFormRow();
+
+  // const exerciseNameInput = createExerciseNameInput();
+
+  // const addExerciseBtn = document.createElement('button');
+  // addExerciseBtn.textContent = 'Add Exercise';
+  // addExerciseBtn.onclick = () => {
+  //   const exerciseName = getOrCreateExercise(ctx, exerciseNameInput.value);
+  //   if (exerciseName) {
+  //     sessionHandle.change((d: Session | SessionTemplate) => {
+  //       d.exercises.push({
+  //         name: exerciseName,
+  //         sets: [{}],
+  //         notes: '',
+  //       });
+  //     });
+  //   }
+  // };
+
+  // const saveBtn = document.createElement('button');
+  // saveBtn.textContent = 'Done';
+  // saveBtn.className = 'ok-btn';
+  // saveBtn.onclick = () => stopEditing(ctx);
+
+  // addExerciseRow.append(exerciseNameInput, addExerciseBtn);
+
+  // // Assemble the editor
+  // const editorDiv = document.createElement('div');
+  // editorDiv.append(headerRow, exercisesBuilder, addExerciseRow, saveBtn);
+}
+
+
 
 function DebugInfo({ mainUrl }: { mainUrl: AutomergeUrl }) {
   const [gymLog, _] = useDocument<GymLog>(mainUrl);
@@ -488,9 +613,19 @@ async function render(): Promise<void> {
 
   document.getElementById('current-user')!.textContent = ctx.gymLog.displayName;
 
-  if (ctx.editingDocHandle) {
-    const editingSession = ctx.editingDocHandle.doc();
-    renderEditor(ctx, editingSession, ctx.editingDocHandle);
+  if (ctx.gymLog.editingDocUrl != reactMountedEditingDocUrl) {
+    reactMountedEditingDocUrl = ctx.gymLog.editingDocUrl
+    editorRoot.render(
+      <RepoContext.Provider value={repo}>
+        {ctx.gymLog.editingDocUrl !== null &&
+          <SessionEditor gymLogUrl={ctx.gymLogHandle.url} sessionUrl={ctx.gymLog.editingDocUrl} />
+        }
+      </RepoContext.Provider>
+    );
+  }
+
+  if (ctx.gymLog.editingDocUrl != null) {
+    // Don't render anything else
   } else if (ctx.gymLog.editingExerciseName) {
     let editor = document.getElementById('editor') as HTMLDivElement;
     editor.style.display = 'block';
@@ -683,11 +818,11 @@ function renderEditor<T extends Session | SessionTemplate>(
 ) {
   let templateEditor = document.getElementById('editor') as HTMLDivElement;
   templateEditor.style.display = 'block';
-  templateEditor.innerHTML = '';
+  // templateEditor.innerHTML = '';
 
-  templateEditor.appendChild(
-    renderSessionEditor(ctx, doc, handle as DocHandle<Exclude<T, ExerciseDocument>>)
-  );
+  // templateEditor.appendChild(
+  //   renderSessionEditor(ctx, doc, handle as DocHandle<Exclude<T, ExerciseDocument>>)
+  // );
 }
 
 function renderSessionEditor(
@@ -1129,6 +1264,12 @@ function renderExerciseDocumentEditor(ctx: RenderContext): HTMLDivElement {
   return editorDiv;
 }
 
+function ExerciseNameInput({ value, ...rest }: { value: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <input type="text" className="exercise-name-input" placeholder='Exercise Name...' list="exercise-suggestions" defaultValue={value} {...rest} />
+  )
+}
+
 function createExerciseNameInput(value: string = ''): HTMLInputElement {
   const nameInput = document.createElement('input');
   nameInput.type = 'text';
@@ -1172,6 +1313,95 @@ function getOrCreateExercise(ctx: RenderContext, exerciseName: string): string |
   return newExercise.name;
 }
 
+function getOrCreateExercise_(
+  exerciseName: string,
+  existingExercises: Record<string, ExerciseDocument>,
+  userId: string,
+  changeGymLog: (fn: (d: GymLog) => void) => void): string | null {
+  if (!exerciseName.trim()) {
+    alert('Exercise name cannot be empty.');
+    return null;
+  }
+
+  // Check if exercise already exists as primary name or alias
+  for (const exercise of Object.values(existingExercises)) {
+    if (exercise.name == exerciseName || exercise.aliases.includes(exerciseName)) {
+      return exercise.name;
+    }
+  }
+
+  // Create new exercise inline
+  const now = new Date().toISOString();
+  const newExercise: ExerciseDocument = {
+    name: exerciseName,
+    aliases: [],
+    createdAt: now,
+    lastEditedAt: now,
+    createdBy: userId,
+    lastEditedBy: userId,
+    notes: '',
+    tags: [],
+  };
+
+  changeGymLog((d: GymLog) => {
+    d.exerciseLibrary[exerciseName] = newExercise;
+  });
+
+  return newExercise.name;
+}
+
+function ExerciseEditor({ gymLogUrl, sessionUrl, exerciseIndex }: { gymLogUrl: AutomergeUrl, sessionUrl: AutomergeUrl, exerciseIndex: number }) {
+  const [gymLog, changeGymLog] = useDocument<GymLog>(gymLogUrl);
+  const [sessionDoc, changeSession] = useDocument<Session | SessionTemplate>(sessionUrl);
+
+  if (gymLog === undefined || sessionDoc === undefined) return null;
+
+  const exercise = sessionDoc.exercises[exerciseIndex];
+  const exerciseId = "template-exercise-${exerciseIndex}"
+
+  return (
+    <div id={exerciseId} className="template-exercise">
+      <div className="form-row">
+        <label>Exercise Name:</label>
+        <ExerciseNameInput value={sessionDoc.exercises[exerciseIndex].name} onBlur={(e) => {
+          changeSession((session: Session | SessionTemplate) => {
+            const exerciseName = getOrCreateExercise_(e.target.value, gymLog.exerciseLibrary, gymLog.userId, changeGymLog);
+            if (exerciseName) {
+              session.exercises[exerciseIndex].name = exerciseName;
+            }
+          });
+        }} />
+
+        <div className="compact-button-row">
+          <button title="Remove Exercise" className='compact-btn close-btn' onClick={(_) => {
+            changeSession((d) => {
+              d.exercises.splice(exerciseIndex, 1);
+            })
+          }}>✘</button>
+          <div className="compact-btn btn-colors-subtle drag-handle" title="Drag to reorder">⋮</div>
+        </div>
+      </div>
+
+      <details className="content-details" open={true}>
+        <summary>{`${exercise.sets.length} Sets`}</summary>
+        <div className="content-list" id={`${exerciseIndex}-sets`}>
+          {
+            exercise.sets.map((_, setIndex) => {
+              return <SetItem key={setIndex} sessionUrl={sessionUrl} userId={gymLog.userId} exerciseIndex={exerciseIndex} setIndex={setIndex} />
+            })
+          }
+        </div>
+
+        <button style={{ marginTop: "5px" }} onClick={
+          () => changeSession((d) => {
+            d.exercises[exerciseIndex].sets.push({});
+          })
+        }>Add Set</button>
+      </details>
+    </div>
+  )
+}
+
 function renderExerciseEditor(
   ctx: RenderContext,
   doc: Session | SessionTemplate,
@@ -1199,6 +1429,8 @@ function renderExerciseEditor(
   });
 
   exerciseHeader.append(nameLabel, nameInput);
+
+
 
   // Create button row
   const buttonRow = document.createElement('div');
@@ -1280,6 +1512,7 @@ function renderExerciseEditor(
   return exerciseDiv;
 }
 
+
 function renderSetSummary(
   doc: Session | SessionTemplate,
   handle: DocHandle<Session | SessionTemplate>,
@@ -1345,6 +1578,212 @@ function renderSetSummary(
     summaryDiv.append(summarySpan, buttonRow);
   }
   return summaryDiv;
+}
+
+
+
+function SetItem({ sessionUrl, userId, exerciseIndex, setIndex }: { sessionUrl: AutomergeUrl, userId: string, exerciseIndex: number, setIndex: number }) {
+
+  const [isEditing, setIsEditing] = React.useState(false);
+  const [sessionDoc, changeSession] = useDocument<Session | SessionTemplate>(sessionUrl);
+
+  if (!sessionDoc) return null;
+
+  const set = sessionDoc.exercises[exerciseIndex].sets[setIndex];
+  const setIsEmpty = (!set.weight_kg && !set.reps && !set.duration_seconds);
+
+  if (isEditing || setIsEmpty) {
+    return (
+      <SetEditor
+        sessionUrl={sessionUrl}
+        exerciseIndex={exerciseIndex}
+        setIndex={setIndex}
+        userId={userId}
+        onDone={() => setIsEditing(false)}
+      />
+    );
+  }
+
+  return (
+    <div className="set-summary">
+      <span className="set-summary-text">{formatExerciseSet(set) || 'Empty set'}</span>
+      {set.notes && set.notes.trim() &&
+        <div className="set-notes-preview">{set.notes}</div>}
+      <div className="compact-button-row">
+        <button
+          className="compact-btn btn-colors-subtle"
+          title="Edit set"
+          onClick={() => setIsEditing(true)}
+        >
+          ✏️
+        </button>
+        <button
+          className='compact-btn close-btn'
+          title="Remove set"
+          onClick={(_) => {
+            changeSession((d) => {
+              d.exercises[exerciseIndex].sets.splice(setIndex, 1);
+            })
+          }}>
+          ✘
+        </button>
+        {/* <div className='compact-btn btn-colors-subtle drag-handle' title='Drag to reorder'>⋮</div> */}
+      </div>
+    </div >
+  )
+}
+
+function SetEditor({ sessionUrl, userId, exerciseIndex, setIndex, onDone }: {
+  sessionUrl: AutomergeUrl;
+  userId: string;
+  setIndex: number;
+  exerciseIndex: number;
+  onDone?: () => void;
+}) {
+
+  const [sessionDoc, changeSession] = useDocument<Session | SessionTemplate>(sessionUrl);
+
+  if (sessionDoc === undefined) return null;
+
+  let set = sessionDoc.exercises[exerciseIndex].sets[setIndex];
+
+
+  // Form state - initialized from the existing set
+  const [weight, setWeight] = React.useState(set.weight_kg ? convertKgToDisplayUnit(set.weight_kg, set.weightDisplayUnit || 'kg') : 0);
+  const [weightUnit, setWeightUnit] = React.useState(set.weightDisplayUnit || 'kg');
+  const [reps, setReps] = React.useState(set.reps || 0);
+  const [duration, setDuration] = React.useState(set.duration_seconds ? convertSecondsToDisplayUnit(set.duration_seconds, set.durationDisplayUnit || 'm') : 0);
+  const [durationUnit, setDurationUnit] = React.useState(set.durationDisplayUnit || 'm');
+  const [notes, setNotes] = React.useState(set.notes || '');
+  const [performedBy, setPerformedBy] = React.useState(set.performedBy || userId);
+
+
+  const handleSave = () => {
+    const weightKg = weight ? convertWeightToKg(weight, weightUnit) : undefined;
+    const durationSeconds = duration ? convertDurationToSeconds(duration, durationUnit) : undefined;
+
+    if (!weightKg && !reps && !durationSeconds) {
+      alert('Enter at least weight, reps, or duration!');
+      return;
+    }
+
+    changeSession((d) => {
+      const originalSet = d.exercises[exerciseIndex].sets[setIndex];
+      const editedSet: ExerciseSet = {
+        performedBy,
+        loggedAt: originalSet.loggedAt || new Date().toISOString(),
+        loggedBy: originalSet.loggedBy || userId,
+      };
+
+      if (weightKg) {
+        editedSet.weight_kg = weightKg;
+        editedSet.weightDisplayUnit = weightUnit;
+      }
+      if (reps) { editedSet.reps = reps }
+      if (durationSeconds) {
+        editedSet.duration_seconds = durationSeconds;
+        editedSet.durationDisplayUnit = durationUnit;
+      }
+      if (notes) editedSet.notes = notes;
+
+      d.exercises[exerciseIndex].sets[setIndex] = editedSet;
+    });
+
+    onDone?.();
+  };
+
+  return (
+    <div className="container">
+      <div className="set-input-row">
+        <InputGroup label="🏋️">
+          <input
+            type="number"
+            step="0.5"
+            className="set-input-field set-input-field--weight"
+            value={weight}
+            onChange={(e) => setWeight(parseFloat(e.target.value) || 0)}
+          />
+          <select
+            className="set-input-select"
+            value={weightUnit}
+            onChange={(e) => setWeightUnit(e.target.value)}
+          >
+            <option value="kg">kg</option>
+            <option value="lb">lb</option>
+          </select>
+        </InputGroup>
+
+        <InputGroup label=" x ">
+          <input
+            type="number"
+            className="set-input-field set-input-field--reps"
+            value={reps}
+            onChange={(e) => setReps(parseInt(e.target.value) || 0)}
+          />
+        </InputGroup>
+
+        <InputGroup label="⏱️">
+          <input
+            type="number"
+            className="set-input-field set-input-field--duration"
+            value={duration}
+            onChange={(e) => setDuration(parseFloat(e.target.value) || 0)}
+          />
+          <select
+            className="set-input-select"
+            value={durationUnit}
+            onChange={(e) => setDurationUnit(e.target.value)}
+          >
+            <option value="s">s</option>
+            <option value="m">m</option>
+            <option value="h">h</option>
+          </select>
+        </InputGroup>
+      </div>
+
+      <div className="set-input-row">
+        <InputGroup label="📝">
+          <input
+            type="text"
+            className="set-input-field set-input-field--notes"
+            placeholder="Optional notes..."
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        </InputGroup>
+      </div>
+
+      {isSession(sessionDoc) && Object.keys(sessionDoc.participants).length > 1 && (
+        <InputGroup label="Performed by:">
+          <select
+            className="set-input-select"
+            value={performedBy}
+            onChange={(e) => setPerformedBy(e.target.value)}
+          >
+            {Object.entries(sessionDoc.participants)
+              .filter(([_, info]) => info.leftAt === null)
+              .map(([odId, info]) => (
+                <option key={odId} value={odId}>{info.displayName}</option>
+              ))}
+          </select>
+        </InputGroup>
+      )}
+
+      <div className="compact-button-row">
+        <button className="compact-btn ok-btn" onClick={handleSave}>✓</button>
+      </div>
+    </div>
+  )
+}
+
+// Simple helper component
+function InputGroup({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="set-input-group">
+      <label className="set-input-label">{label}</label>
+      {children}
+    </div>
+  );
 }
 
 function renderSetEditor(
