@@ -149,6 +149,7 @@ let mainDocHandle: DocHandle<GymLog> | null = null;
 let reactMountedDocUrl: AutomergeUrl | null = null;
 const appRoot = createRoot(document.getElementById('react-root')!);
 let reactMountedEditingDocUrl: AutomergeUrl | null = null;
+let reactMountedActiveSessionUrl: AutomergeUrl | null = null;
 const editorRoot = createRoot(document.getElementById('editor-root')!);
 
 function SessionEditor({ gymLogUrl, sessionUrl }: { gymLogUrl: AutomergeUrl, sessionUrl: AutomergeUrl }) {
@@ -261,36 +262,6 @@ function SessionEditor({ gymLogUrl, sessionUrl }: { gymLogUrl: AutomergeUrl, ses
   //     });
   //   },
   // });
-
-  // const addExerciseRow = createFormRow();
-
-  // const exerciseNameInput = createExerciseNameInput();
-
-  // const addExerciseBtn = document.createElement('button');
-  // addExerciseBtn.textContent = 'Add Exercise';
-  // addExerciseBtn.onclick = () => {
-  //   const exerciseName = getOrCreateExercise(ctx, exerciseNameInput.value);
-  //   if (exerciseName) {
-  //     sessionHandle.change((d: Session | SessionTemplate) => {
-  //       d.exercises.push({
-  //         name: exerciseName,
-  //         sets: [{}],
-  //         notes: '',
-  //       });
-  //     });
-  //   }
-  // };
-
-  // const saveBtn = document.createElement('button');
-  // saveBtn.textContent = 'Done';
-  // saveBtn.className = 'ok-btn';
-  // saveBtn.onclick = () => stopEditing(ctx);
-
-  // addExerciseRow.append(exerciseNameInput, addExerciseBtn);
-
-  // // Assemble the editor
-  // const editorDiv = document.createElement('div');
-  // editorDiv.append(headerRow, exercisesBuilder, addExerciseRow, saveBtn);
 }
 
 
@@ -627,12 +598,21 @@ async function render(): Promise<void> {
 
   document.getElementById('current-user')!.textContent = ctx.gymLog.displayName;
 
-  if (ctx.gymLog.editingDocUrl != reactMountedEditingDocUrl) {
+  if (ctx.gymLog.editingDocUrl != reactMountedEditingDocUrl ||
+    ctx.gymLog.activeSessionUrl != reactMountedActiveSessionUrl) {
     reactMountedEditingDocUrl = ctx.gymLog.editingDocUrl
     editorRoot.render(
       <RepoContext.Provider value={repo}>
         {ctx.gymLog.editingDocUrl !== null &&
           <SessionEditor gymLogUrl={ctx.gymLogHandle.url} sessionUrl={ctx.gymLog.editingDocUrl} />
+        }
+        {/* {
+          ctx.gymLog.activeSessionUrl !== null && ctx.activeSessionTemplateHandle &&
+          <TemplateBasedSession/>
+        } */}
+        {
+          // ctx.gymLog.activeSessionUrl !== null && !ctx.activeSessionTemplateHandle &&
+          // <FreeFormSession />
         }
       </RepoContext.Provider>
     );
@@ -1397,11 +1377,20 @@ function SetItem({ sessionUrl, userId, exerciseIndex, setIndex }: { sessionUrl: 
     );
   }
 
+  let performedByName: string | null = null;
+  if (isSession(sessionDoc)) {
+    performedByName = sessionDoc.participants[set.performedBy!]?.displayName || 'Unknown User';
+  }
+
+
   return (
-    <div className="set-summary">
-      <span className="set-summary-text">{formatExerciseSet(set) || 'Empty set'}</span>
+    <div className="set-summary set-summary--completed">
+      <div className="set-summary-text set-summary-text--completed">{formatExerciseSet(set) || 'Empty set'}</div>
+
+      <div className='set-meta-info'>{`${performedByName} @ ${new Date(set.loggedAt!).toLocaleTimeString()}`}</div>
+
       {set.notes && set.notes.trim() &&
-        <div className="set-notes-preview">{set.notes}</div>}
+        <div className="set-meta-info">{`📝 ${set.notes}`}</div>}
       <div className="compact-button-row">
         <button
           className="compact-btn btn-colors-subtle"
@@ -2250,6 +2239,26 @@ function createCompletedSetDisplay(completedSet: ExerciseSet, session: Session):
   container.append(checkbox, completedInfo);
   return container;
 }
+
+// function FreeFormSession({ gymLogUrl, sessionUrl }: { gymLogUrl: AutomergeUrl, sessionUrl: AutomergeUrl }) {
+//   const [gymLog, changeGymLog] = useDocument<GymLog>(gymLogUrl);
+//   const [sessionDoc, changeSession] = useDocument<Session | SessionTemplate>(sessionUrl);
+//   if (gymLog === undefined || sessionDoc === undefined) return null;
+
+//   return (
+//     <div>
+//       <ExerciseNameInput value={sessionDoc.exercises[exerciseIndex].name} onBlur={(e) => {
+//         changeSession((session: Session | SessionTemplate) => {
+//           const exerciseName = getOrCreateExercise_(e.target.value, gymLog.exerciseLibrary, gymLog.userId, changeGymLog);
+//           if (exerciseName) {
+//             session.exercises[exerciseIndex].name = exerciseName;
+//           }
+//         });
+//       }} />
+//     </div>
+//   )
+
+// }
 
 function renderFreeFormSessionContent(
   ctx: RenderContext,

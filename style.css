@@ -618,10 +618,10 @@ button:active {
 /* Completed and Planned Set Variants */
 .set-summary--completed {
     padding-left: 0.5rem;
-    padding-top: 0.25rem;
     border-left: 4px solid #28a745;
     background: #f8fff9;
     flex-direction: unset;
+    padding-right: 5rem;
 }
 
 .set-summary--planned {
@@ -641,7 +641,6 @@ button:active {
 .set-notes-preview {
     color: #686c74;
     font-weight: 400;
-    font-style: italic;
 }
 
 /* Mobile responsive for set summary */
