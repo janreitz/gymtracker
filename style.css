@@ -785,6 +785,7 @@ button:active {
     flex-wrap: wrap;
 }
 
+.session-time-info,
 .session-template-info,
 .session-participants-info {
     font-size: 0.8rem;

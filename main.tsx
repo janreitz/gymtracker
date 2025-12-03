@@ -158,15 +158,39 @@ function ActiveSessionHeader({sessionUrl }: { sessionUrl: AutomergeUrl }) {
   if (sessionDoc === undefined) return null;
   const [templateDoc, __] = useDocument<SessionTemplate>(sessionDoc.template || undefined);
 
+
+  // Update timer every second
+  const [currentTime, setCurrentTime] = React.useState(Date.now());
+  React.useEffect(() => {
+    const interval = setInterval(() => {
+      setCurrentTime(Date.now());
+    }, 1000);
+    
+    return () => clearInterval(interval);
+  }, []);
+
+  const durationMs = currentTime - new Date(sessionDoc.startedAt).getTime();
+  const durationSeconds = Math.floor(durationMs / 1000);
+  const hours = Math.floor(durationSeconds / 3600);
+  const minutes = Math.floor((durationSeconds % 3600) / 60);
+  const seconds = durationSeconds % 60;
+  
+  const formatDuration = () => {
+    if (hours > 0) {
+      return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    }
+    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+  };
+
   return (
     <div id="active-session-header" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
       <div className="info-container">
-        <div className="session-primary-info">
-          <span className="session-start-time">{`Session Start: ${new Date(sessionDoc.startedAt).toLocaleTimeString()}`}</span>
+        <div className="session-secondary-info">
+          <span className="session-time-info">{`⏱️ ${formatDuration()} (Started ${new Date(sessionDoc.startedAt).toLocaleTimeString()})`}</span>
         </div>
         <div className="session-secondary-info">
           {templateDoc &&
-            <span className="session-template-info">{`Plan: ${templateDoc.name}`}</span>
+            <span className="session-template-info">{`📋 ${templateDoc.name}`}</span>
           }
 
           <span className="session-participants-info">
