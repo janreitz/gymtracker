@@ -186,6 +186,13 @@ function AppContent({ mainUrl }: { mainUrl: AutomergeUrl }) {
         </div>
       </div>)
   }
+
+  if (gymLog.editingExerciseName) {
+    return (
+      <ExerciseDocumentEditor/>
+    );
+    renderExerciseDocumentEditor(ctx));
+  }
 }
 
 function ActiveSessionHeader({ sessionUrl }: { sessionUrl: AutomergeUrl }) {
@@ -1119,6 +1126,151 @@ async function aliasExercise(
   });
 
   console.log(`Successfully merged "${sourceExerciseName}" as alias of "${targetExerciseName}"`);
+}
+
+function ExerciseDocumentEditor({gymLogUrl}: {gymLogUrl: AutomergeUrl;}) {
+  const [gymLog, changeGymLog] = useDocument<GymLog>(gymLogUrl);
+
+  if (!gymLog) {
+    return;
+  }
+
+  const exerciseName = gymLog?.editingExerciseName;
+  if (!exerciseName) {
+    return;
+  }
+
+  const exercise = gymLog.exerciseLibrary[exerciseName];
+
+  // Update button states when input changes
+  const updateButtonStates = () => {
+    const newName = nameInput.value.trim();
+    const hasChanged = newName !== exerciseName;
+    const targetExists = newName in gymLog.exerciseLibrary;
+    const isEmpty = !newName;
+
+    renameBtn.disabled = !hasChanged || isEmpty || targetExists;
+
+    if (targetExists && hasChanged) {
+      mergeBtn.disabled = false;
+      aliasBtn.disabled = false;
+      renameBtn.disabled = true;
+    } else {
+      mergeBtn.disabled = true;
+      aliasBtn.disabled = true;
+      renameBtn.disabled = false;
+    }
+  };
+
+  return (
+    <div>
+      <div className="form-row">
+        <label className='container-header'>
+          {"Exercise: "}
+        </label>
+        <ExerciseNameInput value={exerciseName} onBlur={(_) => { updateButtonStates() }} onInput={(_) => { updateButtonStates() }} />
+
+        <button className="btn-colors-subtle" disabled={true} onClick={
+          () => {
+            const newName = nameInput.value.trim();
+            if (newName && newName !== exerciseName) {
+              renameExercise(ctx, exerciseName, newName, false);
+            }
+          }
+        }>{"Rename"}</button>
+        <button className="btn-colors-subtle" disabled={true} onClick={
+          () => {
+            const newName = nameInput.value.trim();
+            if (newName && newName !== exerciseName) {
+              renameExercise(ctx, exerciseName, newName, true);
+            }
+          }
+        }>{"Merge"}</button>
+        <button className="btn-colors-subtle" disabled={true} onClick={
+          () => {
+            const newName = nameInput.value.trim();
+            if (newName && newName !== exerciseName) {
+              aliasExercise(ctx, exerciseName, newName);
+            }
+          }
+        }>{"Alias"}</button>
+      </div>
+
+      {/* Exercise Meta Data */}
+      <div className="info-container">
+        <span className="info-item">{`Created: ${new Date(exercise.createdAt).toLocaleString()}`}</span>
+        <span className="info-item">{`Created by: ${exercise.createdBy}`}</span>
+        {
+          exercise.lastEditedAt !== exercise.createdAt &&
+          <span className="info-item">{`Last edited: ${new Date(exercise.lastEditedAt).toLocaleString()}`}</span>
+        }
+        {
+          exercise.lastEditedBy !== exercise.createdBy &&
+          <span className="info-item">{`Last edited by: ${new Date(exercise.lastEditedBy).toLocaleString()}`}</span>
+        }
+      </div>
+      {/* Notes Section */}
+
+      <div className="form-section">
+        <label className="field-label" htmlFor='exercise-notes-input'>{"Notes"}</label>
+        <textarea id="exercise-notes-input" className="notes-textarea" value={exercise.notes || ''} placeholder='Add exercise notes, instructions, or tips...' rows={4} onInput={() => {
+          // TODO Ref
+          notesTextarea.style.height = 'auto';
+          notesTextarea.style.height = notesTextarea.scrollHeight + 'px';
+        }}></textarea>
+      </div>
+
+      <div className="form-row">
+        <button className="ok-btn" disabled={true} onClick={
+          () => {
+            changeGymLog((d: GymLog) => {
+              d.editingExerciseName = null;
+            })
+          }
+        }>{"Done"}</button>
+
+      </div>
+    </div>
+  )
+
+const notesSection = document.createElement('div');
+  notesSection.className = 'form-section';
+
+  const notesTextarea = document.createElement('textarea') as HTMLTextAreaElement;
+  notesTextarea.id = 'exercise-notes-input';
+  notesTextarea.className = 'notes-textarea';
+  notesTextarea.value = exercise.notes || '';
+  notesTextarea.placeholder = 'Add exercise notes, instructions, or tips...';
+  notesTextarea.rows = 4;
+
+  // Auto-resize functionality
+  notesTextarea.addEventListener('input', () => {
+    notesTextarea.style.height = 'auto';
+    notesTextarea.style.height = notesTextarea.scrollHeight + 'px';
+  });
+
+  notesTextarea.addEventListener('blur', () => {
+    ctx.gymLogHandle.change((d: GymLog) => {
+      const exercise = d.exerciseLibrary[exerciseName];
+      exercise.notes = notesTextarea.value;
+      exercise.lastEditedAt = new Date().toISOString();
+      exercise.lastEditedBy = ctx.gymLog.userId;
+    });
+  });
+
+  notesSection.append(notesLabel, notesTextarea);
+  return notesSection;
+
+
+  // Assemble the editor
+  editorDiv.append(
+    headerRow,
+    renderExerciseMetaData(ctx.gymLog.exerciseLibrary[exerciseName]),
+    createNotesSection(ctx),
+    createTagsSection(ctx),
+    doneRow
+  );
+  return editorDiv;
 }
 
 function renderExerciseDocumentEditor(ctx: RenderContext): HTMLDivElement {
