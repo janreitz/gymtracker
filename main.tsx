@@ -1368,8 +1368,9 @@ function SetItem({ sessionUrl, userId, exerciseIndex, setIndex }: { sessionUrl: 
 
   const set = sessionDoc.exercises[exerciseIndex].sets[setIndex];
   const setIsEmpty = (!set.weight_kg && !set.reps && !set.duration_seconds);
+  const setWasNotLogged = (!set.loggedAt)
 
-  if (isEditing || setIsEmpty) {
+  if (isEditing || setIsEmpty || setWasNotLogged) {
     return (
       <SetEditor
         sessionUrl={sessionUrl}
