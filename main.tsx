@@ -573,26 +573,6 @@ function isActive(participant: ParticipantInfo): boolean {
   return participant.leftAt === null;
 }
 
-function completeSession(ctx: RenderContext) {
-  if (!ctx.activeSessionHandle) {
-    console.log("Can't complete session, no active session");
-    return;
-  }
-
-  const now: string = new Date().toISOString();
-
-  ctx.activeSessionHandle.change((d: Session) => {
-    d.participants[ctx.gymLog.userId].leftAt = now;
-  });
-
-  ctx.gymLogHandle.change((d: GymLog) => {
-    d.completedSessions.push(ctx.activeSessionHandle!.url);
-    d.activeSessionUrl = null;
-  });
-
-  console.log('Session completed and archived');
-}
-
 function convertWeightToKg(value: number, unit: string): number {
   switch (unit) {
     case 'lb':
@@ -1244,39 +1224,6 @@ function createExerciseNameInput(value: string = ''): HTMLInputElement {
   nameInput.value = value;
   nameInput.setAttribute('list', 'exercise-suggestions');
   return nameInput;
-}
-
-function getOrCreateExercise(ctx: RenderContext, exerciseName: string): string | null {
-  if (!exerciseName.trim()) {
-    alert('Exercise name cannot be empty.');
-    return null;
-  }
-
-  // Check if exercise already exists as primary name or alias
-  for (const exercise of Object.values(ctx.gymLog.exerciseLibrary)) {
-    if (exercise.name == exerciseName || exercise.aliases.includes(exerciseName)) {
-      return exercise.name;
-    }
-  }
-
-  // Create new exercise inline
-  const now = new Date().toISOString();
-  const newExercise: ExerciseDocument = {
-    name: exerciseName,
-    aliases: [],
-    createdAt: now,
-    lastEditedAt: now,
-    createdBy: ctx.gymLog.userId,
-    lastEditedBy: ctx.gymLog.userId,
-    notes: '',
-    tags: [],
-  };
-
-  ctx.gymLogHandle.change((d: GymLog) => {
-    d.exerciseLibrary[exerciseName] = newExercise;
-  });
-
-  return newExercise.name;
 }
 
 function getOrCreateExercise_(
@@ -1995,73 +1942,6 @@ function renderTagsEditor(
   return tagEditorContainer;
 }
 
-function renderTemplateBasedSessionContent(
-  ctx: RenderContext,
-  sessionHandle: DocHandle<Session>,
-  template: SessionTemplate
-): HTMLDivElement {
-  const session = sessionHandle.doc();
-  const contentDiv = document.createElement('div');
-
-  // Template name display
-  const templateInfo = document.createElement('div');
-  templateInfo.innerHTML = `Template: <span>${template.name}</span>`;
-
-  // Exercises container
-  const exercisesContainer = document.createElement('div');
-
-  template.exercises.forEach((exerciseTemplate) => {
-    const exerciseDiv = document.createElement('div');
-    exerciseDiv.className = 'template-exercise-container';
-    exerciseDiv.style.cssText =
-      'margin: 20px 0; padding: 15px; border: 2px solid #ddd; border-radius: 8px; background: #f9f9f9;';
-
-    const exerciseTitle = document.createElement('h3');
-    exerciseTitle.textContent = exerciseTemplate.name;
-    exerciseDiv.appendChild(exerciseTitle);
-
-    const completedExercise = session.exercises.find((ex) => ex.name === exerciseTemplate.name);
-    const completedSets = completedExercise?.sets || [];
-
-    exerciseTemplate.sets.forEach((setTemplate, setIndex) => {
-      const setDiv = document.createElement('div');
-      const isCompleted = setIndex < completedSets.length;
-
-      setDiv.className = 'template-set';
-      setDiv.style.cssText = `margin: 10px 0; padding: 15px; border: 1px solid ${isCompleted ? '#28a745' : '#ccc'
-        }; border-radius: 5px; background: ${isCompleted ? '#d4edda' : 'white'};`;
-
-      if (!isCompleted) {
-        const setForm = createTemplateSetForm(
-          ctx,
-          setTemplate,
-          exerciseTemplate.name,
-          session,
-          sessionHandle,
-          ctx.gymLog.userId
-        );
-        setDiv.appendChild(setForm);
-      } else {
-        // Show completed set info
-        const completedInfo = createCompletedSetDisplay(completedSets[setIndex], session);
-        setDiv.appendChild(completedInfo);
-      }
-
-      exerciseDiv.appendChild(setDiv);
-    });
-
-    exercisesContainer.appendChild(exerciseDiv);
-  });
-
-  const completeButton = document.createElement('button');
-  completeButton.textContent = 'Complete Session';
-  completeButton.className = 'ok-btn';
-  completeButton.addEventListener('click', () => completeSession(ctx));
-
-  contentDiv.append(templateInfo, exercisesContainer, completeButton);
-  return contentDiv;
-}
-
 function createWeightInput(value: number): HTMLInputElement {
   return createNumberInput(value, 'set-input-field set-input-field--weight');
 }
@@ -2122,60 +2002,6 @@ function createSetInputLayout(
     }
   }
   return form;
-}
-
-function createTemplateSetForm(
-  ctx: RenderContext,
-  setTemplate: ExerciseSet,
-  exerciseName: string,
-  session: Session,
-  sessionHandle: DocHandle<Session>,
-  userId: string
-): HTMLDivElement {
-  const formContainer = document.createElement('div');
-  formContainer.style.cssText = 'display: flex; align-items: center; gap: 15px;';
-
-  // Checkbox
-  const checkbox = document.createElement('input');
-  checkbox.type = 'checkbox';
-  checkbox.style.cssText = 'transform: scale(1.5); flex-shrink: 0;';
-
-  // Create form inputs (reuse your existing input creation logic)
-  const formElements: SetLogFormElements = {
-    weight: createWeightInput(setTemplate.weight_kg || 0),
-    weightUnit: createWeightUnitSelect(setTemplate.weightDisplayUnit || 'kg'),
-    reps: createRepsInput(setTemplate.reps || 0),
-    duration: createDurationInput(
-      setTemplate.duration_seconds ? Math.floor(setTemplate.duration_seconds / 60) : 0
-    ),
-    durationUnit: createDurationUnitSelect(setTemplate.durationDisplayUnit || 'm'),
-    notes: createNotesInput(setTemplate.notes),
-  };
-
-  const inputsContainer = createSetInputLayout(formElements, session, userId);
-  inputsContainer.style.marginBottom = '0rem'; // Override style for better spacing inside checkbox container
-
-  // Checkbox handler
-  checkbox.addEventListener('change', () => {
-    if (checkbox.checked) {
-      // Capture the current input
-      const setData = createSetDataFromForm(formElements, userId);
-      if (!setData) {
-        return;
-      }
-      // This might trigger a re-render via adding a new exerciseUrl to the mainDoc.
-      const maybeExerciseName = getOrCreateExercise(ctx, exerciseName);
-      if (maybeExerciseName) {
-        logSet(setData, maybeExerciseName, sessionHandle);
-        return;
-      }
-      // Re-render this section or mark as completed
-      formContainer.style.display = 'none'; // Simple approach
-    }
-  });
-
-  formContainer.append(checkbox, inputsContainer);
-  return formContainer;
 }
 
 function createNumberInput(value: number, className?: string): HTMLInputElement {
@@ -2255,28 +2081,6 @@ function createInputGroup(label: string, inputs: HTMLElement[]): HTMLDivElement 
 
   group.append(labelElement, ...inputs);
   return group;
-}
-
-function createCompletedSetDisplay(completedSet: ExerciseSet, session: Session): HTMLDivElement {
-  const container = document.createElement('div');
-  container.style.cssText = 'display: flex; align-items: center; gap: 15px;';
-
-  const checkbox = document.createElement('input');
-  checkbox.type = 'checkbox';
-  checkbox.checked = true;
-  checkbox.disabled = true;
-  checkbox.style.cssText = 'transform: scale(1.5); flex-shrink: 0;';
-
-  const completedInfo = document.createElement('div');
-  completedInfo.style.cssText = 'color: #6c757d; font-style: italic;';
-  completedInfo.innerHTML = `
-        Completed: ${formatExerciseSet(completedSet)}
-        by ${session.participants[completedSet.performedBy!]?.displayName}
-        at ${new Date(completedSet.loggedAt!).toLocaleTimeString()}
-    `;
-
-  container.append(checkbox, completedInfo);
-  return container;
 }
 
 // function FreeFormSession({ gymLogUrl, sessionUrl }: { gymLogUrl: AutomergeUrl, sessionUrl: AutomergeUrl }) {
@@ -2433,21 +2237,6 @@ function createSetDataFromForm(
   if (duration) setData.duration_seconds = duration;
   if (notes) setData.notes = notes;
   return setData;
-}
-
-function logSet(set: ExerciseSet, exerciseName: string, sessionHandle: DocHandle<Session>): void {
-  sessionHandle.change((session: Session) => {
-    let exercise = session.exercises.find((ex) => ex.name === exerciseName);
-    if (exercise) {
-      exercise.sets.push(set);
-    } else {
-      session.exercises.push({
-        name: exerciseName,
-        sets: [set],
-        notes: '',
-      });
-    }
-  });
 }
 
 function renderLoadingScreen(message: string = 'Loading your gym data...'): void {
