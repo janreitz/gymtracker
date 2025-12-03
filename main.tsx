@@ -627,8 +627,6 @@ async function render(): Promise<void> {
   console.log('Rendering');
   document.getElementById('user-setup')!.style.display = 'none';
   document.getElementById('main-menu-div')!.style.display = 'none';
-  document.getElementById('active-session-div')!.style.display = 'none';
-  document.getElementById('editor')!.style.display = 'none';
   document.getElementById('loading-screen')!.style.display = 'none';
   document.getElementById('app-content')!.style.display = 'none';
 
