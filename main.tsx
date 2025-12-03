@@ -196,15 +196,19 @@ function SessionEditor({ gymLogUrl, sessionUrl }: { gymLogUrl: AutomergeUrl, ses
 
             try {
               // Try to find previous sets, but don't block on failure
-              for (const sessionUrl of gymLog.completedSessions) {
+              outerLoop: for (const sessionUrl of gymLog.completedSessions) {
                 const sessionHandle = await repo.find<Session>(sessionUrl);
                 const session = sessionHandle.doc();
 
                 for (const exercise of session.exercises) {
                   if (exercise.name === exerciseName && exercise.sets.length > 0) {
-                    sets = JSON.parse(JSON.stringify(exercise.sets));
-                    console.info('found existing set')
-                    break;
+                    sets = exercise.sets.map(set => {
+                      const { loggedAt, loggedBy, performedBy, ...rest } = set;
+                      return rest;
+                    });
+                    
+                    console.info('Found existing sets for', exerciseName);
+                    break outerLoop;
                   }
                 }
               }
