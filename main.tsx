@@ -1613,6 +1613,16 @@ function SetEditor({ sessionUrl, userId, exerciseIndex, setIndex, onDone }: {
 
       <div className="compact-button-row">
         <button className="compact-btn ok-btn" onClick={handleSave}>✓</button>
+        <button
+          className='compact-btn close-btn'
+          title="Remove set"
+          onClick={(_) => {
+            changeSession((d) => {
+              d.exercises[exerciseIndex].sets.splice(setIndex, 1);
+            })
+          }}>
+          ✘
+        </button>
       </div>
     </div>
   )
