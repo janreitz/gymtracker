@@ -152,7 +152,45 @@ let reactMountedEditingDocUrl: AutomergeUrl | null = null;
 let reactMountedActiveSessionUrl: AutomergeUrl | null = null;
 const editorRoot = createRoot(document.getElementById('editor-root')!);
 
-function SessionEditor({ gymLogUrl, sessionUrl }: { gymLogUrl: AutomergeUrl, sessionUrl: AutomergeUrl }) {
+function ActiveSessionHeader({sessionUrl }: { sessionUrl: AutomergeUrl }) {
+
+  const [sessionDoc, _] = useDocument<Session>(sessionUrl);
+
+  if (sessionDoc === undefined) return null;
+
+  return (
+    <div id="active-session-header" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+      <div className="info-container">
+        <div className="session-primary-info">
+          <span className="session-start-time">{`Session Start: ${new Date(sessionDoc.startedAt).toLocaleTimeString()}`}</span>
+        </div>
+        <div className="session-secondary-info">
+          {sessionDoc.template == undefined &&
+            <span className="session-template-info">{sessionDoc.template}</span>
+          }
+
+          <span className="session-participants-info">
+            {`👥 ${Object.entries(sessionDoc.participants)
+              .map(([_, info]) => `${info.displayName}${isActive(info) ? '' : ` (left)`}`)
+              .join(', ')}`}
+          </span>
+        </div>
+      </div>
+      <div className="compact-button-row">
+        <button className="compact-btn btn-colors-subtle" title="Copy session share URL" onClick={() => {
+          copyToClipboard(
+            sessionUrl,
+            'Session share URL copied to clipboard',
+            'Copy the session share URL: '
+          )
+        }}>📤</button>
+      </div>
+    </div>
+
+  )
+}
+
+function SessionEditor({ gymLogUrl, sessionUrl, onDone }: { gymLogUrl: AutomergeUrl; sessionUrl: AutomergeUrl; onDone: () => void; }) {
   const [gymLog, changeGymLog] = useDocument<GymLog>(gymLogUrl);
   const [sessionDoc, changeSession] = useDocument<Session | SessionTemplate>(sessionUrl);
 
@@ -161,11 +199,9 @@ function SessionEditor({ gymLogUrl, sessionUrl }: { gymLogUrl: AutomergeUrl, ses
   const exerciseNameRef = React.useRef<HTMLInputElement>(null);
 
   return (
-    <div className="container">
+    <div>
       {/* Header Row */}
       <div className="form-row" >
-        <label>{isSessionTemplate(sessionDoc) ? 'Plan: ' : 'Session'}</label>
-        {/* `condition &&` instead of `if` */}
         {
           isSessionTemplate(sessionDoc) && (
             <input type="text" id="template-name-input" defaultValue={sessionDoc.name} placeholder="Push Day"
@@ -233,11 +269,7 @@ function SessionEditor({ gymLogUrl, sessionUrl }: { gymLogUrl: AutomergeUrl, ses
       {/* Done button */}
       <button
         className="ok-btn"
-        onClick={() => {
-          changeGymLog((d: GymLog) => {
-            d.editingDocUrl = null;
-          });
-        }}
+        onClick={() => onDone()}
       >
         Done
       </button>
@@ -605,18 +637,32 @@ async function render(): Promise<void> {
   if (ctx.gymLog.editingDocUrl != reactMountedEditingDocUrl ||
     ctx.gymLog.activeSessionUrl != reactMountedActiveSessionUrl) {
     reactMountedEditingDocUrl = ctx.gymLog.editingDocUrl
+    reactMountedActiveSessionUrl = ctx.gymLog.activeSessionUrl
     editorRoot.render(
       <RepoContext.Provider value={repo}>
         {ctx.gymLog.editingDocUrl !== null &&
-          <SessionEditor gymLogUrl={ctx.gymLogHandle.url} sessionUrl={ctx.gymLog.editingDocUrl} />
+          <div className="container">
+            <SessionEditor gymLogUrl={ctx.gymLogHandle.url} sessionUrl={ctx.gymLog.editingDocUrl}
+              onDone={() => ctx.gymLogHandle.change((d: GymLog) => {
+                d.editingDocUrl = null;
+              })} />
+          </div>
         }
         {/* {
           ctx.gymLog.activeSessionUrl !== null && ctx.activeSessionTemplateHandle &&
           <TemplateBasedSession/>
         } */}
         {
-          // ctx.gymLog.activeSessionUrl !== null && !ctx.activeSessionTemplateHandle &&
-          // <FreeFormSession />
+          ctx.gymLog.activeSessionUrl !== null && !ctx.activeSessionTemplateHandle &&
+          <div>
+            <div className="container">
+            <ActiveSessionHeader sessionUrl={ctx.gymLog.activeSessionUrl}/>
+                <SessionEditor gymLogUrl={ctx.gymLogHandle.url} sessionUrl={ctx.gymLog.activeSessionUrl}
+                  onDone={() => ctx.gymLogHandle.change((d: GymLog) => {
+                    d.activeSessionUrl = null;
+                  })} />
+              </div>
+          </div>
         }
       </RepoContext.Provider>
     );
@@ -630,7 +676,7 @@ async function render(): Promise<void> {
     editor.innerHTML = '';
     editor.appendChild(renderExerciseDocumentEditor(ctx));
   } else if (ctx.activeSessionHandle) {
-    renderActiveSession(ctx);
+    //renderActiveSession(ctx);
   } else {
     const mainMenuDiv = document.getElementById('main-menu-div')!;
     mainMenuDiv.style.display = 'flex';
@@ -1906,61 +1952,6 @@ function renderTagsEditor(
   return tagEditorContainer;
 }
 
-function renderActiveSession(ctx: RenderContext) {
-  if (!ctx.activeSessionHandle) {
-    return;
-  }
-  const activeSessionHandle = ctx.activeSessionHandle;
-  const activeSessionDiv = document.getElementById('active-session-div')! as HTMLDivElement;
-  activeSessionDiv.style.display = 'block';
-  activeSessionDiv.innerHTML = '';
-
-  // Create header
-  const header = document.createElement('div');
-  header.id = 'active-session-header';
-  header.style.cssText = 'display: flex; align-items: center; gap: 10px;';
-
-  const title = document.createElement('h2');
-  title.textContent = 'Current Session';
-
-  const buttonRow = document.createElement('div');
-  buttonRow.className = 'compact-button-row';
-
-  const shareButton = document.createElement('button');
-  shareButton.className = 'compact-btn btn-colors-subtle';
-  shareButton.textContent = '📤';
-  shareButton.title = 'Copy session share URL';
-  shareButton.addEventListener('click', () =>
-    copyToClipboard(
-      activeSessionHandle.url,
-      'Session share URL copied to clipboard',
-      'Copy the session share URL: '
-    )
-  );
-
-  buttonRow.append(shareButton);
-
-  header.append(title, buttonRow);
-
-  // Create session info
-  const session = activeSessionHandle.doc();
-  const sessionInfo = renderSessionInfo(ctx, session);
-
-  // Create main content based on session type
-  let mainContent: HTMLDivElement;
-  if (ctx.activeSessionTemplateHandle) {
-    mainContent = renderTemplateBasedSessionContent(
-      ctx,
-      activeSessionHandle,
-      ctx.activeSessionTemplateHandle.doc()
-    );
-  } else {
-    mainContent = renderFreeFormSessionContent(ctx, session, activeSessionHandle);
-  }
-
-  activeSessionDiv.append(header, sessionInfo, mainContent);
-}
-
 function renderTemplateBasedSessionContent(
   ctx: RenderContext,
   sessionHandle: DocHandle<Session>,
@@ -2264,63 +2255,6 @@ function createCompletedSetDisplay(completedSet: ExerciseSet, session: Session):
 //   )
 
 // }
-
-function renderFreeFormSessionContent(
-  ctx: RenderContext,
-  session: Session,
-  sessionHandle: DocHandle<Session>
-): HTMLDivElement {
-  const contentDiv = document.createElement('div');
-
-  const exerciseNameInput = createExerciseNameInput();
-
-  contentDiv.append(createInputGroup('Exercise: ', [exerciseNameInput]));
-
-  // Create form elements using helper functions
-  const formElements: SetLogFormElements = {
-    weight: createWeightInput(0),
-    weightUnit: createWeightUnitSelect('kg'),
-    reps: createRepsInput(0),
-    duration: createDurationInput(0),
-    durationUnit: createDurationUnitSelect('m'),
-    notes: createNotesInput(''),
-    performedBy: createPerformerSelect(),
-  };
-
-  const form = createSetInputLayout(formElements, session, ctx.gymLog.userId);
-
-  const logSetButton = document.createElement('button');
-  logSetButton.textContent = 'Log Set';
-  logSetButton.addEventListener('click', () => {
-    // Capture the current input
-    const setData = createSetDataFromForm(formElements, ctx.gymLog.userId);
-    if (!setData) {
-      return;
-    }
-    // This might trigger a re-render via adding a new exerciseUrl to the mainDoc.
-    const exerciseName = getOrCreateExercise(ctx, exerciseNameInput.value);
-    if (exerciseName) {
-      logSet(setData, exerciseName, sessionHandle);
-    }
-  });
-
-  form.append(logSetButton);
-
-  const completeButton = document.createElement('button');
-  completeButton.textContent = 'Done';
-  completeButton.style.background = '#28a745';
-  completeButton.addEventListener('click', () => completeSession(ctx));
-
-  // Exercises display
-  const completedExercisesContainer = document.createElement('div');
-  completedExercisesContainer.className = 'content-list';
-  session.exercises.forEach(async (exercise) => {
-    completedExercisesContainer.appendChild(renderExerciseDisplay(exercise, session));
-  });
-
-  contentDiv.append(form, completeButton, completedExercisesContainer);
-  return contentDiv;
-}
 
 function renderExerciseDisplay(exercise: Exercise, doc: Session | SessionTemplate): HTMLDivElement {
   const exerciseDiv = document.createElement('div');
