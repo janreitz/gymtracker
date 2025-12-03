@@ -232,7 +232,7 @@ function SessionEditor({ gymLogUrl, sessionUrl, onDone }: { gymLogUrl: Automerge
 
             try {
               // Try to find previous sets, but don't block on failure
-              outerLoop: for (const sessionUrl of gymLog.completedSessions) {
+              outerLoop: for (const sessionUrl of gymLog.completedSessions.toReversed()) {
                 const sessionHandle = await repo.find<Session>(sessionUrl);
                 const session = sessionHandle.doc();
 
