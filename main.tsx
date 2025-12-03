@@ -152,7 +152,43 @@ let reactMountedEditingDocUrl: AutomergeUrl | null = null;
 let reactMountedActiveSessionUrl: AutomergeUrl | null = null;
 const editorRoot = createRoot(document.getElementById('editor-root')!);
 
-function ActiveSessionHeader({sessionUrl }: { sessionUrl: AutomergeUrl }) {
+function AppContent({ mainUrl }: { mainUrl: AutomergeUrl }) {
+
+  const [gymLog, changeGymLog] = useDocument<GymLog>(mainUrl);
+
+  if (!gymLog) {
+    return;
+  }
+
+  if (gymLog.editingDocUrl !== null) {
+    return (
+      <div className="container">
+        <SessionEditor gymLogUrl={mainUrl} sessionUrl={gymLog.editingDocUrl}
+          onDone={() => changeGymLog((d: GymLog) => {
+            d.editingDocUrl = null;
+          })} />
+      </div>
+    );
+  }
+
+  if (gymLog.activeSessionUrl !== null) {
+    return (
+      <div>
+        <div className="container">
+          <ActiveSessionHeader sessionUrl={gymLog.activeSessionUrl} />
+          <SessionEditor gymLogUrl={mainUrl} sessionUrl={gymLog.activeSessionUrl}
+            onDone={() => changeGymLog((d: GymLog) => {
+              if (d.activeSessionUrl) {
+                d.completedSessions.push(d.activeSessionUrl)
+              }
+              d.activeSessionUrl = null;
+            })} />
+        </div>
+      </div>)
+  }
+}
+
+function ActiveSessionHeader({ sessionUrl }: { sessionUrl: AutomergeUrl }) {
 
   const [sessionDoc, _] = useDocument<Session>(sessionUrl);
   if (sessionDoc === undefined) return null;
@@ -165,7 +201,7 @@ function ActiveSessionHeader({sessionUrl }: { sessionUrl: AutomergeUrl }) {
     const interval = setInterval(() => {
       setCurrentTime(Date.now());
     }, 1000);
-    
+
     return () => clearInterval(interval);
   }, []);
 
@@ -174,7 +210,7 @@ function ActiveSessionHeader({sessionUrl }: { sessionUrl: AutomergeUrl }) {
   const hours = Math.floor(durationSeconds / 3600);
   const minutes = Math.floor((durationSeconds % 3600) / 60);
   const seconds = durationSeconds % 60;
-  
+
   const formatDuration = () => {
     if (hours > 0) {
       return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
@@ -272,7 +308,7 @@ function SessionEditor({ gymLogUrl, sessionUrl, onDone }: { gymLogUrl: Automerge
                       const { loggedAt, loggedBy, performedBy, ...rest } = set;
                       return rest;
                     });
-                    
+
                     console.info('Found existing sets for', exerciseName);
                     break outerLoop;
                   }
@@ -525,7 +561,7 @@ function createNewDocument() {
 
 async function startSession(ctx: RenderContext, templateUrl: AutomergeUrl | null = null) {
   let exercises: Exercise[] = [];
-  if (templateUrl)  {
+  if (templateUrl) {
     const templateHandle = repo.find<SessionTemplate>(templateUrl);
     exercises = (await templateHandle).doc().exercises;
   }
@@ -654,33 +690,7 @@ async function render(): Promise<void> {
     reactMountedActiveSessionUrl = ctx.gymLog.activeSessionUrl
     editorRoot.render(
       <RepoContext.Provider value={repo}>
-        {ctx.gymLog.editingDocUrl !== null &&
-          <div className="container">
-            <SessionEditor gymLogUrl={ctx.gymLogHandle.url} sessionUrl={ctx.gymLog.editingDocUrl}
-              onDone={() => ctx.gymLogHandle.change((d: GymLog) => {
-                d.editingDocUrl = null;
-              })} />
-          </div>
-        }
-        {/* {
-          ctx.gymLog.activeSessionUrl !== null && ctx.activeSessionTemplateHandle &&
-          <TemplateBasedSession/>
-        } */}
-        {
-          ctx.gymLog.activeSessionUrl !== null &&
-          <div>
-            <div className="container">
-            <ActiveSessionHeader sessionUrl={ctx.gymLog.activeSessionUrl}/>
-                <SessionEditor gymLogUrl={ctx.gymLogHandle.url} sessionUrl={ctx.gymLog.activeSessionUrl}
-                  onDone={() => ctx.gymLogHandle.change((d: GymLog) => {
-                    if (d.activeSessionUrl) {
-                      d.completedSessions.push(d.activeSessionUrl)
-                    }
-                    d.activeSessionUrl = null;
-                  })} />
-              </div>
-          </div>
-        }
+        <AppContent mainUrl={ctx.gymLogHandle.url} />
       </RepoContext.Provider>
     );
   }
