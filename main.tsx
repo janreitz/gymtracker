@@ -246,7 +246,13 @@ function SessionEditor({ gymLogUrl, sessionUrl, onDone }: { gymLogUrl: Automerge
         <input ref={exerciseNameRef} type="text" className="exercise-name-input" placeholder="Exercise Name..." list="exercise-suggestions" id="new-exercise-input" />
         <button
           onClick={async () => {
-            const name = exerciseNameRef.current?.value ?? '';
+            if (!exerciseNameRef.current || !exerciseNameRef.current?.value.trim()) {
+              alert('Exercise name cannot be empty.');
+              return;
+            }
+            const name = exerciseNameRef.current.value;
+            exerciseNameRef.current.value = ''; // Clear the input after adding
+
             const exerciseName = getOrCreateExercise_(name, gymLog.exerciseLibrary, gymLog.userId, changeGymLog);
             if (!exerciseName) {
               return;
