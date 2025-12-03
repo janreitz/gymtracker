@@ -22,6 +22,14 @@ body {
     border-radius: 0.3125rem;
 }
 
+.active-session-header {
+    display: "flex";
+    align-items: "center";
+    gap: 10px;
+    padding-top: 0.5rem;
+    padding-left: 0.5rem
+}
+
 .exercise {
     padding: 0.5rem;
     border-radius: 0.3125rem;

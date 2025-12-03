@@ -183,7 +183,7 @@ function ActiveSessionHeader({sessionUrl }: { sessionUrl: AutomergeUrl }) {
   };
 
   return (
-    <div id="active-session-header" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+    <div className="active-session-header">
       <div className="info-container">
         <div className="session-secondary-info">
           <span className="session-time-info">{`⏱️ ${formatDuration()} (Started ${new Date(sessionDoc.startedAt).toLocaleTimeString()})`}</span>
