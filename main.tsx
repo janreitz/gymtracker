@@ -493,7 +493,13 @@ function createNewDocument() {
   createMainDocument(usernameInput.value.trim());
 }
 
-function startSession(ctx: RenderContext, templateUrl: AutomergeUrl | null = null) {
+async function startSession(ctx: RenderContext, templateUrl: AutomergeUrl | null = null) {
+  let exercises: Exercise[] = [];
+  if (templateUrl)  {
+    const templateHandle = repo.find<SessionTemplate>(templateUrl);
+    exercises = (await templateHandle).doc().exercises;
+  }
+
   const now = new Date().toISOString();
   const newSessionHandle = repo.create<Session>({
     participants: {
@@ -503,7 +509,7 @@ function startSession(ctx: RenderContext, templateUrl: AutomergeUrl | null = nul
         leftAt: null,
       },
     },
-    exercises: [],
+    exercises: exercises,
     startedAt: now,
     createdBy: ctx.gymLog.userId,
     template: templateUrl,
@@ -653,12 +659,15 @@ async function render(): Promise<void> {
           <TemplateBasedSession/>
         } */}
         {
-          ctx.gymLog.activeSessionUrl !== null && !ctx.activeSessionTemplateHandle &&
+          ctx.gymLog.activeSessionUrl !== null &&
           <div>
             <div className="container">
             <ActiveSessionHeader sessionUrl={ctx.gymLog.activeSessionUrl}/>
                 <SessionEditor gymLogUrl={ctx.gymLogHandle.url} sessionUrl={ctx.gymLog.activeSessionUrl}
                   onDone={() => ctx.gymLogHandle.change((d: GymLog) => {
+                    if (d.activeSessionUrl) {
+                      d.completedSessions.push(d.activeSessionUrl)
+                    }
                     d.activeSessionUrl = null;
                   })} />
               </div>
