@@ -155,8 +155,8 @@ const editorRoot = createRoot(document.getElementById('editor-root')!);
 function ActiveSessionHeader({sessionUrl }: { sessionUrl: AutomergeUrl }) {
 
   const [sessionDoc, _] = useDocument<Session>(sessionUrl);
-
   if (sessionDoc === undefined) return null;
+  const [templateDoc, __] = useDocument<SessionTemplate>(sessionDoc.template || undefined);
 
   return (
     <div id="active-session-header" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -165,8 +165,8 @@ function ActiveSessionHeader({sessionUrl }: { sessionUrl: AutomergeUrl }) {
           <span className="session-start-time">{`Session Start: ${new Date(sessionDoc.startedAt).toLocaleTimeString()}`}</span>
         </div>
         <div className="session-secondary-info">
-          {sessionDoc.template == undefined &&
-            <span className="session-template-info">{sessionDoc.template}</span>
+          {templateDoc &&
+            <span className="session-template-info">{`Plan: ${templateDoc.name}`}</span>
           }
 
           <span className="session-participants-info">
