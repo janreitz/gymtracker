@@ -147,10 +147,9 @@ let mainDocHandle: DocHandle<GymLog> | null = null;
 // New react code
 
 let reactMountedDocUrl: AutomergeUrl | null = null;
-const appRoot = createRoot(document.getElementById('react-root')!);
 let reactMountedEditingDocUrl: AutomergeUrl | null = null;
 let reactMountedActiveSessionUrl: AutomergeUrl | null = null;
-const editorRoot = createRoot(document.getElementById('editor-root')!);
+const reactRoot = createRoot(document.getElementById('react-root')!);
 
 function AppContent({ mainUrl }: { mainUrl: AutomergeUrl }) {
 
@@ -196,16 +195,13 @@ function AppContent({ mainUrl }: { mainUrl: AutomergeUrl }) {
   }
 
   // Main View
-
   return (
-    <SessionSetup gymLogUrl={mainUrl} repo={repo} />
+    <div id="main-menu-div" className="column-layout" style={{ display: "flex" }}>
+      <SessionSetup gymLogUrl={mainUrl} />
+      <TemplateContainer gymLogUrl={mainUrl} />
+      <ExerciseLibrary gymLogUrl={mainUrl} />
+    </div>
   )
-  // 
-
-  // renderTemplateContainer(ctx),
-  // renderExerciseLibrary(ctx)
-
-  return null;
 }
 
 function ActiveSessionHeader({ sessionUrl }: { sessionUrl: AutomergeUrl }) {
@@ -390,10 +386,47 @@ function SessionEditor({ gymLogUrl, sessionUrl, onDone }: { gymLogUrl: Automerge
 
 function DebugInfo({ mainUrl }: { mainUrl: AutomergeUrl }) {
   const [gymLog, _] = useDocument<GymLog>(mainUrl);
+  const [serializedDoc, setSerializedDoc] = React.useState<string>();
+  const [isOpen, setIsOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!gymLog) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const fetchDebugInfo = async () => {
+      const serializedDocResult = await serialize_(mainUrl, gymLog, repo);
+
+      if (!cancelled) {
+        setSerializedDoc(serializedDocResult);
+      }
+    }
+
+    fetchDebugInfo();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [gymLog, mainUrl]);
+
+  if (!gymLog) {
+    return null;
+  }
+
 
   return (<div className="container" id="debug-container">
-    <h3 className="container-header">Debug Info</h3>
-    <pre id="debug-output">{JSON.stringify(gymLog, null, 2)}</pre>
+    <details
+      className="content-details"
+      open={isOpen}
+      onToggle={(e) => setIsOpen((e.target as HTMLDetailsElement).open)}
+    >
+      <summary className="container-header">Debug Info</summary>
+      {isOpen && (
+        <pre id="debug-output">{serializedDoc ?? 'Loading...'}</pre>
+      )}
+    </details>
   </div>);
 }
 
@@ -605,32 +638,6 @@ async function startSession_(gymLog: GymLog, changeGymLog: (fn: (d: GymLog) => v
   });
 }
 
-async function startSession(ctx: RenderContext, templateUrl: AutomergeUrl | null = null) {
-  let exercises: Exercise[] = [];
-  if (templateUrl) {
-    const templateHandle = repo.find<SessionTemplate>(templateUrl);
-    exercises = (await templateHandle).doc().exercises;
-  }
-
-  const now = new Date().toISOString();
-  const newSessionHandle = repo.create<Session>({
-    participants: {
-      [ctx.gymLog.userId]: {
-        displayName: ctx.gymLog.displayName,
-        joinedAt: now,
-        leftAt: null,
-      },
-    },
-    exercises: exercises,
-    startedAt: now,
-    createdBy: ctx.gymLog.userId,
-    template: templateUrl,
-  });
-  ctx.gymLogHandle.change((d: GymLog) => {
-    d.activeSessionUrl = newSessionHandle.url;
-  });
-}
-
 async function joinSessionFromUrlPrompt_(gymLog: GymLog, changeGymLog: (fn: (d: GymLog) => void) => void) {
   const url = promptUrlInput('Enter session URL to join:', 'automerge:...');
   if (!url) {
@@ -653,32 +660,6 @@ async function joinSessionFromUrlPrompt_(gymLog: GymLog, changeGymLog: (fn: (d: 
     };
   });
   changeGymLog((d: GymLog) => {
-    d.activeSessionUrl = retrievedDocumentHandle.url;
-  });
-}
-
-async function joinSessionFromUrlPrompt(ctx: RenderContext) {
-  const url = promptUrlInput('Enter session URL to join:', 'automerge:...');
-  if (!url) {
-    return;
-  }
-
-  const retrievedDocumentHandle = await repo.find<Session>(url);
-  const retrievedDocument = retrievedDocumentHandle.doc();
-
-  if (!isSession(retrievedDocument)) {
-    alert('Provided URL did not point to a Session');
-    return;
-  }
-
-  retrievedDocumentHandle.change((d: Session) => {
-    d.participants[ctx.gymLog.userId] = {
-      displayName: ctx.gymLog.displayName,
-      joinedAt: new Date().toISOString(),
-      leftAt: null,
-    };
-  });
-  ctx.gymLogHandle.change((d: GymLog) => {
     d.activeSessionUrl = retrievedDocumentHandle.url;
   });
 }
@@ -734,7 +715,6 @@ function convertSecondsToDisplayUnit(seconds: number, unit: string): number {
 async function render(): Promise<void> {
   console.log('Rendering');
   document.getElementById('user-setup')!.style.display = 'none';
-  document.getElementById('main-menu-div')!.style.display = 'none';
   document.getElementById('loading-screen')!.style.display = 'none';
   document.getElementById('app-content')!.style.display = 'none';
 
@@ -756,56 +736,29 @@ async function render(): Promise<void> {
 
   document.getElementById('current-user')!.textContent = ctx.gymLog.displayName;
 
-  if (ctx.gymLog.editingDocUrl != reactMountedEditingDocUrl ||
+  if (
+    reactMountedDocUrl != mainDocHandle.url ||
+    ctx.gymLog.editingDocUrl != reactMountedEditingDocUrl ||
     ctx.gymLog.activeSessionUrl != reactMountedActiveSessionUrl ||
     ctx.gymLog.editingExerciseName) {
+    reactMountedDocUrl = mainDocHandle.url
     reactMountedEditingDocUrl = ctx.gymLog.editingDocUrl
     reactMountedActiveSessionUrl = ctx.gymLog.activeSessionUrl
-    editorRoot.render(
+    reactRoot.render(
       <RepoContext.Provider value={repo}>
-        <AppContent mainUrl={ctx.gymLogHandle.url} />
-      </RepoContext.Provider>
-    );
-  }
-
-  if (ctx.gymLog.editingDocUrl != null) {
-    // Don't render anything else
-  } else if (ctx.gymLog.editingExerciseName) {
-    // Don't render anything else
-
-  } else if (ctx.activeSessionHandle) {
-    //renderActiveSession(ctx);
-  } else {
-    const mainMenuDiv = document.getElementById('main-menu-div')!;
-    mainMenuDiv.style.display = 'flex';
-    mainMenuDiv.innerHTML = '';
-    mainMenuDiv.append(
-      //renderSessionSetup(ctx),
-      renderTemplateContainer(ctx),
-      renderExerciseLibrary(ctx)
-    );
-  }
-
-  // If the doc changes, re-mount React:
-  if (reactMountedDocUrl != mainDocHandle.url) {
-    console.log("mounting new Doc Url")
-    reactMountedDocUrl = mainDocHandle.url
-    appRoot.render(
-      <RepoContext.Provider value={repo}>
-        <DebugInfo mainUrl={mainDocHandle.url} />
+        <div id="main-menu-div" className="column-layout" style={{ display: "flex" }}>
+          <AppContent mainUrl={ctx.gymLogHandle.url} />
+          <DebugInfo mainUrl={mainDocHandle.url} />
+        </div>
       </RepoContext.Provider>
     );
   }
 }
 
-
-
 function SessionSetup({
   gymLogUrl,
-  repo,
 }: {
   gymLogUrl: AutomergeUrl;
-  repo: Repo;
 }) {
   const [gymLog, changeGymLog] = useDocument<GymLog>(gymLogUrl);
   const [isDetailsOpen, setIsDetailsOpen] = React.useState(false);
@@ -836,7 +789,7 @@ function SessionSetup({
           onToggle={(e) => setIsDetailsOpen((e.target as HTMLDetailsElement).open)}
         >
           <summary>
-            {gymLog.completedSessions.length} completed sessions
+            {`${gymLog.completedSessions.length} completed sessions`}
           </summary>
           {isDetailsOpen && (
             <div className="content-list">
@@ -856,98 +809,263 @@ function SessionSetup({
 }
 
 
-function renderTemplateContainer(ctx: RenderContext): HTMLDivElement {
-  // Create main container
-  const container = document.createElement('div');
-  container.className = 'container';
+function TemplateContainer({
+  gymLogUrl,
+}: {
+  gymLogUrl: AutomergeUrl;
+}) {
+  const [gymLog, changeGymLog] = useDocument<GymLog>(gymLogUrl);
+  const [isDetailsOpen, setIsDetailsOpen] = React.useState(false);
 
-  const header = document.createElement('h3');
-  header.className = 'container-header';
-  header.textContent = 'Plans';
-
-  const topButtonRow = document.createElement('div');
-  topButtonRow.className = 'compact-button-row';
-
-  const createButton = document.createElement('button');
-  createButton.className = 'compact-btn btn-colors-subtle';
-  createButton.textContent = '➕';
-  createButton.style.fontWeight = 'bolder';
-  createButton.onclick = () => {
-    createAndEditTemplate(ctx);
-  };
-
-  const loadButton = document.createElement('button');
-  loadButton.className = 'compact-btn btn-colors-subtle';
-  loadButton.textContent = '📥';
-  loadButton.onclick = () => loadTemplateFromUrlPrompt(ctx);
-
-  topButtonRow.append(createButton, loadButton);
-  container.append(header, topButtonRow);
-
-  // Create details element for existing templates
-  if (ctx.gymLog.sessionTemplates.length > 0) {
-    const details = document.createElement('details');
-    details.className = 'content-details';
-
-    details.ontoggle = async () => {
-      if (!details.open) {
-        return;
-      }
-      // Protect against multiple append
-      if (details.dataset.loaded === 'true') return;
-
-      const templateList = renderTemplateList(ctx);
-      details.appendChild(templateList);
-
-      details.dataset.loaded = 'true'; // Mark as loaded
-    };
-
-    // Create summary
-    const summary = document.createElement('summary');
-    summary.textContent = `${ctx.gymLog.sessionTemplates.length} session plans`;
-    details.append(summary);
-    container.append(details);
+  if (!gymLog) {
+    return null;
   }
-  return container;
+
+  const hasTemplates = gymLog.sessionTemplates.length > 0;
+
+  return (
+    <div className="container">
+      <h3 className="container-header">Plans</h3>
+
+      <div className="compact-button-row">
+        <button
+          className="compact-btn btn-colors-subtle"
+          style={{ fontWeight: 'bolder' }}
+          onClick={() => createAndEditTemplate_(gymLog, changeGymLog)}
+        >
+          ➕
+        </button>
+        <button
+          className="compact-btn btn-colors-subtle"
+          onClick={() => loadTemplateFromUrlPrompt_(gymLog, changeGymLog)}
+        >
+          📥
+        </button>
+      </div>
+
+      {hasTemplates && (
+        <details
+          className="content-details"
+          open={isDetailsOpen}
+          onToggle={(e) => setIsDetailsOpen((e.target as HTMLDetailsElement).open)}
+        >
+          <summary>
+            {gymLog.sessionTemplates.length} session plans
+          </summary>
+          {isDetailsOpen && (
+            <TemplateList
+              gymLog={gymLog}
+              changeGymLog={changeGymLog}
+            />
+          )}
+        </details>
+      )}
+    </div>
+  );
 }
 
-function renderExerciseLibrary(ctx: RenderContext): HTMLDivElement {
-  // Create main container
-  const container = document.createElement('div');
-  container.className = 'container';
+function TemplateList({ gymLog, changeGymLog }: {
+  gymLog: GymLog;
+  changeGymLog: (fn: (d: GymLog) => void) => void;
+}) {
+  return (
+    <div className="content-list">
+      {gymLog.sessionTemplates.map((templateUrl) => (
+        <TemplateListElement
+          key={templateUrl}
+          templateUrl={templateUrl}
+          gymLog={gymLog}
+          changeGymLog={changeGymLog}
+        />
+      ))}
+    </div>
+  );
+}
 
-  const header = document.createElement('h3');
-  header.className = 'container-header';
-  header.textContent = 'Exercise Library';
+function ExerciseLibrary({ gymLogUrl }: {
+  gymLogUrl: AutomergeUrl;
+}) {
+  const [gymLog, changeGymLog] = useDocument<GymLog>(gymLogUrl);
+  const [isOpen, setIsOpen] = React.useState(false);
 
-  container.append(header);
+  if (!gymLog) {
+    return null;
+  }
 
-  // Create details element for existing exercises
-  const exerciseCount = Object.keys(ctx.gymLog.exerciseLibrary).length;
-  if (exerciseCount > 0) {
-    const details = document.createElement('details');
-    details.className = 'content-details';
+  const exerciseCount = Object.keys(gymLog.exerciseLibrary).length;
 
-    details.ontoggle = () => {
-      if (!details.open) {
-        return;
+  return (
+    <div className="container">
+      <h3 className="container-header">Exercise Library</h3>
+
+      {exerciseCount > 0 && (
+        <details
+          className="content-details"
+          open={isOpen}
+          onToggle={(e) => setIsOpen((e.target as HTMLDetailsElement).open)}
+        >
+          <summary>{exerciseCount} exercises</summary>
+          {isOpen && (
+            <ExerciseList
+              gymLog={gymLog}
+              changeGymLog={changeGymLog}
+            />
+          )}
+        </details>
+      )}
+    </div>
+  );
+}
+
+function ExerciseList({ gymLog, changeGymLog }: {
+  gymLog: GymLog;
+  changeGymLog: (fn: (d: GymLog) => void) => void;
+}) {
+  const [exercisesInUse, setExercisesInUse] = React.useState<Set<string>>(new Set());
+  const [sessions, setSessions] = React.useState<Session[]>([]);
+  const [loading, setLoading] = React.useState(true);
+
+  React.useEffect(() => {
+    let cancelled = false;
+
+    const loadData = async () => {
+      const inUse = new Set<string>();
+      const loadedSessions: Session[] = [];
+
+      // Load all sessions
+      await Promise.all(
+        gymLog.completedSessions.map(async (url) => {
+          try {
+            const handle = await repo.find<Session>(url);
+            const doc = await handle.doc();
+            if (doc && !cancelled) {
+              loadedSessions.push(doc);
+              doc.exercises.forEach((ex) => inUse.add(ex.name));
+            }
+          } catch (e) {
+            console.error(`Failed to load session ${url}:`, e);
+          }
+        })
+      );
+
+      // Load all templates (just for usage check)
+      await Promise.all(
+        gymLog.sessionTemplates.map(async (url) => {
+          try {
+            const handle = await repo.find<SessionTemplate>(url);
+            const doc = await handle.doc();
+            if (doc && !cancelled) {
+              doc.exercises.forEach((ex) => inUse.add(ex.name));
+            }
+          } catch (e) {
+            console.error(`Failed to load template ${url}:`, e);
+          }
+        })
+      );
+
+      if (!cancelled) {
+        setSessions(loadedSessions);
+        setExercisesInUse(inUse);
+        setLoading(false);
       }
-      // Protect against multiple append
-      if (details.dataset.loaded === 'true') return;
-
-      const exerciseList = renderExerciseList(ctx);
-      details.appendChild(exerciseList);
-
-      details.dataset.loaded = 'true'; // Mark as loaded
     };
 
-    // Create summary
-    const summary = document.createElement('summary');
-    summary.textContent = `${exerciseCount} exercises`;
-    details.append(summary);
-    container.append(details);
+    loadData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [gymLog.completedSessions, gymLog.sessionTemplates, repo]);
+
+  const sortedExercises = Object.entries(gymLog.exerciseLibrary).sort(
+    ([nameA], [nameB]) => nameA.localeCompare(nameB)
+  );
+
+  if (loading) {
+    return <div className="content-list">Loading...</div>;
   }
-  return container;
+
+  return (
+    <div className="content-list">
+      {sortedExercises.map(([name, exerciseDoc]) => (
+        <ExerciseListElement
+          key={name}
+          exerciseDoc={exerciseDoc}
+          changeGymLog={changeGymLog}
+          isInUse={exercisesInUse.has(name)}
+          sessions={sessions}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ExerciseListElement({
+  exerciseDoc,
+  changeGymLog,
+  isInUse,
+  sessions,
+}: {
+  exerciseDoc: ExerciseDocument;
+  changeGymLog: (fn: (d: GymLog) => void) => void;
+  isInUse: boolean;
+  sessions: Session[]
+}) {
+  const handleEdit = () => {
+    changeGymLog((d: GymLog) => {
+      d.editingExerciseName = exerciseDoc.name;
+    });
+  };
+
+  const handleRemove = () => {
+    changeGymLog((d: GymLog) => {
+      delete d.exerciseLibrary[exerciseDoc.name];
+    });
+  };
+
+  return (
+    <div className="list-item list-item--compact">
+      <div className="item-header-wrapper">
+        <div className="item-header">
+          <ExercisePrimaryInfo exerciseDoc={exerciseDoc} />
+        </div>
+      </div>
+
+      <div className="compact-button-row">
+        <button
+          className="compact-btn btn-colors-subtle"
+          title="Edit exercise"
+          onClick={handleEdit}
+        >
+          ✏️
+        </button>
+        {!isInUse && (
+          <button
+            className="compact-btn close-btn"
+            title="Remove exercise"
+            onClick={handleRemove}
+          >
+            ✘
+          </button>
+        )}
+      </div>
+
+      <ExerciseSecondaryInfo exerciseDoc={exerciseDoc} sessions={sessions} />
+    </div>
+  );
+}
+
+function ExercisePrimaryInfo({ exerciseDoc }: {
+  exerciseDoc: ExerciseDocument;
+}) {
+  // Adjust based on your renderExercisePrimaryInfo implementation
+  return (
+    <div className="exercise-primary-info">
+      <span className='exercise-name-compact'>
+        {exerciseDoc.name}
+      </span>
+    </div>
+  );
 }
 
 function mergeExerciseMetaData(src: ExerciseDocument, dst: ExerciseDocument, userId: string) {
@@ -1727,92 +1845,32 @@ function renderSetEditor(
   return setDiv;
 }
 
-function renderParticipantsList(session: Session): HTMLSpanElement {
-  const participantsList = document.createElement('span');
-  participantsList.className = 'info-item';
-
-  let participantsString = Object.entries(session.participants)
-    .map(([_, info]) => `${info.displayName}${isActive(info) ? '' : ` (left)`}`)
+function ParticipantsList({ participants }: {
+  participants: Record<string, ParticipantInfo>;
+}) {
+  const participantsText = Object.entries(participants)
+    .map(([_, info]) => `${info.displayName}${isActive(info) ? '' : ' (left)'}`)
     .join(', ');
 
-  participantsList.textContent = `Participants: ${participantsString}`;
-  return participantsList;
+  return (
+    <span className="session-participants-info">
+      👥 {participantsText || 'None'}
+    </span>
+  );
 }
 
-function renderSessionInfo(ctx: RenderContext, session: Session): HTMLDivElement {
-  const sessionInfoDiv = document.createElement('div');
-  sessionInfoDiv.className = 'info-container';
-
-  // Create primary info line with start time
-  const primaryInfoDiv = document.createElement('div');
-  primaryInfoDiv.className = 'session-primary-info';
-
-  const startTimeSpan = document.createElement('span');
-  const startedAt = new Date(session.startedAt);
-  startTimeSpan.className = 'session-start-time';
-  startTimeSpan.textContent = startedAt.toLocaleString();
-
-  primaryInfoDiv.appendChild(startTimeSpan);
-
-  // Create secondary info line for template and participants
-  const secondaryInfoDiv = document.createElement('div');
-  secondaryInfoDiv.className = 'session-secondary-info';
-
-  if (session.template) {
-    const templateInfo = document.createElement('span');
-    templateInfo.className = 'session-template-info';
-    const templateName =
-      session.template in ctx.templateCache
-        ? ctx.templateCache[session.template].doc().name
-        : '[Removed]';
-    templateInfo.textContent = `📋 ${templateName}`;
-    secondaryInfoDiv.appendChild(templateInfo);
-  }
-
-  // Add participants with icon
-  const participantsList = renderParticipantsList(session);
-  participantsList.className = 'session-participants-info';
-  const participantsText = participantsList.textContent || '';
-  participantsList.textContent = `👥 ${participantsText.replace('Participants: ', '')}`;
-  secondaryInfoDiv.appendChild(participantsList);
-
-  sessionInfoDiv.append(primaryInfoDiv, secondaryInfoDiv);
-  return sessionInfoDiv;
-}
-
-function renderExercisePrimaryInfo(exercise: ExerciseDocument): HTMLDivElement {
-  const primaryInfoDiv = document.createElement('div');
-  primaryInfoDiv.className = 'exercise-primary-info';
-
-  const nameSpan = document.createElement('span');
-  nameSpan.className = 'exercise-name-compact';
-  nameSpan.textContent = exercise.name;
-
-  primaryInfoDiv.appendChild(nameSpan);
-  return primaryInfoDiv;
-}
-
-function renderExerciseSecondaryInfo(
-  ctx: RenderContext,
-  exercise: ExerciseDocument
-): HTMLDivElement {
-  const secondaryContainer = document.createElement('div');
-  secondaryContainer.className = 'exercise-info-compact';
-
-  // Create secondary info line for usage stats and tags
-  const secondaryInfoDiv = document.createElement('div');
-  secondaryInfoDiv.className = 'exercise-secondary-info';
-
+function ExerciseSecondaryInfo({ exerciseDoc, sessions }: {
+  exerciseDoc: ExerciseDocument;
+  sessions: Session[];
+}) {
   // Find the most recent performance of this exercise
   let lastPerformance: { date: Date; set: ExerciseSet; session: Session } | null = null;
 
-  for (const handle of Object.values(ctx.sessionCache)) {
-    const session = handle.doc();
+  for (const session of sessions) {
     const sessionDate = new Date(session.startedAt);
 
     for (const ex of session.exercises) {
-      if (ex.name === exercise.name && ex.sets.length > 0) {
-        // Find the last set in this exercise that has actual performance data
+      if (ex.name === exerciseDoc.name && ex.sets.length > 0) {
         const lastSet = ex.sets
           .filter((set) => set.weight_kg || set.reps || set.duration_seconds)
           .pop();
@@ -1824,71 +1882,63 @@ function renderExerciseSecondaryInfo(
     }
   }
 
-  // Display last performance info
-  if (lastPerformance) {
-    // Last performance time
-    const lastTimeSpan = document.createElement('span');
-    lastTimeSpan.className = 'exercise-secondary-info-item';
-    const timeAgo = formatTimeAgo(lastPerformance.date);
-    lastTimeSpan.textContent = `📅 ${timeAgo}`;
-    secondaryInfoDiv.appendChild(lastTimeSpan);
-
-    // Last performance data
-    const lastDataSpan = document.createElement('span');
-    lastDataSpan.className = 'exercise-secondary-info-item';
-    const setInfo = formatExerciseSet(lastPerformance.set);
-    lastDataSpan.textContent = `🏋️ ${setInfo || 'No data'}`;
-    secondaryInfoDiv.appendChild(lastDataSpan);
-  }
-
-  // Add simplified usage stats
-  const totalSessions = Object.values(ctx.sessionCache).filter((handle) =>
-    handle.doc().exercises.some((ex) => ex.name === exercise.name)
+  // Count total sessions using this exercise
+  const totalSessions = sessions.filter((session) =>
+    session.exercises.some((ex) => ex.name === exerciseDoc.name)
   ).length;
 
-  if (totalSessions > 0) {
-    const usageSpan = document.createElement('span');
-    usageSpan.className = 'exercise-secondary-info-item';
-    usageSpan.textContent = `📊 ${totalSessions} sessions`;
-    secondaryInfoDiv.appendChild(usageSpan);
-  }
+  return (
+    <div className="exercise-info-compact">
+      <div className="exercise-secondary-info">
+        {/* Last performance time */}
+        {lastPerformance && (
+          <>
+            <span className="exercise-secondary-info-item">
+              📅 {formatTimeAgo(lastPerformance.date)}
+            </span>
+            <span className="exercise-secondary-info-item">
+              🏋️ {formatExerciseSet(lastPerformance.set) || 'No data'}
+            </span>
+          </>
+        )}
 
-  // Add tags if present (simplified)
-  if (exercise.tags && exercise.tags.length > 0) {
-    const tagsSpan = document.createElement('span');
-    tagsSpan.className = 'exercise-secondary-info-item';
-    const tagText =
-      exercise.tags.length > 2
-        ? `🏷️ ${exercise.tags.slice(0, 2).join(', ')}...`
-        : `🏷️ ${exercise.tags.join(', ')}`;
-    tagsSpan.textContent = tagText;
-    secondaryInfoDiv.appendChild(tagsSpan);
-  }
+        {/* Usage stats */}
+        {totalSessions > 0 && (
+          <span className="exercise-secondary-info-item">
+            📊 {totalSessions} sessions
+          </span>
+        )}
 
-  // Add aliases if present
-  if (exercise.aliases && exercise.aliases.length > 0) {
-    const aliasesDiv = document.createElement('div');
-    aliasesDiv.className = 'exercise-secondary-info-item';
-    const aliasText =
-      exercise.aliases.length > 2
-        ? `🔗 ${exercise.aliases.slice(0, 2).join(', ')}...`
-        : `🔗 ${exercise.aliases.join(', ')}`;
-    aliasesDiv.textContent = aliasText;
-    aliasesDiv.title = `Aliases: ${exercise.aliases.join(', ')}`;
-    secondaryInfoDiv.appendChild(aliasesDiv);
-  }
+        {/* Tags */}
+        {exerciseDoc.tags && exerciseDoc.tags.length > 0 && (
+          <span className="exercise-secondary-info-item">
+            🏷️{' '}
+            {exerciseDoc.tags.length > 2
+              ? `${exerciseDoc.tags.slice(0, 2).join(', ')}...`
+              : exerciseDoc.tags.join(', ')}
+          </span>
+        )}
 
-  secondaryContainer.appendChild(secondaryInfoDiv);
+        {/* Aliases */}
+        {exerciseDoc.aliases && exerciseDoc.aliases.length > 0 && (
+          <span
+            className="exercise-secondary-info-item"
+            title={`Aliases: ${exerciseDoc.aliases.join(', ')}`}
+          >
+            🔗{' '}
+            {exerciseDoc.aliases.length > 2
+              ? `${exerciseDoc.aliases.slice(0, 2).join(', ')}...`
+              : exerciseDoc.aliases.join(', ')}
+          </span>
+        )}
+      </div>
 
-  // Add notes if present
-  if (exercise.notes && exercise.notes.trim()) {
-    const notesDiv = document.createElement('div');
-    notesDiv.className = 'exercise-notes-compact';
-    notesDiv.textContent = exercise.notes;
-    secondaryContainer.appendChild(notesDiv);
-  }
-
-  return secondaryContainer;
+      {/* Notes */}
+      {exerciseDoc.notes?.trim() && (
+        <div className="exercise-notes-compact">{exerciseDoc.notes}</div>
+      )}
+    </div>
+  );
 }
 
 function TagsEditor({ exercise, onChange, userId }: {
@@ -2104,52 +2154,29 @@ function createInputGroup(label: string, inputs: HTMLElement[]): HTMLDivElement 
   return group;
 }
 
-// function FreeFormSession({ gymLogUrl, sessionUrl }: { gymLogUrl: AutomergeUrl, sessionUrl: AutomergeUrl }) {
-//   const [gymLog, changeGymLog] = useDocument<GymLog>(gymLogUrl);
-//   const [sessionDoc, changeSession] = useDocument<Session | SessionTemplate>(sessionUrl);
-//   if (gymLog === undefined || sessionDoc === undefined) return null;
-
-//   return (
-//     <div>
-//       <ExerciseNameInput value={sessionDoc.exercises[exerciseIndex].name} onBlur={(e) => {
-//         changeSession((session: Session | SessionTemplate) => {
-//           const exerciseName = getOrCreateExercise_(e.target.value, gymLog.exerciseLibrary, gymLog.userId, changeGymLog);
-//           if (exerciseName) {
-//             session.exercises[exerciseIndex].name = exerciseName;
-//           }
-//         });
-//       }} />
-//     </div>
-//   )
-
-// }
-
-function renderExerciseDisplay(exercise: Exercise, doc: Session | SessionTemplate): HTMLDivElement {
-  const exerciseDiv = document.createElement('div');
-  exerciseDiv.className = 'exercise';
-
-  const exerciseTitle = document.createElement('h3');
-  exerciseTitle.className = 'container-header';
-  exerciseTitle.textContent = exercise.name;
-  exerciseDiv.appendChild(exerciseTitle);
-
-  if (isSession(doc)) {
-    exercise.sets.forEach((set) => {
-      exerciseDiv.appendChild(renderCompletedSet(set, doc));
-    });
-  } else {
-    exercise.sets.forEach((set, index) => {
-      exerciseDiv.appendChild(renderPlannedSet(set, index));
-    });
-  }
-
-  return exerciseDiv;
+function ExerciseDisplay({ exercise, doc }: {
+  exercise: Exercise;
+  doc: Session | SessionTemplate;
+}) {
+  return (
+    <div className="exercise">
+      <h3 className="container-header">{exercise.name}</h3>
+      {isSession(doc)
+        ? exercise.sets.map((set, index) => (
+          <CompletedSet key={index} set={set} session={doc} />
+        ))
+        : exercise.sets.map((set, index) => (
+          <PlannedSet key={index} set={set} index={index} />
+        ))
+      }
+    </div>
+  );
 }
 
-function renderCompletedSet(set: ExerciseSet, session: Session): HTMLDivElement {
-  const setDiv = document.createElement('div');
-  setDiv.className = 'set-summary set-summary--completed';
-
+function CompletedSet({ set, session }: {
+  set: ExerciseSet;
+  session: Session;
+}) {
   const setInfo = formatExerciseSet(set);
   const performedByName = session.participants[set.performedBy!]?.displayName || 'Unknown User';
   const loggedByName = set.loggedBy
@@ -2157,46 +2184,39 @@ function renderCompletedSet(set: ExerciseSet, session: Session): HTMLDivElement 
     : performedByName;
 
   const performedInfo = performedByName !== loggedByName ? ` (logged by ${loggedByName})` : '';
-
-  const setInfoSpan = document.createElement('span');
-  setInfoSpan.className = 'set-summary-text set-summary-text--completed';
-  setInfoSpan.textContent = `${setInfo}${performedInfo}`;
-
-  const timeInfoSpan = document.createElement('div');
-  timeInfoSpan.className = 'set-meta-info';
   const loggedTime = new Date(set.loggedAt!).toLocaleTimeString();
-  timeInfoSpan.textContent = `${performedByName} @ ${loggedTime}`;
 
-  setDiv.append(setInfoSpan, timeInfoSpan);
-
-  if (set.notes && set.notes.trim()) {
-    const notesDiv = document.createElement('div');
-    notesDiv.className = 'set-notes-preview';
-    notesDiv.textContent = set.notes;
-    setDiv.appendChild(notesDiv);
-  }
-  return setDiv;
+  return (
+    <div className="set-summary set-summary--completed">
+      <span className="set-summary-text set-summary-text--completed">
+        {setInfo}{performedInfo}
+      </span>
+      <div className="set-meta-info">
+        {performedByName} @ {loggedTime}
+      </div>
+      {set.notes?.trim() && (
+        <div className="set-notes-preview">{set.notes}</div>
+      )}
+    </div>
+  );
 }
 
-function renderPlannedSet(set: any, index: number): HTMLDivElement {
-  const setDiv = document.createElement('div');
-  setDiv.className = 'set-summary set-summary--planned';
-
-  const setInfoSpan = document.createElement('span');
-  setInfoSpan.className = 'set-summary-text set-summary-text--planned';
-
+function PlannedSet({ set, index }: {
+  set: ExerciseSet;
+  index: number;
+}) {
   const plannedInfo = formatPlannedSet(set);
-  setInfoSpan.textContent = `Set ${index + 1}: ${plannedInfo}`;
 
-  setDiv.appendChild(setInfoSpan);
-
-  if (set.notes && set.notes.trim()) {
-    const notesDiv = document.createElement('div');
-    notesDiv.className = 'set-notes-preview';
-    notesDiv.textContent = set.notes;
-    setDiv.appendChild(notesDiv);
-  }
-  return setDiv;
+  return (
+    <div className="set-summary set-summary--planned">
+      <span className="set-summary-text set-summary-text--planned">
+        Set {index + 1}: {plannedInfo}
+      </span>
+      {set.notes?.trim() && (
+        <div className="set-notes-preview">{set.notes}</div>
+      )}
+    </div>
+  );
 }
 
 function formatPlannedSet(set: ExerciseSet): string {
@@ -2273,6 +2293,77 @@ function renderLoadingScreen(message: string = 'Loading your gym data...'): void
   }
 }
 
+async function serialize_(
+  gymLogUrl: AutomergeUrl,
+  gymLog: GymLog,
+  repo: Repo,
+): Promise<string> {
+  const debugInfo: any = {};
+
+  debugInfo.mainDocument = gymLog;
+  debugInfo.mainDocumentUrl = gymLogUrl;
+
+  // Fetch all completed sessions
+  const sessionEntries = await Promise.all(
+    gymLog.completedSessions.map(async (url) => {
+      try {
+        const handle = await repo.find<Session>(url);
+        const doc = await handle.doc();
+        return [url, doc] as const;
+      } catch (e) {
+        console.error(`Failed to load session ${url}:`, e);
+        return [url, null] as const;
+      }
+    })
+  );
+  debugInfo.completedSessions = Object.fromEntries(sessionEntries);
+
+  // Fetch all session templates
+  const templateEntries = await Promise.all(
+    gymLog.sessionTemplates.map(async (url) => {
+      try {
+        const handle = await repo.find<SessionTemplate>(url);
+        const doc = await handle.doc();
+        return [url, doc] as const;
+      } catch (e) {
+        console.error(`Failed to load template ${url}:`, e);
+        return [url, null] as const;
+      }
+    })
+  );
+  debugInfo.sessionTemplates = Object.fromEntries(templateEntries);
+
+  // Fetch active session
+  if (gymLog.activeSessionUrl) {
+    try {
+      const handle = await repo.find<Session>(gymLog.activeSessionUrl);
+      const doc = await handle.doc();
+      debugInfo.activeSession = { url: gymLog.activeSessionUrl, value: doc };
+    } catch (e) {
+      console.error('Failed to load active session:', e);
+      debugInfo.activeSession = { url: gymLog.activeSessionUrl, value: null };
+    }
+  } else {
+    debugInfo.activeSession = null;
+  }
+
+  // Fetch editing doc
+  if (gymLog.editingDocUrl) {
+    try {
+      const handle = await repo.find<Session | SessionTemplate>(gymLog.editingDocUrl);
+      const doc = await handle.doc();
+      debugInfo.editingDoc = { url: gymLog.editingDocUrl, value: doc };
+    } catch (e) {
+      console.error(`Failed to load editing doc ${gymLog.editingDocUrl}:`, e);
+      debugInfo.editingDoc = { url: gymLog.editingDocUrl, value: null };
+    }
+  } else {
+    debugInfo.editingDoc = null;
+  }
+
+  return JSON.stringify(debugInfo, null, 2);
+}
+
 function serialize(ctx: RenderContext): string {
   let debugInfo: any = {};
 
@@ -2293,11 +2384,6 @@ function serialize(ctx: RenderContext): string {
     : null;
 
   return JSON.stringify(debugInfo, null, 2);
-}
-
-function showDebugInfo(ctx: RenderContext) {
-  const debugOutput = document.getElementById('debug-output') as HTMLElement;
-  debugOutput.textContent = serialize(ctx);
 }
 
 function copyMainDocumentUrl(): void {
@@ -2336,161 +2422,88 @@ function clearData(): void {
   }
 }
 
-function createAndEditTemplate(ctx: RenderContext): DocHandle<SessionTemplate> {
+function createAndEditTemplate_(gymLog: GymLog, changeGymLog: (fn: (d: GymLog) => void) => void) {
   const now = new Date().toISOString();
   const templateHandle = repo.create<SessionTemplate>({
     name: '',
     exercises: [],
-    createdBy: ctx.gymLog.userId,
+    createdBy: gymLog.userId,
     createdAt: now,
     lastEditedAt: now,
-    lastEditedBy: ctx.gymLog.userId,
+    lastEditedBy: gymLog.userId,
   });
 
-  ctx.gymLogHandle.change((d: GymLog) => {
+  changeGymLog((d: GymLog) => {
     d.sessionTemplates.push(templateHandle!.url);
     d.editingDocUrl = templateHandle!.url;
   });
-  return templateHandle;
 }
 
-function edit(ctx: RenderContext, url: AutomergeUrl) {
-  ctx.gymLogHandle.change((d: GymLog) => {
-    d.editingDocUrl = url;
-  });
-}
-
-function removeSessionTemplate(url: AutomergeUrl) {
-  mainDocHandle?.change((d: GymLog) => {
-    d.sessionTemplates = d.sessionTemplates.filter((templateUrl) => templateUrl !== url);
-  });
-}
-
-
-function renderTemplateList(ctx: RenderContext): HTMLDivElement {
-  const templateListDiv = document.createElement('div');
-  templateListDiv.className = 'content-list';
-
-  templateListDiv.append(
-    ...Object.values(ctx.templateCache)
-      .sort((a, b) => {
-        return new Date(b.doc().lastEditedAt).getTime() - new Date(a.doc().lastEditedAt).getTime();
-      })
-      .map((handle) => renderDocListElement(ctx, handle.doc(), handle))
-  );
-
-  return templateListDiv;
-}
-
-function renderExerciseList(ctx: RenderContext): HTMLDivElement {
-  const contentListDiv = document.createElement('div');
-  contentListDiv.className = 'content-list';
-
-  contentListDiv.append(
-    ...Object.entries(ctx.gymLog.exerciseLibrary)
-      .sort(([nameA, _], [nameB, __]) => {
-        return nameA.localeCompare(nameB);
-      })
-      .map(([_, exerciseDoc]) => renderExerciseListElement(ctx, exerciseDoc))
-  );
-
-  return contentListDiv;
-}
-
-function renderExerciseListElement(
-  ctx: RenderContext,
-  exerciseDoc: ExerciseDocument
-): HTMLDivElement {
-  const templateDiv = document.createElement('div');
-  templateDiv.className = 'list-item list-item--compact';
-
-  // Create wrapper for primary header content to avoid button collision
-  const headerWrapper = document.createElement('div');
-  headerWrapper.className = 'item-header-wrapper';
-
-  const sessionHeader = document.createElement('div');
-  sessionHeader.className = 'item-header';
-
-  // Only put primary info (exercise name) in the padded wrapper
-  const primaryInfo = renderExercisePrimaryInfo(exerciseDoc);
-  sessionHeader.append(primaryInfo);
-  headerWrapper.append(sessionHeader);
-
-  // Check if exercise is referenced by any sessions or templates
-  const isReferencedInSessions = Object.values(ctx.sessionCache).some((handle) =>
-    handle.doc().exercises.some((ex) => ex.name === exerciseDoc.name)
-  );
-
-  const isReferencedInTemplates = Object.values(ctx.templateCache).some((handle) =>
-    handle.doc().exercises.some((ex) => ex.name === exerciseDoc.name)
-  );
-
-  const isInUse = isReferencedInSessions || isReferencedInTemplates;
-
-  // Create compact button row
-  const buttonRow = document.createElement('div');
-  buttonRow.className = 'compact-button-row';
-
-  // Edit button (✏️)
-  const editButton = document.createElement('button');
-  editButton.className = 'compact-btn btn-colors-subtle';
-  editButton.textContent = '✏️';
-  editButton.title = 'Edit exercise';
-  editButton.addEventListener('click', () => {
-    ctx.gymLogHandle.change((d: GymLog) => {
-      d.editingExerciseName = exerciseDoc.name;
-    });
-  });
-
-  buttonRow.append(editButton);
-
-  // Only add remove button if exercise is not in use
-  if (!isInUse) {
-    const removeButton = document.createElement('button');
-    removeButton.className = 'compact-btn close-btn';
-    removeButton.textContent = '✘';
-    removeButton.title = 'Remove exercise';
-    removeButton.addEventListener('click', () => {
-      mainDocHandle?.change((d: GymLog) => {
-        delete d.exerciseLibrary[exerciseDoc.name];
-      });
-    });
-    buttonRow.append(removeButton);
-  }
-
-  // Secondary info can use full width - it goes outside the header wrapper
-  const secondaryInfo = renderExerciseSecondaryInfo(ctx, exerciseDoc);
-
-  templateDiv.append(headerWrapper, buttonRow, secondaryInfo);
-  return templateDiv;
-}
-
-function SessionInfo({ session }:
-  {
-    session: Session;
-  }) {
+function SessionInfo({ session }: { session: Session; }) {
   // Convert your renderSessionInfo logic here
+  const startedAt = new Date(session.startedAt);
+
   return (
-    <div className="item-title-text">
-      {new Date(session.startedAt).toLocaleDateString()} - {session.name || 'Unnamed Session'}
+    <div className="info-container">
+      <div className="session-primary-info">
+        <span className="session-start-time">
+          {startedAt.toLocaleString()}
+        </span>
+      </div>
+
+      <div className="session-secondary-info">
+        {session.template && (
+          <TemplateNameDisplay templateUrl={session.template} />
+        )}
+        <ParticipantsList participants={session.participants} />
+      </div>
     </div>
   );
 }
 
 
-function ExerciseDetails({ exercises }: {
-  exercises: Array<{ name: string; sets?: Array<unknown> }>;
+function TemplateNameDisplay({ templateUrl }: {
+  templateUrl: AutomergeUrl;
 }) {
-  // Convert your renderExerciseDetails logic here
+  const [template] = useDocument<SessionTemplate>(templateUrl);
+
+  const templateName = template ? template.name : '[Removed]';
+
   return (
-    <div className="exercise-details">
-      {exercises.map((exercise, index) => (
-        <span key={index} className="exercise-tag">
-          {exercise.name}
-          {exercise.sets && ` (${exercise.sets.length})`}
-        </span>
-      ))}
-    </div>
+    <span className="session-template-info">
+      📋 {templateName}
+    </span>
+  );
+}
+
+
+
+function ExerciseDetails({ session }: {
+  session: Session | SessionTemplate;
+}) {
+  const [isOpen, setIsOpen] = React.useState(false);
+
+  const exerciseCount = session.exercises.length;
+
+  return (
+    <details
+      className="content-details"
+      open={isOpen}
+      onToggle={(e) => setIsOpen((e.target as HTMLDetailsElement).open)}
+    >
+      <summary>{exerciseCount} Exercises</summary>
+      {isOpen && (
+        <div className="content-list">
+          {session.exercises.map((exercise, index) => (
+            <ExerciseDisplay
+              key={exercise.name || index}
+              exercise={exercise}
+              doc={session}
+            />
+          ))}
+        </div>
+      )}
+    </details>
   );
 }
 
@@ -2507,25 +2520,6 @@ function SessionListElement({
     return <div className="list-item list-item--compact">Loading...</div>;
   }
 
-  const handleShare = () => {
-    copyToClipboard(sessionUrl, 'Share URL copied to clipboard', 'Copy the share URL: ');
-  };
-
-  const handleRemove = () => {
-    changeGymLog((d: GymLog) => {
-      const indexToRemove = d.completedSessions.findIndex((val) => val === sessionUrl);
-      if (indexToRemove !== -1) {
-        d.completedSessions.splice(indexToRemove, 1);
-      }
-    });
-  };
-
-  const handleEdit = (sessionUrl: AutomergeUrl) => {
-    changeGymLog((d: GymLog) => {
-      d.editingDocUrl = sessionUrl;
-    });
-  };
-
   return (
     <div className="list-item list-item--compact">
       <div className="item-header-wrapper">
@@ -2538,27 +2532,36 @@ function SessionListElement({
         <button
           className="compact-btn btn-colors-subtle"
           title="Edit"
-          onClick={() => handleEdit(sessionUrl)}
+          onClick={() => changeGymLog((d: GymLog) => {
+            d.editingDocUrl = sessionUrl;
+          })}
         >
           ✏️
         </button>
         <button
           className="compact-btn btn-colors-subtle"
           title="Share"
-          onClick={handleShare}
+          onClick={() => copyToClipboard(sessionUrl, 'Share URL copied to clipboard', 'Copy the share URL: ')}
         >
           📤
         </button>
         <button
           className="compact-btn close-btn"
           title="Remove session"
-          onClick={handleRemove}
+          onClick={() => {
+            changeGymLog((d: GymLog) => {
+              const indexToRemove = d.completedSessions.findIndex((val) => val === sessionUrl);
+              if (indexToRemove !== -1) {
+                d.completedSessions.splice(indexToRemove, 1);
+              }
+            });
+          }}
         >
           ✘
         </button>
       </div>
 
-      <ExerciseDetails exercises={session.exercises} />
+      <ExerciseDetails session={session} />
     </div>
   );
 }
@@ -2573,15 +2576,50 @@ function TemplateListElement({
   changeGymLog: (fn: (d: GymLog) => void) => void;
 }) {
   const [template] = useDocument<SessionTemplate>(templateUrl);
+  const [isTemplateInUse, setIsTemplateInUse] = React.useState<boolean | null>(null);
+
+  // Check if any session uses this template
+  React.useEffect(() => {
+    let cancelled = false;
+
+    const checkTemplateUsage = async () => {
+      try {
+        const results = await Promise.all(
+          gymLog.completedSessions.map(async (sessionUrl: AutomergeUrl) => {
+            try {
+              const sessionHandle = await repo.find<Session>(sessionUrl);
+              return sessionHandle.doc();
+            } catch (e) {
+              console.log(e);
+              return null;
+            }
+          })
+        );
+
+        if (!cancelled) {
+          const inUse = results.some(
+            (maybeSession) => maybeSession && maybeSession.template === templateUrl
+          );
+          setIsTemplateInUse(inUse);
+        }
+      } catch (e) {
+        console.error('Failed to check template usage:', e);
+        if (!cancelled) {
+          setIsTemplateInUse(true); // Default to not allowing removal on error
+        }
+      }
+    };
+
+    checkTemplateUsage();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [gymLog.completedSessions, templateUrl, repo]);
 
   if (!template) {
     return <div className="list-item list-item--compact">Loading...</div>;
   }
-
-  // Check if any session uses this template
-  const isTemplateInUse = [...sessionCache.values()].some(
-    (session) => session.template === templateUrl
-  );
 
   return (
     <div className="list-item list-item--compact">
@@ -2620,9 +2658,9 @@ function TemplateListElement({
             className="compact-btn close-btn"
             title="Remove template"
             onClick={() => changeGymLog((d: GymLog) => {
-              const indexToRemove = d.completedSessions.findIndex((val) => val === templateUrl);
+              const indexToRemove = d.sessionTemplates.findIndex((val) => val === templateUrl);
               if (indexToRemove !== -1) {
-                d.completedSessions.splice(indexToRemove, 1);
+                d.sessionTemplates.splice(indexToRemove, 1);
               }
             })}
           >
@@ -2631,140 +2669,9 @@ function TemplateListElement({
         )}
       </div>
 
-      <ExerciseDetails exercises={template.exercises} />
+      <ExerciseDetails session={template} />
     </div>
   );
-}
-
-function renderDocListElement(
-  ctx: RenderContext,
-  doc: Session | SessionTemplate,
-  handle: DocHandle<Session | SessionTemplate>
-): HTMLDivElement {
-  const templateDiv = document.createElement('div');
-  templateDiv.className = 'list-item list-item--compact';
-
-  // Create wrapper for header content to avoid button collision
-  const headerWrapper = document.createElement('div');
-  headerWrapper.className = 'item-header-wrapper';
-
-  const sessionHeader = document.createElement('div');
-  sessionHeader.className = 'item-header';
-
-  let headerContent: HTMLDivElement;
-  if (isSession(doc)) {
-    headerContent = renderSessionInfo(ctx, doc);
-  } else {
-    headerContent = document.createElement('div');
-    headerContent.className = 'item-title-text';
-    headerContent.textContent = doc.name;
-  }
-
-  // Create button row container
-  const buttonRow = document.createElement('div');
-  buttonRow.className = 'compact-button-row';
-
-  // Start button - only for templates
-  if (isSessionTemplate(doc)) {
-    const startButton = document.createElement('button');
-    startButton.className = 'compact-btn ok-btn';
-    startButton.textContent = '▶';
-    startButton.title = 'Start session';
-    startButton.addEventListener('click', () => startSession(ctx, handle.url));
-    buttonRow.append(startButton);
-  }
-
-  // Edit button (✏️)@
-  const editButton = document.createElement('button');
-  editButton.className = 'compact-btn btn-colors-subtle';
-  editButton.textContent = '✏️';
-  editButton.title = 'Edit';
-  editButton.addEventListener('click', () => edit(ctx, handle.url));
-
-  buttonRow.append(editButton);
-
-  // Share button (📤)
-  const shareButton = document.createElement('button');
-  shareButton.className = 'compact-btn btn-colors-subtle';
-  shareButton.textContent = '📤';
-  shareButton.title = 'Share';
-  shareButton.addEventListener('click', () =>
-    copyToClipboard(handle.url, 'Share URL copied to clipboard', 'Copy the share URL: ')
-  );
-  buttonRow.append(shareButton);
-
-  if (
-    !(
-      isSessionTemplate(doc) &&
-      Object.values(ctx.sessionCache).some(
-        (sessionHandle) => sessionHandle.doc().template == handle.url
-      )
-    )
-  ) {
-    const removeButton = document.createElement('button');
-    removeButton.className = 'compact-btn close-btn';
-    removeButton.textContent = '✘';
-    removeButton.title = isSession(doc) ? 'Remove session' : 'Remove template';
-    if (isSession(doc)) {
-      removeButton.addEventListener('click', () => {
-        mainDocHandle?.change((d) => {
-          const indexToRemove = d.completedSessions.findIndex((val) => val == handle.url);
-          d.completedSessions.splice(indexToRemove, 1);
-        });
-      });
-    } else {
-      removeButton.addEventListener('click', () => removeSessionTemplate(handle.url));
-    }
-    buttonRow.append(removeButton);
-  }
-
-  sessionHeader.append(headerContent);
-  headerWrapper.append(sessionHeader);
-  templateDiv.append(headerWrapper, buttonRow, renderExerciseDetails(doc));
-
-  return templateDiv;
-}
-
-function renderExerciseDetails(session: Session | SessionTemplate): HTMLDetailsElement {
-  const exerciseDetails = document.createElement('details');
-  exerciseDetails.className = 'content-details';
-  exerciseDetails.ontoggle = () => {
-    if (!exerciseDetails.open) {
-      return;
-    }
-    if (exerciseDetails.dataset.populated == 'true') {
-      return;
-    }
-
-    const exerciseList = document.createElement('div');
-    exerciseList.className = 'content-list';
-    exerciseList.append(
-      ...session.exercises.map((exercise): HTMLDivElement => {
-        return renderExerciseDisplay(exercise, session);
-      })
-    );
-    exerciseDetails.dataset.populated = 'true';
-    exerciseDetails.append(exerciseList);
-  };
-  const exerciseSummary = document.createElement('summary');
-  exerciseSummary.innerHTML = `${Object.keys(session.exercises).length} Exercises`;
-  exerciseDetails.append(exerciseSummary);
-  return exerciseDetails;
-}
-
-
-function renderCompletedSessionList(ctx: RenderContext): HTMLDivElement {
-  const completedSessionList = document.createElement('div');
-  completedSessionList.className = 'content-list';
-
-  completedSessionList.append(
-    ...Object.values(ctx.sessionCache)
-      .sort((a, b) => {
-        return new Date(b.doc().startedAt).getTime() - new Date(a.doc().startedAt).getTime(); // Most recent first
-      })
-      .map((handle) => renderDocListElement(ctx, handle.doc(), handle))
-  );
-  return completedSessionList;
 }
 
 function promptUrlInput(text: string, placeholder: string): AutomergeUrl | null {
@@ -2785,13 +2692,14 @@ function unique<T>(array: T[]): T[] {
   return Array.from(new Set(array));
 }
 
-async function loadTemplateFromUrlPrompt(ctx: RenderContext) {
+
+async function loadTemplateFromUrlPrompt_(gymLog: GymLog, changeGymLog: (fn: (d: GymLog) => void) => void) {
   const maybeUrl = promptUrlInput('Enter Plan URL', 'automerge:...');
   if (!maybeUrl) {
     return;
   }
 
-  if (maybeUrl in ctx.templateCache) {
+  if (maybeUrl in gymLog.sessionTemplates) {
     console.log('Loaded template already exists');
     return;
   }
@@ -2805,8 +2713,8 @@ async function loadTemplateFromUrlPrompt(ctx: RenderContext) {
     return;
   }
 
-  const knownPrimaryExerciseNames = Object.keys(ctx.gymLog.exerciseLibrary);
-  const knownExerciseAliases = Object.values(ctx.gymLog.exerciseLibrary).flatMap(
+  const knownPrimaryExerciseNames = Object.keys(gymLog.exerciseLibrary);
+  const knownExerciseAliases = Object.values(gymLog.exerciseLibrary).flatMap(
     (ex) => ex.aliases
   );
   const knownExerciseNames = new Set([...knownPrimaryExerciseNames, ...knownExerciseAliases]);
@@ -2819,7 +2727,7 @@ async function loadTemplateFromUrlPrompt(ctx: RenderContext) {
   );
 
   const now = new Date().toISOString();
-  ctx.gymLogHandle.change((d: GymLog) => {
+  changeGymLog((d: GymLog) => {
     d.sessionTemplates.push(maybeUrl);
     unknownTemplateExerciseNames.forEach((name) => {
       d.exerciseLibrary[name] = {
