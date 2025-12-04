@@ -195,6 +195,16 @@ function AppContent({ mainUrl }: { mainUrl: AutomergeUrl }) {
     );
   }
 
+  // Main View
+
+  return (
+    <SessionSetup gymLogUrl={mainUrl} repo={repo} />
+  )
+  // 
+
+  // renderTemplateContainer(ctx),
+  // renderExerciseLibrary(ctx)
+
   return null;
 }
 
@@ -569,6 +579,32 @@ function createNewDocument() {
   createMainDocument(usernameInput.value.trim());
 }
 
+async function startSession_(gymLog: GymLog, changeGymLog: (fn: (d: GymLog) => void) => void, templateUrl: AutomergeUrl | null = null) {
+  let exercises: Exercise[] = [];
+  if (templateUrl) {
+    const templateHandle = repo.find<SessionTemplate>(templateUrl);
+    exercises = (await templateHandle).doc().exercises;
+  }
+
+  const now = new Date().toISOString();
+  const newSessionHandle = repo.create<Session>({
+    participants: {
+      [gymLog.userId]: {
+        displayName: gymLog.displayName,
+        joinedAt: now,
+        leftAt: null,
+      },
+    },
+    exercises: exercises,
+    startedAt: now,
+    createdBy: gymLog.userId,
+    template: templateUrl,
+  });
+  changeGymLog((d: GymLog) => {
+    d.activeSessionUrl = newSessionHandle.url;
+  });
+}
+
 async function startSession(ctx: RenderContext, templateUrl: AutomergeUrl | null = null) {
   let exercises: Exercise[] = [];
   if (templateUrl) {
@@ -592,6 +628,32 @@ async function startSession(ctx: RenderContext, templateUrl: AutomergeUrl | null
   });
   ctx.gymLogHandle.change((d: GymLog) => {
     d.activeSessionUrl = newSessionHandle.url;
+  });
+}
+
+async function joinSessionFromUrlPrompt_(gymLog: GymLog, changeGymLog: (fn: (d: GymLog) => void) => void) {
+  const url = promptUrlInput('Enter session URL to join:', 'automerge:...');
+  if (!url) {
+    return;
+  }
+
+  const retrievedDocumentHandle = await repo.find<Session>(url);
+  const retrievedDocument = retrievedDocumentHandle.doc();
+
+  if (!isSession(retrievedDocument)) {
+    alert('Provided URL did not point to a Session');
+    return;
+  }
+
+  retrievedDocumentHandle.change((d: Session) => {
+    d.participants[gymLog.userId] = {
+      displayName: gymLog.displayName,
+      joinedAt: new Date().toISOString(),
+      leftAt: null,
+    };
+  });
+  changeGymLog((d: GymLog) => {
+    d.activeSessionUrl = retrievedDocumentHandle.url;
   });
 }
 
@@ -718,7 +780,7 @@ async function render(): Promise<void> {
     mainMenuDiv.style.display = 'flex';
     mainMenuDiv.innerHTML = '';
     mainMenuDiv.append(
-      renderSessionSetup(ctx),
+      //renderSessionSetup(ctx),
       renderTemplateContainer(ctx),
       renderExerciseLibrary(ctx)
     );
@@ -736,58 +798,63 @@ async function render(): Promise<void> {
   }
 }
 
-function renderSessionSetup(ctx: RenderContext): HTMLDivElement {
-  // Create main container
-  const container = document.createElement('div');
-  container.className = 'container';
 
-  const header = document.createElement('h3');
-  header.className = 'container-header';
-  header.textContent = 'Sessions';
 
-  const topButtonRow = document.createElement('div');
-  topButtonRow.className = 'compact-button-row';
+function SessionSetup({
+  gymLogUrl,
+  repo,
+}: {
+  gymLogUrl: AutomergeUrl;
+  repo: Repo;
+}) {
+  const [gymLog, changeGymLog] = useDocument<GymLog>(gymLogUrl);
+  const [isDetailsOpen, setIsDetailsOpen] = React.useState(false);
 
-  const startButton = document.createElement('button');
-  startButton.className = 'compact-btn ok-btn';
-  startButton.textContent = '▶';
-  startButton.onclick = () => startSession(ctx);
-
-  const joinButton = document.createElement('button');
-  joinButton.className = 'compact-btn btn-colors-subtle';
-  joinButton.textContent = '📥';
-  joinButton.onclick = () => joinSessionFromUrlPrompt(ctx);
-
-  topButtonRow.append(startButton, joinButton);
-  container.append(header, topButtonRow);
-
-  // Create details element for completed sessions
-  if (ctx.gymLog.completedSessions.length > 0) {
-    const details = document.createElement('details');
-    details.className = 'content-details';
-
-    details.ontoggle = () => {
-      if (!details.open) {
-        return;
-      }
-      // Protect against multiple append
-      if (details.dataset.loaded === 'true') return;
-
-      const completedSessionList = renderCompletedSessionList(ctx);
-      details.appendChild(completedSessionList);
-
-      details.dataset.loaded = 'true';
-    };
-
-    const summary = document.createElement('summary');
-    summary.textContent = `${ctx.gymLog.completedSessions.length} completed sessions`;
-
-    details.append(summary);
-    container.append(details);
+  if (!gymLog) {
+    return null;
   }
 
-  return container;
+  const hasCompletedSessions = gymLog.completedSessions.length > 0;
+
+  return (
+    <div className="container">
+      <h3 className="container-header">Sessions</h3>
+
+      <div className="compact-button-row">
+        <button className="compact-btn ok-btn" onClick={() => startSession_(gymLog, changeGymLog)}>
+          ▶
+        </button>
+        <button className="compact-btn btn-colors-subtle" onClick={() => joinSessionFromUrlPrompt_(gymLog, changeGymLog)}>
+          📥
+        </button>
+      </div>
+
+      {hasCompletedSessions && (
+        <details
+          className="content-details"
+          open={isDetailsOpen}
+          onToggle={(e) => setIsDetailsOpen((e.target as HTMLDetailsElement).open)}
+        >
+          <summary>
+            {gymLog.completedSessions.length} completed sessions
+          </summary>
+          {isDetailsOpen && (
+            <div className="content-list">
+              {gymLog.completedSessions.toReversed().map((sessionUrl) => (
+                <SessionListElement
+                  key={sessionUrl}
+                  sessionUrl={sessionUrl}
+                  changeGymLog={changeGymLog}
+                />
+              ))}
+            </div>
+          )}
+        </details>
+      )}
+    </div>
+  );
 }
+
 
 function renderTemplateContainer(ctx: RenderContext): HTMLDivElement {
   // Create main container
@@ -2398,6 +2465,177 @@ function renderExerciseListElement(
   return templateDiv;
 }
 
+function SessionInfo({ session }:
+  {
+    session: Session;
+  }) {
+  // Convert your renderSessionInfo logic here
+  return (
+    <div className="item-title-text">
+      {new Date(session.startedAt).toLocaleDateString()} - {session.name || 'Unnamed Session'}
+    </div>
+  );
+}
+
+
+function ExerciseDetails({ exercises }: {
+  exercises: Array<{ name: string; sets?: Array<unknown> }>;
+}) {
+  // Convert your renderExerciseDetails logic here
+  return (
+    <div className="exercise-details">
+      {exercises.map((exercise, index) => (
+        <span key={index} className="exercise-tag">
+          {exercise.name}
+          {exercise.sets && ` (${exercise.sets.length})`}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function SessionListElement({
+  sessionUrl,
+  changeGymLog,
+}: {
+  sessionUrl: AutomergeUrl;
+  changeGymLog: (fn: (d: GymLog) => void) => void;
+}) {
+  const [session] = useDocument<Session>(sessionUrl);
+
+  if (!session) {
+    return <div className="list-item list-item--compact">Loading...</div>;
+  }
+
+  const handleShare = () => {
+    copyToClipboard(sessionUrl, 'Share URL copied to clipboard', 'Copy the share URL: ');
+  };
+
+  const handleRemove = () => {
+    changeGymLog((d: GymLog) => {
+      const indexToRemove = d.completedSessions.findIndex((val) => val === sessionUrl);
+      if (indexToRemove !== -1) {
+        d.completedSessions.splice(indexToRemove, 1);
+      }
+    });
+  };
+
+  const handleEdit = (sessionUrl: AutomergeUrl) => {
+    changeGymLog((d: GymLog) => {
+      d.editingDocUrl = sessionUrl;
+    });
+  };
+
+  return (
+    <div className="list-item list-item--compact">
+      <div className="item-header-wrapper">
+        <div className="item-header">
+          <SessionInfo session={session} />
+        </div>
+      </div>
+
+      <div className="compact-button-row">
+        <button
+          className="compact-btn btn-colors-subtle"
+          title="Edit"
+          onClick={() => handleEdit(sessionUrl)}
+        >
+          ✏️
+        </button>
+        <button
+          className="compact-btn btn-colors-subtle"
+          title="Share"
+          onClick={handleShare}
+        >
+          📤
+        </button>
+        <button
+          className="compact-btn close-btn"
+          title="Remove session"
+          onClick={handleRemove}
+        >
+          ✘
+        </button>
+      </div>
+
+      <ExerciseDetails exercises={session.exercises} />
+    </div>
+  );
+}
+
+function TemplateListElement({
+  templateUrl,
+  gymLog,
+  changeGymLog,
+}: {
+  templateUrl: AutomergeUrl;
+  gymLog: GymLog,
+  changeGymLog: (fn: (d: GymLog) => void) => void;
+}) {
+  const [template] = useDocument<SessionTemplate>(templateUrl);
+
+  if (!template) {
+    return <div className="list-item list-item--compact">Loading...</div>;
+  }
+
+  // Check if any session uses this template
+  const isTemplateInUse = [...sessionCache.values()].some(
+    (session) => session.template === templateUrl
+  );
+
+  return (
+    <div className="list-item list-item--compact">
+      <div className="item-header-wrapper">
+        <div className="item-header">
+          <div className="item-title-text">{template.name}</div>
+        </div>
+      </div>
+
+      <div className="compact-button-row">
+        <button
+          className="compact-btn ok-btn"
+          title="Start session"
+          onClick={() => startSession_(gymLog, changeGymLog, templateUrl)}
+        >
+          ▶
+        </button>
+        <button
+          className="compact-btn btn-colors-subtle"
+          title="Edit"
+          onClick={() => changeGymLog((d: GymLog) => {
+            d.editingDocUrl = templateUrl;
+          })}
+        >
+          ✏️
+        </button>
+        <button
+          className="compact-btn btn-colors-subtle"
+          title="Share"
+          onClick={() => copyToClipboard(templateUrl, 'Share URL copied to clipboard', 'Copy the share URL: ')}
+        >
+          📤
+        </button>
+        {!isTemplateInUse && (
+          <button
+            className="compact-btn close-btn"
+            title="Remove template"
+            onClick={() => changeGymLog((d: GymLog) => {
+              const indexToRemove = d.completedSessions.findIndex((val) => val === templateUrl);
+              if (indexToRemove !== -1) {
+                d.completedSessions.splice(indexToRemove, 1);
+              }
+            })}
+          >
+            ✘
+          </button>
+        )}
+      </div>
+
+      <ExerciseDetails exercises={template.exercises} />
+    </div>
+  );
+}
+
 function renderDocListElement(
   ctx: RenderContext,
   doc: Session | SessionTemplate,
@@ -2513,6 +2751,7 @@ function renderExerciseDetails(session: Session | SessionTemplate): HTMLDetailsE
   exerciseDetails.append(exerciseSummary);
   return exerciseDetails;
 }
+
 
 function renderCompletedSessionList(ctx: RenderContext): HTMLDivElement {
   const completedSessionList = document.createElement('div');
