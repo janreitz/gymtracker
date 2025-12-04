@@ -157,7 +157,7 @@ function AppContent({ mainUrl }: { mainUrl: AutomergeUrl }) {
   const [gymLog, changeGymLog] = useDocument<GymLog>(mainUrl);
 
   if (!gymLog) {
-    return;
+    return null;
   }
 
   if (gymLog.editingDocUrl !== null) {
@@ -189,10 +189,13 @@ function AppContent({ mainUrl }: { mainUrl: AutomergeUrl }) {
 
   if (gymLog.editingExerciseName) {
     return (
-      <ExerciseDocumentEditor/>
+      <div className="container">
+        <ExerciseDocumentEditor gymLogUrl={mainUrl} />
+      </div>
     );
-    renderExerciseDocumentEditor(ctx));
   }
+
+  return null;
 }
 
 function ActiveSessionHeader({ sessionUrl }: { sessionUrl: AutomergeUrl }) {
@@ -692,7 +695,8 @@ async function render(): Promise<void> {
   document.getElementById('current-user')!.textContent = ctx.gymLog.displayName;
 
   if (ctx.gymLog.editingDocUrl != reactMountedEditingDocUrl ||
-    ctx.gymLog.activeSessionUrl != reactMountedActiveSessionUrl) {
+    ctx.gymLog.activeSessionUrl != reactMountedActiveSessionUrl ||
+    ctx.gymLog.editingExerciseName) {
     reactMountedEditingDocUrl = ctx.gymLog.editingDocUrl
     reactMountedActiveSessionUrl = ctx.gymLog.activeSessionUrl
     editorRoot.render(
@@ -705,10 +709,8 @@ async function render(): Promise<void> {
   if (ctx.gymLog.editingDocUrl != null) {
     // Don't render anything else
   } else if (ctx.gymLog.editingExerciseName) {
-    let editor = document.getElementById('editor') as HTMLDivElement;
-    editor.style.display = 'block';
-    editor.innerHTML = '';
-    editor.appendChild(renderExerciseDocumentEditor(ctx));
+    // Don't render anything else
+
   } else if (ctx.activeSessionHandle) {
     //renderActiveSession(ctx);
   } else {
@@ -881,93 +883,6 @@ function renderExerciseLibrary(ctx: RenderContext): HTMLDivElement {
   return container;
 }
 
-// Helper function to create form rows
-function createFormRow(): HTMLDivElement {
-  const row = document.createElement('div');
-  row.className = 'form-row';
-  return row;
-}
-
-function createNotesSection(ctx: RenderContext): HTMLDivElement {
-  const notesSection = document.createElement('div');
-  notesSection.className = 'form-section';
-
-  const exerciseName = ctx.gymLog.editingExerciseName;
-  if (!exerciseName) {
-    console.error(
-      `Something went wrong, trying to render exerciseDocumentEditor while ctx.gymLog.editingExerciseName is null`
-    );
-    return notesSection;
-  }
-
-  const exercise = ctx.gymLog.exerciseLibrary[exerciseName];
-
-  const notesLabel = document.createElement('label');
-  notesLabel.textContent = 'Notes';
-  notesLabel.className = 'field-label';
-  notesLabel.htmlFor = 'exercise-notes-input';
-
-  const notesTextarea = document.createElement('textarea') as HTMLTextAreaElement;
-  notesTextarea.id = 'exercise-notes-input';
-  notesTextarea.className = 'notes-textarea';
-  notesTextarea.value = exercise.notes || '';
-  notesTextarea.placeholder = 'Add exercise notes, instructions, or tips...';
-  notesTextarea.rows = 4;
-
-  // Auto-resize functionality
-  notesTextarea.addEventListener('input', () => {
-    notesTextarea.style.height = 'auto';
-    notesTextarea.style.height = notesTextarea.scrollHeight + 'px';
-  });
-
-  notesTextarea.addEventListener('blur', () => {
-    ctx.gymLogHandle.change((d: GymLog) => {
-      const exercise = d.exerciseLibrary[exerciseName];
-      exercise.notes = notesTextarea.value;
-      exercise.lastEditedAt = new Date().toISOString();
-      exercise.lastEditedBy = ctx.gymLog.userId;
-    });
-  });
-
-  notesSection.append(notesLabel, notesTextarea);
-  return notesSection;
-}
-
-function createTagsSection(ctx: RenderContext): HTMLDivElement {
-  const tagsSection = document.createElement('div');
-  tagsSection.className = 'form-section';
-
-  const exerciseName = ctx.gymLog.editingExerciseName;
-  if (!exerciseName) {
-    console.error(
-      `Something went wrong, trying to render tags section while ctx.gymLog.editingExerciseName is null`
-    );
-    return tagsSection;
-  }
-
-  const exercise = ctx.gymLog.exerciseLibrary[exerciseName];
-
-  const tagsLabel = document.createElement('label');
-  tagsLabel.textContent = 'Tags';
-  tagsLabel.className = 'field-label';
-
-  // Create a mock handle for the tags editor (it expects a DocHandle)
-  const mockHandle = {
-    change: (fn: (doc: ExerciseDocument) => void) => {
-      ctx.gymLogHandle.change((d: GymLog) => {
-        fn(d.exerciseLibrary[exerciseName]);
-        d.exerciseLibrary[exerciseName].lastEditedAt = new Date().toISOString();
-        d.exerciseLibrary[exerciseName].lastEditedBy = ctx.gymLog.userId;
-      });
-    },
-  } as DocHandle<ExerciseDocument>;
-
-  const tagsEditor = renderTagsEditor(exercise, mockHandle, ctx.gymLog.userId);
-
-  tagsSection.append(tagsLabel, tagsEditor);
-  return tagsSection;
-}
-
 function mergeExerciseMetaData(src: ExerciseDocument, dst: ExerciseDocument, userId: string) {
   // Merge notes (if both exist, combine them)
   if (dst.notes.trim()) {
@@ -989,7 +904,9 @@ function mergeExerciseMetaData(src: ExerciseDocument, dst: ExerciseDocument, use
 }
 
 async function renameExercise(
-  ctx: RenderContext,
+  gymLog: GymLog,
+  changeGymLog: (fn: (d: GymLog) => void) => void,
+  repo: Repo,
   oldName: string,
   newName: string,
   allowMerge: boolean
@@ -1003,14 +920,14 @@ async function renameExercise(
     return; // Nothing to do
   }
 
-  if (!ctx.gymLog.exerciseLibrary[oldName]) {
+  if (!gymLog.exerciseLibrary[oldName]) {
     console.error(`Exercise "${oldName}" does not exist`);
     return;
   }
 
   // Check if target exercise already exists - offer merge
   let isMergeOperation = false;
-  if (ctx.gymLog.exerciseLibrary[newName]) {
+  if (gymLog.exerciseLibrary[newName]) {
     if (!allowMerge) {
       alert(`Exercise ${newName} already exists.`);
       return;
@@ -1024,19 +941,17 @@ async function renameExercise(
   const templateHandles: DocHandle<SessionTemplate>[] = [];
 
   const loadResults = await Promise.allSettled([
-    ...ctx.gymLog.completedSessions.map(async (sessionUrl) => {
+    ...gymLog.completedSessions.map(async (sessionUrl) => {
       const handle = await repo.find<Session>(sessionUrl);
       sessionHandles.push(handle);
       return handle;
     }),
 
-    ...ctx.gymLog.sessionTemplates.map(async (templateUrl) => {
+    ...gymLog.sessionTemplates.map(async (templateUrl) => {
       const handle = await repo.find<SessionTemplate>(templateUrl);
       templateHandles.push(handle);
       return handle;
     }),
-
-    ...(ctx.activeSessionHandle ? [Promise.resolve(ctx.activeSessionHandle)] : []),
   ]);
 
   // Check for any loading failures
@@ -1053,19 +968,19 @@ async function renameExercise(
   }
 
   // 2. Apply all changes
-  ctx.gymLogHandle.change((d: GymLog) => {
+  changeGymLog((d: GymLog) => {
     if (isMergeOperation) {
       mergeExerciseMetaData(
         d.exerciseLibrary[oldName],
         d.exerciseLibrary[newName],
-        ctx.gymLog.userId
+        gymLog.userId
       );
     } else {
       // Regular rename operation
       d.exerciseLibrary[newName] = JSON.parse(JSON.stringify(d.exerciseLibrary[oldName]));
       d.exerciseLibrary[newName].name = newName;
       d.exerciseLibrary[newName].lastEditedAt = new Date().toISOString();
-      d.exerciseLibrary[newName].lastEditedBy = ctx.gymLog.userId;
+      d.exerciseLibrary[newName].lastEditedBy = gymLog.userId;
 
       console.log(`Renamed "${oldName}" to "${newName}"`);
     }
@@ -1101,22 +1016,23 @@ async function renameExercise(
 }
 
 async function aliasExercise(
-  ctx: RenderContext,
+  gymLog: GymLog,
+  changeGymLog: (fn: (d: GymLog) => void) => void,
   sourceExerciseName: string,
   targetExerciseName: string
 ) {
-  const sourceExercise = ctx.gymLog.exerciseLibrary[sourceExerciseName];
-  const targetExercise = ctx.gymLog.exerciseLibrary[targetExerciseName];
+  const sourceExercise = gymLog.exerciseLibrary[sourceExerciseName];
+  const targetExercise = gymLog.exerciseLibrary[targetExerciseName];
 
   if (!sourceExercise || !targetExercise) {
     console.error('Source or target exercise not found');
     return;
   }
 
-  ctx.gymLogHandle.change((d: GymLog) => {
+  changeGymLog((d: GymLog) => {
     // Add source exercise name as alias to target exercise
     targetExercise.aliases.push(sourceExercise.name);
-    mergeExerciseMetaData(sourceExercise, targetExercise, ctx.gymLog.userId);
+    mergeExerciseMetaData(sourceExercise, targetExercise, gymLog.userId);
     // Remove the source exercise
     delete d.exerciseLibrary[sourceExerciseName];
 
@@ -1128,268 +1044,172 @@ async function aliasExercise(
   console.log(`Successfully merged "${sourceExerciseName}" as alias of "${targetExerciseName}"`);
 }
 
-function ExerciseDocumentEditor({gymLogUrl}: {gymLogUrl: AutomergeUrl;}) {
+function ExerciseDocumentEditor({ gymLogUrl }: { gymLogUrl: AutomergeUrl; }) {
   const [gymLog, changeGymLog] = useDocument<GymLog>(gymLogUrl);
-
-  if (!gymLog) {
-    return;
-  }
+  const [nameInputValue, setNameInputValue] = React.useState('');
+  const [isRenaming, setIsRenaming] = React.useState(false);
+  const notesTextareaRef = React.useRef<HTMLTextAreaElement>(null);
 
   const exerciseName = gymLog?.editingExerciseName;
-  if (!exerciseName) {
-    return;
+
+  // Initialize name input when exercise changes
+  React.useEffect(() => {
+    if (exerciseName) {
+      setNameInputValue(exerciseName);
+    }
+  }, [exerciseName]);
+
+  if (!gymLog || !exerciseName) {
+    return null;
   }
 
   const exercise = gymLog.exerciseLibrary[exerciseName];
 
-  // Update button states when input changes
-  const updateButtonStates = () => {
-    const newName = nameInput.value.trim();
-    const hasChanged = newName !== exerciseName;
-    const targetExists = newName in gymLog.exerciseLibrary;
-    const isEmpty = !newName;
+  // Compute button states
+  const newName = nameInputValue.trim();
+  const hasChanged = newName !== exerciseName;
+  const targetExists = newName in gymLog.exerciseLibrary;
+  const isEmpty = !newName;
 
-    renameBtn.disabled = !hasChanged || isEmpty || targetExists;
+  const renameDisabled = isRenaming || !hasChanged || isEmpty || targetExists;
+  const mergeDisabled = isRenaming || !(targetExists && hasChanged);
+  const aliasDisabled = isRenaming || !(targetExists && hasChanged);
 
-    if (targetExists && hasChanged) {
-      mergeBtn.disabled = false;
-      aliasBtn.disabled = false;
-      renameBtn.disabled = true;
-    } else {
-      mergeBtn.disabled = true;
-      aliasBtn.disabled = true;
-      renameBtn.disabled = false;
+  const handleRename = async (allowMerge: boolean) => {
+    if (!newName || newName === exerciseName) return;
+
+    setIsRenaming(true);
+    try {
+      await renameExercise(gymLog, changeGymLog, repo, exerciseName, newName, allowMerge);
+    } finally {
+      setIsRenaming(false);
     }
   };
 
-  return (
-    <div>
-      <div className="form-row">
-        <label className='container-header'>
-          {"Exercise: "}
-        </label>
-        <ExerciseNameInput value={exerciseName} onBlur={(_) => { updateButtonStates() }} onInput={(_) => { updateButtonStates() }} />
-
-        <button className="btn-colors-subtle" disabled={true} onClick={
-          () => {
-            const newName = nameInput.value.trim();
-            if (newName && newName !== exerciseName) {
-              renameExercise(ctx, exerciseName, newName, false);
-            }
-          }
-        }>{"Rename"}</button>
-        <button className="btn-colors-subtle" disabled={true} onClick={
-          () => {
-            const newName = nameInput.value.trim();
-            if (newName && newName !== exerciseName) {
-              renameExercise(ctx, exerciseName, newName, true);
-            }
-          }
-        }>{"Merge"}</button>
-        <button className="btn-colors-subtle" disabled={true} onClick={
-          () => {
-            const newName = nameInput.value.trim();
-            if (newName && newName !== exerciseName) {
-              aliasExercise(ctx, exerciseName, newName);
-            }
-          }
-        }>{"Alias"}</button>
-      </div>
-
-      {/* Exercise Meta Data */}
-      <div className="info-container">
-        <span className="info-item">{`Created: ${new Date(exercise.createdAt).toLocaleString()}`}</span>
-        <span className="info-item">{`Created by: ${exercise.createdBy}`}</span>
-        {
-          exercise.lastEditedAt !== exercise.createdAt &&
-          <span className="info-item">{`Last edited: ${new Date(exercise.lastEditedAt).toLocaleString()}`}</span>
-        }
-        {
-          exercise.lastEditedBy !== exercise.createdBy &&
-          <span className="info-item">{`Last edited by: ${new Date(exercise.lastEditedBy).toLocaleString()}`}</span>
-        }
-      </div>
-      {/* Notes Section */}
-
-      <div className="form-section">
-        <label className="field-label" htmlFor='exercise-notes-input'>{"Notes"}</label>
-        <textarea id="exercise-notes-input" className="notes-textarea" value={exercise.notes || ''} placeholder='Add exercise notes, instructions, or tips...' rows={4} onInput={() => {
-          // TODO Ref
-          notesTextarea.style.height = 'auto';
-          notesTextarea.style.height = notesTextarea.scrollHeight + 'px';
-        }}></textarea>
-      </div>
-
-      <div className="form-row">
-        <button className="ok-btn" disabled={true} onClick={
-          () => {
-            changeGymLog((d: GymLog) => {
-              d.editingExerciseName = null;
-            })
-          }
-        }>{"Done"}</button>
-
-      </div>
-    </div>
-  )
-
-const notesSection = document.createElement('div');
-  notesSection.className = 'form-section';
-
-  const notesTextarea = document.createElement('textarea') as HTMLTextAreaElement;
-  notesTextarea.id = 'exercise-notes-input';
-  notesTextarea.className = 'notes-textarea';
-  notesTextarea.value = exercise.notes || '';
-  notesTextarea.placeholder = 'Add exercise notes, instructions, or tips...';
-  notesTextarea.rows = 4;
-
-  // Auto-resize functionality
-  notesTextarea.addEventListener('input', () => {
-    notesTextarea.style.height = 'auto';
-    notesTextarea.style.height = notesTextarea.scrollHeight + 'px';
-  });
-
-  notesTextarea.addEventListener('blur', () => {
-    ctx.gymLogHandle.change((d: GymLog) => {
-      const exercise = d.exerciseLibrary[exerciseName];
-      exercise.notes = notesTextarea.value;
-      exercise.lastEditedAt = new Date().toISOString();
-      exercise.lastEditedBy = ctx.gymLog.userId;
+  const handleNotesBlur = () => {
+    const notesValue = notesTextareaRef.current?.value ?? '';
+    changeGymLog((d: GymLog) => {
+      const ex = d.exerciseLibrary[exerciseName];
+      ex.notes = notesValue;
+      ex.lastEditedAt = new Date().toISOString();
+      ex.lastEditedBy = gymLog.userId;
     });
-  });
+  };
 
-  notesSection.append(notesLabel, notesTextarea);
-  return notesSection;
-
-
-  // Assemble the editor
-  editorDiv.append(
-    headerRow,
-    renderExerciseMetaData(ctx.gymLog.exerciseLibrary[exerciseName]),
-    createNotesSection(ctx),
-    createTagsSection(ctx),
-    doneRow
-  );
-  return editorDiv;
-}
-
-function renderExerciseDocumentEditor(ctx: RenderContext): HTMLDivElement {
-  const exerciseName = ctx.gymLog.editingExerciseName;
-  const editorDiv = document.createElement('div');
-  if (!exerciseName) {
-    console.error(
-      `Something went wrong, trying to render exerciseDocumentEditor while ctx.gymLog.editingExerciseName is null`
-    );
-    return editorDiv;
-  }
-  // Create header
-  const headerRow = createFormRow();
-  const header = document.createElement('label');
-  header.className = 'container-header';
-  header.textContent = 'Exercise: ';
-  headerRow.append(header);
-
-  const nameInput = createExerciseNameInput(exerciseName);
-
-  // Rename button (always available)
-  const renameBtn = document.createElement('button');
-  renameBtn.textContent = 'Rename';
-  renameBtn.className = 'btn-colors-subtle';
-  renameBtn.disabled = true;
-  renameBtn.onclick = () => {
-    const newName = nameInput.value.trim();
-    if (newName && newName !== exerciseName) {
-      renameExercise(ctx, exerciseName, newName, false);
+  const handleNotesInput = () => {
+    const textarea = notesTextareaRef.current;
+    if (textarea) {
+      textarea.style.height = 'auto';
+      textarea.style.height = textarea.scrollHeight + 'px';
     }
   };
 
-  // Merge button (only when target exists)
-  const mergeBtn = document.createElement('button');
-  mergeBtn.textContent = 'Merge';
-  mergeBtn.className = 'btn-colors-subtle';
-  mergeBtn.disabled = true;
-  mergeBtn.onclick = () => {
-    const newName = nameInput.value.trim();
-    if (newName && newName !== exerciseName) {
-      renameExercise(ctx, exerciseName, newName, true);
-    }
-  };
-
-  // Alias button (only when target exists)
-  const aliasBtn = document.createElement('button');
-  aliasBtn.textContent = 'Make Alias';
-  aliasBtn.className = 'btn-colors-subtle';
-  aliasBtn.disabled = true;
-  aliasBtn.onclick = () => {
-    const newName = nameInput.value.trim();
-    if (newName && newName !== exerciseName) {
-      aliasExercise(ctx, exerciseName, newName);
-    }
-  };
-
-  // Update button states when input changes
-  const updateButtonStates = () => {
-    const newName = nameInput.value.trim();
-    const hasChanged = newName !== exerciseName;
-    const targetExists = newName in ctx.gymLog.exerciseLibrary;
-    const isEmpty = !newName;
-
-    renameBtn.disabled = !hasChanged || isEmpty || targetExists;
-
-    if (targetExists && hasChanged) {
-      mergeBtn.disabled = false;
-      aliasBtn.disabled = false;
-      renameBtn.disabled = true;
-    } else {
-      mergeBtn.disabled = true;
-      aliasBtn.disabled = true;
-      renameBtn.disabled = false;
-    }
-  };
-
-  nameInput.addEventListener('input', updateButtonStates);
-  nameInput.addEventListener('blur', updateButtonStates);
-
-  headerRow.append(nameInput, renameBtn, mergeBtn, aliasBtn);
-
-  // Done button
-  const doneRow = createFormRow();
-  const doneBtn = document.createElement('button');
-  doneBtn.textContent = 'Done';
-  doneBtn.className = 'ok-btn';
-  doneBtn.onclick = () => {
-    ctx.gymLogHandle.change((d: GymLog) => {
+  const handleDone = () => {
+    changeGymLog((d: GymLog) => {
       d.editingExerciseName = null;
     });
   };
 
-  doneRow.append(doneBtn);
+  return (<div>
+    {/* Exercise Name Row */}
+    <div className="form-row">
+      <label className="container-header">Exercise: </label>
+      <input
+        type="text"
+        value={nameInputValue}
+        onChange={(e) => setNameInputValue(e.target.value)}
+      />
+      <button
+        className="btn-colors-subtle"
+        disabled={renameDisabled}
+        onClick={() => handleRename(false)}
+      >
+        Rename
+      </button>
+      <button
+        className="btn-colors-subtle"
+        disabled={mergeDisabled}
+        onClick={() => handleRename(true)}
+      >
+        Merge
+      </button>
+      <button
+        className="btn-colors-subtle"
+        disabled={aliasDisabled}
+        onClick={() => aliasExercise(gymLog, changeGymLog, exerciseName, newName)}
+      >
+        Alias
+      </button>
+    </div>
 
-  // Assemble the editor
-  editorDiv.append(
-    headerRow,
-    renderExerciseMetaData(ctx.gymLog.exerciseLibrary[exerciseName]),
-    createNotesSection(ctx),
-    createTagsSection(ctx),
-    doneRow
+    {/* Exercise Meta Data */}
+    <div className="info-container">
+      <span className="info-item">
+        Created: {new Date(exercise.createdAt).toLocaleString()}
+      </span>
+      <span className="info-item">
+        Created by: {exercise.createdBy}
+      </span>
+      {exercise.lastEditedAt !== exercise.createdAt && (
+        <span className="info-item">
+          Last edited: {new Date(exercise.lastEditedAt).toLocaleString()}
+        </span>
+      )}
+      {exercise.lastEditedBy !== exercise.createdBy && (
+        <span className="info-item">
+          Last edited by: {exercise.lastEditedBy}
+        </span>
+      )}
+    </div>
+
+    {/* Notes Section */}
+    <div className="form-section">
+      <label className="field-label" htmlFor="exercise-notes-input">
+        Notes
+      </label>
+      <textarea
+        ref={notesTextareaRef}
+        id="exercise-notes-input"
+        className="notes-textarea"
+        defaultValue={exercise.notes || ''}
+        placeholder="Add exercise notes, instructions, or tips..."
+        rows={4}
+        onInput={handleNotesInput}
+        onBlur={handleNotesBlur}
+      />
+    </div>
+
+    {/* Tags Section */}
+    <div className="form-section">
+      <label className="field-label">Tags</label>
+      <TagsEditor
+        exercise={exercise}
+        onChange={(updateFn) => {
+          changeGymLog((d: GymLog) => {
+            updateFn(d.exerciseLibrary[exerciseName]);
+            d.exerciseLibrary[exerciseName].lastEditedAt = new Date().toISOString();
+            d.exerciseLibrary[exerciseName].lastEditedBy = gymLog.userId;
+          });
+        }}
+        userId={gymLog.userId}
+      />
+    </div>
+
+    {/* Done Button */}
+    <div className="form-row">
+      <button className="ok-btn" onClick={handleDone}>
+        Done
+      </button>
+    </div>
+  </div>
   );
-  return editorDiv;
 }
+
 
 function ExerciseNameInput({ value, ...rest }: { value: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input type="text" className="exercise-name-input" placeholder='Exercise Name...' list="exercise-suggestions" defaultValue={value} {...rest} />
   )
-}
-
-function createExerciseNameInput(value: string = ''): HTMLInputElement {
-  const nameInput = document.createElement('input');
-  nameInput.type = 'text';
-  nameInput.className = 'exercise-name-input';
-  nameInput.placeholder = 'Start typing...';
-  nameInput.value = value;
-  nameInput.setAttribute('list', 'exercise-suggestions');
-  return nameInput;
 }
 
 function getOrCreateExercise_(
@@ -1893,38 +1713,6 @@ function renderSessionInfo(ctx: RenderContext, session: Session): HTMLDivElement
   return sessionInfoDiv;
 }
 
-function renderExerciseMetaData(exercise: ExerciseDocument): HTMLDivElement {
-  const metadataDiv = document.createElement('div');
-  metadataDiv.className = 'info-container';
-
-  const createdSpan = document.createElement('span');
-  const createdAt = new Date(exercise.createdAt);
-  createdSpan.className = 'info-item';
-  createdSpan.textContent = `Created: ${createdAt.toLocaleString()}`;
-  metadataDiv.appendChild(createdSpan);
-
-  if (exercise.lastEditedAt !== exercise.createdAt) {
-    const lastEditedSpan = document.createElement('span');
-    const lastEditedAt = new Date(exercise.lastEditedAt);
-    lastEditedSpan.className = 'info-item';
-    lastEditedSpan.textContent = `Last edited: ${lastEditedAt.toLocaleString()}`;
-    metadataDiv.appendChild(lastEditedSpan);
-  }
-
-  const creatorSpan = document.createElement('span');
-  creatorSpan.className = 'info-item';
-  creatorSpan.textContent = `Created by: ${exercise.createdBy}`;
-  metadataDiv.appendChild(creatorSpan);
-
-  if (exercise.lastEditedBy !== exercise.createdBy) {
-    const editorSpan = document.createElement('span');
-    editorSpan.className = 'info-item';
-    editorSpan.textContent = `Last edited by: ${exercise.lastEditedBy}`;
-    metadataDiv.appendChild(editorSpan);
-  }
-  return metadataDiv;
-}
-
 function renderExercisePrimaryInfo(exercise: ExerciseDocument): HTMLDivElement {
   const primaryInfoDiv = document.createElement('div');
   primaryInfoDiv.className = 'exercise-primary-info';
@@ -2036,76 +1824,76 @@ function renderExerciseSecondaryInfo(
   return secondaryContainer;
 }
 
-function renderTags(doc: ExerciseDocument): HTMLDivElement {
-  const tagsContainer = document.createElement('div');
-  tagsContainer.className = 'tags-container';
+function TagsEditor({ exercise, onChange, userId }: {
+  exercise: ExerciseDocument;
+  onChange: (updateFn: (doc: ExerciseDocument) => void) => void;
+  userId: string;
+}) {
+  const [newTagValue, setNewTagValue] = React.useState('');
 
-  doc.tags.forEach((tag) => {
-    const tagDiv = document.createElement('div');
-    tagDiv.className = 'tag';
-
-    const tagSpan = document.createElement('span');
-    tagSpan.className = 'tag-label';
-    tagSpan.textContent = tag;
-    tagDiv.appendChild(tagSpan);
-    tagsContainer.appendChild(tagDiv);
-  });
-
-  return tagsContainer;
-}
-
-function renderTagsEditor(
-  doc: ExerciseDocument,
-  handle: DocHandle<ExerciseDocument>,
-  userId: string
-): HTMLDivElement {
-  const tagEditorContainer = document.createElement('div');
-  const tagContainer = document.createElement('div');
-  tagContainer.className = 'tags-container';
-
-  doc.tags.forEach((tag) => {
-    const tagDiv = document.createElement('div');
-    tagDiv.className = 'tag';
-
-    const tagSpan = document.createElement('span');
-    tagSpan.className = 'tag-label';
-    tagSpan.textContent = tag;
-    tagDiv.appendChild(tagSpan);
-
-    const removeTagBtn = document.createElement('button');
-    removeTagBtn.className = 'btn-remove-tag';
-    removeTagBtn.textContent = 'x';
-    removeTagBtn.setAttribute('aria-label', `Remove ${tag} tag`);
-    removeTagBtn.onclick = () => {
-      handle.change((d: ExerciseDocument) => {
-        d.tags = d.tags.filter((t) => t !== tag);
-      });
-    };
-
-    tagDiv.appendChild(removeTagBtn);
-    tagContainer.appendChild(tagDiv);
-  });
-
-  const tagInputRow = createFormRow();
-  const tagInput = createTextInput('', 'New Tag...', 'exercise-name-input');
-  const addTagBtn = document.createElement('button');
-  addTagBtn.textContent = 'Add Tag';
-  addTagBtn.className = 'ok-btn';
-  addTagBtn.onclick = () => {
-    handle.change((d: ExerciseDocument) => {
-      const newTag = tagInput.value.trim();
-      if (!d.tags.includes(newTag)) {
-        d.tags.push(tagInput.value);
-        d.lastEditedAt = new Date().toISOString();
-        d.lastEditedBy = userId;
-      }
+  const handleRemoveTag = (tagToRemove: string) => {
+    onChange((d: ExerciseDocument) => {
+      d.tags = d.tags.filter((t) => t !== tagToRemove);
     });
   };
-  tagInputRow.append(tagInput, addTagBtn);
 
-  tagEditorContainer.append(tagContainer, tagInputRow);
+  const handleAddTag = () => {
+    const newTag = newTagValue.trim();
+    if (newTag && !exercise.tags.includes(newTag)) {
+      onChange((d: ExerciseDocument) => {
+        d.tags.push(newTag);
+        d.lastEditedAt = new Date().toISOString();
+        d.lastEditedBy = userId;
+      });
+      setNewTagValue('');
+    }
+  };
 
-  return tagEditorContainer;
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleAddTag();
+    }
+  };
+
+  return (
+    <div>
+      {/* Existing Tags */}
+      <div className="tags-container">
+        {exercise.tags.map((tag) => (
+          <div key={tag} className="tag">
+            <span className="tag-label">{tag}</span>
+            <button
+              className="btn-remove-tag"
+              aria-label={`Remove ${tag} tag`}
+              onClick={() => handleRemoveTag(tag)}
+            >
+              x
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {/* Add New Tag */}
+      <div className="form-row">
+        <input
+          type="text"
+          className="exercise-name-input"
+          placeholder="New Tag..."
+          value={newTagValue}
+          onChange={(e) => setNewTagValue(e.target.value)}
+          onKeyDown={handleKeyDown}
+        />
+        <button
+          className="ok-btn"
+          onClick={handleAddTag}
+          disabled={!newTagValue.trim() || exercise.tags.includes(newTagValue.trim())}
+        >
+          Add Tag
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function createWeightInput(value: number): HTMLInputElement {
