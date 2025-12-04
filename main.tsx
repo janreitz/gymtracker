@@ -2401,22 +2401,18 @@ function SessionInfo({ session }: { session: Session; }) {
 
   return (
     <div className="info-container">
-      <div className="session-primary-info">
-        <span className="session-start-time">
-          {startedAt.toLocaleString()}
-        </span>
-      </div>
 
-      <div className="session-secondary-info">
-        {session.template && (
-          <TemplateNameDisplay templateUrl={session.template} />
-        )}
-        <ParticipantsList participants={session.participants} />
-      </div>
+      <span className="session-time-info">
+        {`📅 ${startedAt.toLocaleString()} `}
+      </span>
+
+      {session.template && (
+        <TemplateNameDisplay templateUrl={session.template} />
+      )}
+      <ParticipantsList participants={session.participants} />
     </div>
   );
 }
-
 
 function TemplateNameDisplay({ templateUrl }: {
   templateUrl: AutomergeUrl;
@@ -2431,8 +2427,6 @@ function TemplateNameDisplay({ templateUrl }: {
     </span>
   );
 }
-
-
 
 function ExerciseDetails({ session }: {
   session: Session | SessionTemplate;
