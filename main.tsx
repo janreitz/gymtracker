@@ -94,16 +94,6 @@ interface GymLog {
   editingExerciseName: string | null;
 }
 
-interface SetLogFormElements {
-  weight: HTMLInputElement;
-  weightUnit: HTMLSelectElement;
-  reps: HTMLInputElement;
-  duration: HTMLInputElement;
-  durationUnit: HTMLSelectElement;
-  notes: HTMLInputElement;
-  performedBy?: HTMLSelectElement;
-}
-
 const repo = new Repo({
   network: [new WebSocketClientAdapter('wss://sync.automerge.org')],
   storage: new IndexedDBStorageAdapter(),
@@ -1552,76 +1542,6 @@ function ExerciseEditor({ gymLogUrl, sessionUrl, exerciseIndex }: { gymLogUrl: A
   )
 }
 
-
-function renderSetSummary(
-  doc: Session | SessionTemplate,
-  handle: DocHandle<Session | SessionTemplate>,
-  userId: string,
-  set: ExerciseSet,
-  exerciseIndex: number,
-  setIndex: number
-): HTMLDivElement {
-  const summaryDiv = document.createElement('div');
-  summaryDiv.className = 'set-summary';
-
-  // Format the set summary text
-  const summaryText = formatExerciseSet(set) || 'Empty set';
-  const summarySpan = document.createElement('span');
-  summarySpan.className = 'set-summary-text';
-  summarySpan.textContent = `${summaryText}`;
-
-  // Create notes as separate element if present
-  let notesDiv = null;
-  if (set.notes && set.notes.trim()) {
-    notesDiv = document.createElement('div');
-    notesDiv.className = 'set-notes-preview';
-    notesDiv.textContent = set.notes;
-  }
-
-  // Create button row
-  const buttonRow = document.createElement('div');
-  buttonRow.className = 'compact-button-row';
-
-  // Edit button
-  const editBtn = document.createElement('button');
-  editBtn.className = 'compact-btn btn-colors-subtle';
-  editBtn.textContent = '✏️';
-  editBtn.title = 'Edit set';
-  editBtn.onclick = (e) => {
-    e.preventDefault();
-    const fullEditor = renderSetEditor(doc, handle, userId, set, exerciseIndex, setIndex);
-    summaryDiv.replaceWith(fullEditor);
-  };
-
-  // Remove button
-  const removeSetBtn = document.createElement('button');
-  removeSetBtn.className = 'compact-btn close-btn';
-  removeSetBtn.textContent = '✘';
-  removeSetBtn.title = 'Remove set';
-  removeSetBtn.onclick = () => {
-    handle.change((d: Session | SessionTemplate) => {
-      d.exercises[exerciseIndex].sets.splice(setIndex, 1);
-    });
-  };
-
-  // Drag handle
-  const dragHandle = document.createElement('div');
-  dragHandle.className = 'compact-btn btn-colors-subtle drag-handle';
-  dragHandle.textContent = '⋮';
-  dragHandle.title = 'Drag to reorder';
-
-  buttonRow.append(editBtn, removeSetBtn, dragHandle);
-
-  if (notesDiv) {
-    summaryDiv.append(summarySpan, notesDiv, buttonRow);
-  } else {
-    summaryDiv.append(summarySpan, buttonRow);
-  }
-  return summaryDiv;
-}
-
-
-
 function SetItem({ sessionUrl, userId, exerciseIndex, setIndex }: { sessionUrl: AutomergeUrl, userId: string, exerciseIndex: number, setIndex: number }) {
 
   const editorMode = useEditorMode();
@@ -1853,71 +1773,6 @@ function InputGroup({ label, children }: { label: string; children: React.ReactN
   );
 }
 
-function renderSetEditor(
-  doc: Session | SessionTemplate,
-  handle: DocHandle<Session | SessionTemplate>,
-  userId: string,
-  set: ExerciseSet,
-  exerciseIndex: number,
-  setIndex: number
-): HTMLDivElement {
-  const displayWeight = set.weight_kg
-    ? convertKgToDisplayUnit(set.weight_kg, set.weightDisplayUnit || 'kg')
-    : 0;
-
-  const displayDuration = set.duration_seconds
-    ? convertSecondsToDisplayUnit(set.duration_seconds, set.durationDisplayUnit || 'm')
-    : 0;
-
-  const formElements: SetLogFormElements = {
-    weight: createWeightInput(displayWeight),
-    weightUnit: createWeightUnitSelect(set.weightDisplayUnit || 'kg'),
-    reps: createRepsInput(set.reps || 0),
-    duration: createDurationInput(displayDuration),
-    durationUnit: createDurationUnitSelect(set.durationDisplayUnit || 'm'),
-    notes: createNotesInput(set.notes || ''),
-    performedBy: createPerformerSelect(),
-  };
-
-  const updateSetFromForm = () => {
-    handle.change((d: Session | SessionTemplate) => {
-      const setData = createSetDataFromForm(formElements, userId);
-      if (setData) {
-        // Preserve the original loggedAt, loggedBy, performedBy if they exist
-        const originalSet = d.exercises[exerciseIndex].sets[setIndex];
-        d.exercises[exerciseIndex].sets[setIndex] = {
-          ...setData,
-          loggedAt: originalSet.loggedAt || setData.loggedAt,
-          loggedBy: originalSet.loggedBy || setData.loggedBy,
-          performedBy: originalSet.performedBy || setData.performedBy,
-        };
-      }
-    });
-  };
-  // Create form layout
-  const setDiv = createSetInputLayout(formElements, doc, userId);
-
-  // Create button row
-  const buttonRow = document.createElement('div');
-  buttonRow.className = 'compact-button-row';
-
-  // Add done button to switch back to summary view
-  const doneBtn = document.createElement('button');
-  doneBtn.className = 'compact-btn ok-btn';
-  doneBtn.textContent = '✓';
-  doneBtn.title = 'Done editing';
-  doneBtn.onclick = (e) => {
-    updateSetFromForm();
-    e.preventDefault();
-    const summaryView = renderSetSummary(doc, handle, userId, set, exerciseIndex, setIndex);
-    setDiv.replaceWith(summaryView);
-  };
-
-  buttonRow.append(doneBtn);
-  setDiv.append(buttonRow);
-  return setDiv;
-}
-
 function ParticipantsList({ participants }: {
   participants: Record<string, ParticipantInfo>;
 }) {
@@ -2086,147 +1941,6 @@ function TagsEditor({ exercise, onChange, userId }: {
   );
 }
 
-function createWeightInput(value: number): HTMLInputElement {
-  return createNumberInput(value, 'set-input-field set-input-field--weight');
-}
-function createRepsInput(value: number): HTMLInputElement {
-  return createNumberInput(value, 'set-input-field set-input-field--reps');
-}
-function createDurationInput(value: number): HTMLInputElement {
-  return createNumberInput(value, 'set-input-field set-input-field--duration');
-}
-
-function createDurationUnitSelect(value: string): HTMLSelectElement {
-  return createSelectInput(['s', 'm', 'h'], value, 'set-input-select');
-}
-
-function createWeightUnitSelect(value: string): HTMLSelectElement {
-  return createSelectInput(['kg', 'lb'], value, 'set-input-select');
-}
-
-function createNotesInput(value?: string): HTMLInputElement {
-  return createTextInput(
-    value || '',
-    'Optional notes...',
-    'set-input-field set-input-field--notes'
-  );
-}
-
-function createSetInputLayout(
-  formElements: SetLogFormElements,
-  session: Session | SessionTemplate,
-  userId: string
-): HTMLDivElement {
-  const form = document.createElement('div');
-  form.className = 'container';
-  form.style.position = 'relative';
-
-  const setInputsRow = document.createElement('div');
-  setInputsRow.className = 'set-input-row';
-
-  const weightGroup = createInputGroup('🏋️', [formElements.weight, formElements.weightUnit]);
-  const repsGroup = createInputGroup(' x ', [formElements.reps]);
-  const durationGroup = createInputGroup('⏱️', [formElements.duration, formElements.durationUnit]);
-
-  setInputsRow.append(weightGroup, repsGroup, durationGroup);
-
-  const notesRow = document.createElement('div');
-  notesRow.className = 'set-input-row';
-  const notesGroup = createInputGroup('📝', [formElements.notes]);
-  notesRow.append(notesGroup);
-
-  form.append(setInputsRow, notesRow);
-
-  if (isSession(session)) {
-    const participantOptions = generateParticipantOptions(session, userId);
-    if (participantOptions.length > 1) {
-      const performerSelectGroup = createInputGroup('Performed by:', [formElements.performedBy!]);
-      performerSelectGroup.append(...participantOptions);
-      form.append(performerSelectGroup);
-    }
-  }
-  return form;
-}
-
-function createNumberInput(value: number, className?: string): HTMLInputElement {
-  const input = document.createElement('input');
-
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-
-  if (isIOS) {
-    // iOS: Use text input to get raw access to user input
-    input.type = 'text';
-    input.inputMode = 'decimal';
-    input.pattern = '[0-9]*[.,]?[0-9]*';
-  } else {
-    // Other platforms: Use number input
-    input.type = 'number';
-    input.step = '0.5';
-    input.lang = 'en-150'; // Support both , and . separators
-  }
-
-  input.value = value.toString();
-  if (className) input.className = className;
-  return input;
-}
-
-function parseNumberInputValue(input: HTMLInputElement): number | null {
-  if (input.type === 'number') {
-    // For number inputs, use valueAsNumber
-    return isNaN(input.valueAsNumber) ? null : input.valueAsNumber;
-  } else {
-    // For text inputs (iOS), normalize comma to period
-    const normalized = input.value.replace(',', '.');
-    const parsed = parseFloat(normalized);
-    return isNaN(parsed) ? null : parsed;
-  }
-}
-
-function createSelectInput(
-  options: string[],
-  selected: string,
-  className?: string
-): HTMLSelectElement {
-  const select = document.createElement('select');
-  if (className) select.className = className;
-
-  options.forEach((option) => {
-    const optionElement = document.createElement('option');
-    optionElement.value = option;
-    optionElement.textContent = option;
-    optionElement.selected = option === selected;
-    select.appendChild(optionElement);
-  });
-  return select;
-}
-
-function createTextInput(value: string, placeholder: string, className?: string): HTMLInputElement {
-  const input = document.createElement('input');
-  input.type = 'text';
-  input.value = value;
-  input.placeholder = placeholder;
-  if (className) input.className = className;
-  return input;
-}
-
-function createPerformerSelect(): HTMLSelectElement {
-  const select = document.createElement('select');
-  select.className = 'set-input-select';
-  return select;
-}
-
-function createInputGroup(label: string, inputs: HTMLElement[]): HTMLDivElement {
-  const group = document.createElement('div');
-  group.className = 'set-input-group';
-
-  const labelElement = document.createElement('label');
-  labelElement.textContent = label;
-  labelElement.className = 'set-input-label';
-
-  group.append(labelElement, ...inputs);
-  return group;
-}
-
 function ExerciseDisplay({ exercise, doc }: {
   exercise: Exercise;
   doc: Session | SessionTemplate;
@@ -2313,44 +2027,6 @@ function formatPlannedSet(set: ExerciseSet): string {
     }
   }
   return parts.length > 0 ? parts.join(' × ') : 'No target specified';
-}
-
-function createSetDataFromForm(
-  formElements: SetLogFormElements,
-  userId: string
-): ExerciseSet | null {
-  const weightValue = parseNumberInputValue(formElements.weight);
-  const weightUnit = formElements.weightUnit.value;
-  const reps = parseNumberInputValue(formElements.reps);
-  const durationValue = parseNumberInputValue(formElements.duration);
-  const durationUnit = formElements.durationUnit.value;
-  const notes = formElements.notes.value.trim() || undefined;
-  const performedBy = formElements.performedBy ? formElements.performedBy.value : userId;
-
-  // Convert to SI units
-  const weight = weightValue ? convertWeightToKg(weightValue, weightUnit) : undefined;
-  const duration = durationValue
-    ? convertDurationToSeconds(durationValue, durationUnit)
-    : undefined;
-
-  if (!weight && !reps && !duration) {
-    alert('Enter at least weight, reps, or duration!');
-    return null;
-  }
-
-  const setData: ExerciseSet = {
-    weightDisplayUnit: weightUnit,
-    durationDisplayUnit: durationUnit,
-    loggedAt: new Date().toISOString(),
-    loggedBy: userId,
-    performedBy: performedBy || userId,
-  };
-
-  if (weight) setData.weight_kg = weight;
-  if (reps) setData.reps = reps;
-  if (duration) setData.duration_seconds = duration;
-  if (notes) setData.notes = notes;
-  return setData;
 }
 
 async function serialize_(
@@ -2814,24 +2490,6 @@ function formatTimeAgo(date: Date): string {
 
   const diffYears = Math.floor(diffMonths / 12);
   return `${diffYears}y ago`;
-}
-
-// Common session rendering utilities
-function generateParticipantOptions(
-  sessionDoc: Session,
-  currentUserId: string
-): HTMLOptionElement[] {
-  return Object.entries(sessionDoc.participants)
-    .filter(([_, info]) => isActive(info))
-    .map(([userId, info]): HTMLOptionElement => {
-      const option = document.createElement('option');
-      option.value = userId;
-      option.textContent = info.displayName;
-      if (userId === currentUserId) {
-        option.selected = true;
-      }
-      return option;
-    });
 }
 
 async function performMigrations(mainDocHandle: DocHandle<GymLog>, repo: Repo): Promise<void> {
