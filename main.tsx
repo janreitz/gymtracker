@@ -1,4 +1,3 @@
-import * as Automerge from '@automerge/automerge';
 import * as React from 'react';
 
 import {
@@ -105,51 +104,225 @@ interface SetLogFormElements {
   performedBy?: HTMLSelectElement;
 }
 
-interface RenderContext {
-  readonly gymLog: GymLog;
-  readonly gymLogHandle: DocHandle<GymLog>;
-  readonly sessionCache: Record<AutomergeUrl, DocHandle<Session>>;
-  readonly templateCache: Record<AutomergeUrl, DocHandle<SessionTemplate>>;
-  readonly activeSession: Session | null;
-  readonly activeSessionHandle: DocHandle<Session> | null;
-  readonly activeSessionTemplateHandle: DocHandle<SessionTemplate> | null;
-  readonly editingDocHandle: DocHandle<Session | SessionTemplate> | null;
-}
-
-// Extend Window interface for global variables
-declare global {
-  interface Window {
-    Automerge: typeof Automerge;
-    repo: Repo;
-    loadExistingDocument: () => void;
-    createNewDocument: () => void;
-    clearData: () => void;
-    copyMainDocumentUrl: () => void;
-    copySerializedMainDocument: () => void;
-  }
-}
-
-// Make functions globally available for onclick handlers
-window.loadExistingDocument = loadExistingDocument;
-window.createNewDocument = createNewDocument;
-window.clearData = clearData;
-window.copyMainDocumentUrl = copyMainDocumentUrl;
-window.copySerializedMainDocument = copySerializedMainDocument;
-
 const repo = new Repo({
   network: [new WebSocketClientAdapter('wss://sync.automerge.org')],
   storage: new IndexedDBStorageAdapter(),
 });
 
-let mainDocHandle: DocHandle<GymLog> | null = null;
+const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
 
-// --------------------------------------------
-// New react code
-
-let reactMountedDocUrl: AutomergeUrl | null = null;
-let reactMountedEditingDocUrl: AutomergeUrl | null = null;
-let reactMountedActiveSessionUrl: AutomergeUrl | null = null;
 const reactRoot = createRoot(document.getElementById('react-root')!);
+reactRoot.render(<App repo={repo} />);
+
+function App({ repo }: { repo: Repo }) {
+  const [mainUrl, setMainUrl] = React.useState<AutomergeUrl | null>(null);
+  const [appState, setAppState] = React.useState<'loading' | 'setup' | 'ready'>('setup');
+
+  const handleLogout = () => {
+    localStorage.removeItem(MAIN_DOC_URL_KEY);
+    setMainUrl(null);
+    setAppState('setup');
+  };
+
+  // Check for existing document on mount
+  React.useEffect(() => {
+    const storedUrl = localStorage.getItem(MAIN_DOC_URL_KEY);
+    if (storedUrl && isValidAutomergeUrl(storedUrl)) {
+      loadExistingDocument_(storedUrl, repo)
+        .then((url) => {
+          setMainUrl(url);
+          setAppState('ready');
+        })
+        .catch((e) => {
+          console.error('Failed to load stored document:', e);
+          localStorage.removeItem(MAIN_DOC_URL_KEY);
+          setAppState('setup');
+        });
+    } else {
+      setAppState('setup');
+    }
+  }, [repo]);
+
+  if (appState === 'loading') {
+    return <LoadingScreen onLogout={handleLogout} />;
+  }
+
+  if (appState === 'setup' || !mainUrl) {
+    return (
+      <SetupScreen repo={repo}
+        onDocumentReady={(url) => {
+          setMainUrl(url);
+          setAppState('ready');
+        }}
+      />
+    );
+  }
+
+  return (
+    <RepoContext.Provider value={repo}>
+      <div id="main-menu-div" className="column-layout" style={{ display: 'flex' }}>
+        <UserInfo mainUrl={mainUrl} onLogout={handleLogout} />
+        <AppContent mainUrl={mainUrl} />
+        <DebugInfo mainUrl={mainUrl} />
+      </div>
+    </RepoContext.Provider>
+  );
+}
+
+
+function SetupScreen({ repo, onDocumentReady }: {
+  repo: Repo,
+  onDocumentReady: (url: AutomergeUrl) => void;
+}) {
+  const [existingUrl, setExistingUrl] = React.useState('');
+  const [username, setUsername] = React.useState('');
+  const [error, setError] = React.useState<string | null>(null);
+  const [isLoading, setIsLoading] = React.useState(false);
+
+  const handleLoadExisting = async () => {
+    const trimmedUrl = existingUrl.trim();
+    if (!isValidAutomergeUrl(trimmedUrl)) {
+      setError('Please enter a valid Automerge URL (format: automerge:<uuid>)');
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const loadedUrl = await loadExistingDocument_(trimmedUrl, repo);
+      onDocumentReady(loadedUrl);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Failed to load document.';
+      console.error('Failed to load document:', e);
+      setError(message);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleCreateNew = async () => {
+    const trimmedUsername = username.trim();
+    if (!trimmedUsername) {
+      setError('Please enter a username');
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const mainDocHandle = repo.create<GymLog>({
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        completedSessions: [],
+        sessionTemplates: [],
+        exerciseLibrary: {},
+        userId: crypto.randomUUID(),
+        displayName: username,
+        createdAt: new Date().toISOString(),
+        activeSessionUrl: null,
+        editingDocUrl: null,
+        editingExerciseName: null,
+      });
+      localStorage.setItem(MAIN_DOC_URL_KEY, mainDocHandle.url);
+      console.log('Created new main document:', mainDocHandle.url);
+
+      onDocumentReady(mainDocHandle.url);
+    } catch (e) {
+      console.error('Failed to create document:', e);
+      setError('Failed to create document. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div id="user-setup">
+      <div className="add-form">
+        {error && (
+          <div style={{ color: 'red', marginBottom: '15px', padding: '10px', background: '#fee' }}>
+            {error}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: '20px', marginBottom: '20px' }}>
+          {/* Create New Document */}
+          <div style={{ flex: 1, border: '2px solid #ddd', borderRadius: '8px', padding: '20px' }}>
+            <h3 className="container-header">Create New Document</h3>
+            <p style={{ fontSize: '14px', color: '#666', marginBottom: '15px' }}>
+              Create a new gym tracking document and get a unique URL to access your data from anywhere.
+            </p>
+            <div className="form-row">
+              <label>Username:</label>
+              <input
+                type="text"
+                placeholder="Alice"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                disabled={isLoading}
+              />
+            </div>
+            <div className="form-row">
+              <button
+                onClick={handleCreateNew}
+                disabled={isLoading}
+                style={{
+                  padding: '10px 20px',
+                  fontSize: '16px',
+                  background: isLoading ? '#ccc' : '#28a745',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '3px',
+                  width: '100%',
+                  cursor: isLoading ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {isLoading ? 'Creating...' : 'Create Document'}
+              </button>
+            </div>
+          </div>
+
+          {/* Load Existing Document */}
+          <div style={{ flex: 1, border: '2px solid #ddd', borderRadius: '8px', padding: '20px' }}>
+            <h3 className="container-header">Load Existing Document</h3>
+            <p style={{ fontSize: '14px', color: '#666', marginBottom: '15px' }}>
+              Enter your document URL to access your existing gym data.
+            </p>
+            <div className="form-row">
+              <label>Document URL:</label>
+              <input
+                type="text"
+                placeholder="automerge:..."
+                value={existingUrl}
+                onChange={(e) => setExistingUrl(e.target.value)}
+                disabled={isLoading}
+                style={{ fontFamily: 'monospace', fontSize: '12px' }}
+              />
+            </div>
+            <div className="form-row">
+              <button
+                onClick={handleLoadExisting}
+                disabled={isLoading}
+                style={{
+                  padding: '10px 20px',
+                  fontSize: '16px',
+                  background: isLoading ? '#ccc' : '#17a2b8',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '3px',
+                  width: '100%',
+                  cursor: isLoading ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {isLoading ? 'Loading...' : 'Load Document'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function AppContent({ mainUrl }: { mainUrl: AutomergeUrl }) {
 
@@ -430,186 +603,83 @@ function DebugInfo({ mainUrl }: { mainUrl: AutomergeUrl }) {
   </div>);
 }
 
-async function createRenderContext(gymLogHandle: DocHandle<GymLog>): Promise<RenderContext> {
-  const gymLog: GymLog = gymLogHandle.doc();
+function UserInfo({ mainUrl, onLogout }: {
+  mainUrl: AutomergeUrl;
+  onLogout: () => void
+}) {
+  const [gymLog] = useDocument<GymLog>(mainUrl);
+  const repo = useRepo();
 
-  const activeSessionHandle = await (async () => {
-    if (!gymLog.activeSessionUrl) return null;
+  if (!gymLog) {
+    return null;
+  }
 
+  const handleExportJson = async () => {
     try {
-      const sessionHandle = await repo.find<Session>(gymLog.activeSessionUrl);
-      sessionHandle.on('change', () => {
-        console.log('Session document changed, re-rendering');
-        scheduleRender();
-      });
-      return sessionHandle;
-    } catch (error) {
-      return null;
-    }
-  })();
-
-  const activeSession = activeSessionHandle ? activeSessionHandle.doc() : null;
-
-  const sessionCache: Record<AutomergeUrl, DocHandle<Session>> = {};
-  const templateCache: Record<AutomergeUrl, DocHandle<SessionTemplate>> = {};
-
-  await Promise.all([
-    ...gymLog.completedSessions.map(async (sessionUrl) => {
-      try {
-        const sessionHandle = await repo.find<Session>(sessionUrl);
-        sessionCache[sessionUrl] = sessionHandle;
-      } catch (error) {
-        console.warn('Failed to load session:', sessionUrl, error);
-      }
-    }),
-    ...gymLog.sessionTemplates.map(async (url) => {
-      try {
-        const handle = await repo.find<SessionTemplate>(url);
-        templateCache[url] = handle;
-      } catch (error) {
-        console.warn('Failed to load template:', url, error);
-      }
-    }),
-  ]);
-
-  return {
-    gymLog,
-    gymLogHandle,
-    sessionCache,
-    templateCache,
-    activeSession,
-    activeSessionHandle,
-    activeSessionTemplateHandle:
-      activeSession && activeSession.template ? templateCache[activeSession.template] : null,
-    editingDocHandle: await (async () => {
-      if (!gymLog.editingDocUrl) return null;
-
-      const editingHandle = await repo.find<Session | SessionTemplate>(gymLog.editingDocUrl);
-      editingHandle.on('change', () => {
-        console.log('Editing document changed, re-rendering');
-        scheduleRender();
-      });
-      return editingHandle;
-    })(),
-  };
-}
-
-function recreateExerciseDatalist(ctx: RenderContext): void {
-  const existing = document.getElementById('exercise-suggestions');
-  if (existing) {
-    existing.remove();
-  }
-
-  const exerciseDatalist = document.createElement('datalist');
-  exerciseDatalist.id = 'exercise-suggestions';
-
-  Object.keys(ctx.gymLog.exerciseLibrary).forEach((exerciseName) => {
-    const option = document.createElement('option');
-    option.value = exerciseName;
-    exerciseDatalist.appendChild(option);
-  });
-
-  document.body.appendChild(exerciseDatalist);
-}
-
-// Use Immediately Invoked Function Expression to simulate function local static variables,
-// to avoid exposing currentRenderPromise and renderQueued globally
-const scheduleRender = (() => {
-  // The returned function holding references to these variables keeps them alive
-  let currentRenderPromise: Promise<void> | null = null;
-  let renderQueued = false;
-
-  return function (schedulingCode: string = '') {
-    if (!currentRenderPromise) {
-      currentRenderPromise = render().finally(() => {
-        currentRenderPromise = null;
-
-        if (renderQueued) {
-          renderQueued = false;
-          scheduleRender('queued render');
-        }
-      });
-    } else if (!renderQueued) {
-      renderQueued = true;
-      console.log(`Render queued (${schedulingCode})`);
-    } else {
-      console.log(`Render already queued (${schedulingCode})`);
+      const json = await serialize_(mainUrl, gymLog, repo);
+      await navigator.clipboard.writeText(json);
+      alert('JSON exported to clipboard');
+    } catch (e) {
+      console.error('Failed to export JSON:', e);
+      alert('Failed to export JSON');
     }
   };
-})();
 
-const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
-let maybeExistingMainDocUrl = localStorage.getItem(MAIN_DOC_URL_KEY);
-if (maybeExistingMainDocUrl && isValidAutomergeUrl(maybeExistingMainDocUrl)) {
-  loadMainDocument(maybeExistingMainDocUrl);
-} else {
-  scheduleRender();
+  const handleCopyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(mainUrl);
+      alert('URL copied to clipboard');
+    } catch (e) {
+      console.error('Failed to copy URL:', e);
+      alert('Failed to copy URL');
+    }
+  };
+
+  return (
+    <div className="container user-info">
+      <div className="user-info-text">
+        User: <span className="user-name">{gymLog.displayName}</span>
+      </div>
+      <div className="user-actions">
+        <button className="btn-subtle btn-colors-subtle" onClick={handleExportJson}>
+          Export JSON
+        </button>
+        <button className="btn-subtle btn-colors-subtle" onClick={handleCopyUrl}>
+          Copy URL
+        </button>
+        <button className="btn-subtle btn-colors-subtle" onClick={onLogout}>
+          Logout
+        </button>
+      </div>
+    </div>
+  );
 }
 
-async function loadMainDocument(docId: AutomergeUrl): Promise<void> {
-  console.log('Attempting to load main document with ID:', docId);
-  mainDocHandle = await repo.find<GymLog>(docId);
+function LoadingScreen({ onLogout }: {
+  onLogout: () => void;
+}) {
+  return (
+    <div id="loading-screen">
+      <h2>Loading...</h2>
+      <p>Initializing Automerge CRDT...</p>
+      <button className="btn-subtle btn-colors-subtle" onClick={onLogout}>
+        Logout
+      </button>
+    </div>
+  );
+}
 
-  try {
-    await performMigrations(mainDocHandle, repo);
-  } catch (error) {
-    console.error('Migration failed:', error);
-    alert('Failed to update document format. Please contact support.');
-    return;
+async function loadExistingDocument_(url: AutomergeUrl, repo: Repo): Promise<AutomergeUrl> {
+  console.log('Attempting to load main document with ID:', url);
+  const handle = await repo.find<GymLog>(url);
+  if (!handle) {
+    throw new Error('Failed to load document. Please check the URL.');
   }
 
-  localStorage.setItem(MAIN_DOC_URL_KEY, mainDocHandle.url);
-  mainDocHandle.on('change', (_change: { doc: GymLog }) => {
-    console.log('Main document changed, re-rendering');
-    scheduleRender();
-  });
+  await performMigrations(handle, repo);
 
-  scheduleRender();
-}
-
-function createMainDocument(username: string) {
-  mainDocHandle = repo.create<GymLog>({
-    schemaVersion: CURRENT_SCHEMA_VERSION,
-    completedSessions: [],
-    sessionTemplates: [],
-    exerciseLibrary: {},
-    userId: crypto.randomUUID(),
-    displayName: username,
-    createdAt: new Date().toISOString(),
-    activeSessionUrl: null,
-    editingDocUrl: null,
-    editingExerciseName: null,
-  });
-  localStorage.setItem(MAIN_DOC_URL_KEY, mainDocHandle.url);
-  console.log('Created new main document:', mainDocHandle.url);
-  mainDocHandle.on('change', (_change: { doc: GymLog }) => {
-    console.log('Main document changed, re-rendering');
-    scheduleRender();
-  });
-  scheduleRender();
-}
-
-function loadExistingDocument() {
-  const mainDocUrlInputElement = document.getElementById(
-    'existing-automerge-url-input'
-  ) as HTMLInputElement;
-  const mainDocUrlInput = mainDocUrlInputElement.value.trim();
-  if (!isValidAutomergeUrl(mainDocUrlInput)) {
-    alert('Please enter your main document Id with shape: `automerge:<uuid>)');
-    return;
-  }
-
-  loadMainDocument(mainDocUrlInput);
-}
-
-function createNewDocument() {
-  const usernameInput = document.getElementById('new-username-input') as HTMLInputElement;
-
-  if (!usernameInput || usernameInput.value.trim().length === 0) {
-    alert('Please enter both username and passphrase');
-    return;
-  }
-  createMainDocument(usernameInput.value.trim());
+  localStorage.setItem(MAIN_DOC_URL_KEY, handle.url);
+  return handle.url;
 }
 
 async function startSession_(gymLog: GymLog, changeGymLog: (fn: (d: GymLog) => void) => void, templateUrl: AutomergeUrl | null = null) {
@@ -709,49 +779,6 @@ function convertSecondsToDisplayUnit(seconds: number, unit: string): number {
     case 's':
     default:
       return seconds;
-  }
-}
-
-async function render(): Promise<void> {
-  console.log('Rendering');
-  document.getElementById('user-setup')!.style.display = 'none';
-  document.getElementById('loading-screen')!.style.display = 'none';
-  document.getElementById('app-content')!.style.display = 'none';
-
-  if (!mainDocHandle) {
-    document.getElementById('user-setup')!.style.display = 'block';
-    return;
-  }
-
-  if (!mainDocHandle.isReady()) {
-    renderLoadingScreen();
-    return;
-  }
-
-  document.getElementById('app-content')!.style.display = 'flex';
-
-  // Update derived state
-  const ctx = await createRenderContext(mainDocHandle);
-  recreateExerciseDatalist(ctx);
-
-  document.getElementById('current-user')!.textContent = ctx.gymLog.displayName;
-
-  if (
-    reactMountedDocUrl != mainDocHandle.url ||
-    ctx.gymLog.editingDocUrl != reactMountedEditingDocUrl ||
-    ctx.gymLog.activeSessionUrl != reactMountedActiveSessionUrl ||
-    ctx.gymLog.editingExerciseName) {
-    reactMountedDocUrl = mainDocHandle.url
-    reactMountedEditingDocUrl = ctx.gymLog.editingDocUrl
-    reactMountedActiveSessionUrl = ctx.gymLog.activeSessionUrl
-    reactRoot.render(
-      <RepoContext.Provider value={repo}>
-        <div id="main-menu-div" className="column-layout" style={{ display: "flex" }}>
-          <AppContent mainUrl={ctx.gymLogHandle.url} />
-          <DebugInfo mainUrl={mainDocHandle.url} />
-        </div>
-      </RepoContext.Provider>
-    );
   }
 }
 
@@ -2280,19 +2307,6 @@ function createSetDataFromForm(
   return setData;
 }
 
-function renderLoadingScreen(message: string = 'Loading your gym data...'): void {
-  const loadingScreen = document.getElementById('loading-screen');
-
-  if (loadingScreen) {
-    loadingScreen.innerHTML = `
-            <h2>Loading...</h2>
-            <p>${message}</p>
-            <div style="margin: 20px 0;">⏳ This may take a moment...</div>
-        `;
-    loadingScreen.style.display = 'block';
-  }
-}
-
 async function serialize_(
   gymLogUrl: AutomergeUrl,
   gymLog: GymLog,
@@ -2362,64 +2376,6 @@ async function serialize_(
   }
 
   return JSON.stringify(debugInfo, null, 2);
-}
-
-function serialize(ctx: RenderContext): string {
-  let debugInfo: any = {};
-
-  debugInfo.mainDocument = ctx.gymLog;
-  debugInfo.mainDocumentUrl = ctx.gymLogHandle.url;
-  // Convert arrays to objects with URLs as keys
-  debugInfo.completedSessions = Object.fromEntries(
-    Object.values(ctx.sessionCache).map((handle) => [handle.url, handle.doc()])
-  );
-
-  debugInfo.sessionTemplates = Object.fromEntries(
-    Object.values(ctx.templateCache).map((handle) => [handle.url, handle.doc()])
-  );
-
-  debugInfo.activeSession = ctx.activeSession;
-  debugInfo.editingDoc = ctx.editingDocHandle
-    ? { url: ctx.editingDocHandle.url, value: ctx.editingDocHandle.doc() }
-    : null;
-
-  return JSON.stringify(debugInfo, null, 2);
-}
-
-function copyMainDocumentUrl(): void {
-  if (!mainDocHandle) {
-    alert('No document loaded');
-    return;
-  }
-  copyToClipboard(
-    mainDocHandle.url.toString(),
-    'Document URL copied to clipboard. You can access your gym data from any browser by entering this URL!',
-    'Copy your document URL: '
-  );
-}
-
-async function copySerializedMainDocument(): Promise<void> {
-  if (!mainDocHandle) {
-    alert('No document loaded');
-    return;
-  }
-
-  copyToClipboard(
-    serialize(await createRenderContext(mainDocHandle)),
-    'Gym data copied to clipboard',
-    'Copy your gym data:'
-  );
-}
-
-function clearData(): void {
-  if (confirm('This will log you out and clear all local data. Are you sure?')) {
-    if (mainDocHandle) {
-      localStorage.removeItem(MAIN_DOC_URL_KEY);
-    }
-
-    mainDocHandle = null;
-    scheduleRender();
-  }
 }
 
 function createAndEditTemplate_(gymLog: GymLog, changeGymLog: (fn: (d: GymLog) => void) => void) {
@@ -2847,8 +2803,7 @@ async function performMigrations(mainDocHandle: DocHandle<GymLog>, repo: Repo): 
   }
 
   if (currentVersion > CURRENT_SCHEMA_VERSION) {
-    alert('Document schema is newer than app version - this might cause issues');
-    return;
+    throw new Error('Document schema is newer than app version - this might cause issues');
   }
 
   for (let version = currentVersion + 1; version <= CURRENT_SCHEMA_VERSION; version++) {
