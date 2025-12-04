@@ -111,6 +111,14 @@ const repo = new Repo({
 
 const MAIN_DOC_URL_KEY = 'gymtracker-main-doc-url';
 
+type EditorMode = 'session' | 'template';
+
+const EditorModeContext = React.createContext<EditorMode>('session');
+
+function useEditorMode(): EditorMode {
+  return React.useContext(EditorModeContext);
+}
+
 const reactRoot = createRoot(document.getElementById('react-root')!);
 reactRoot.render(<App repo={repo} />);
 
@@ -334,12 +342,13 @@ function AppContent({ mainUrl }: { mainUrl: AutomergeUrl }) {
 
   if (gymLog.editingDocUrl !== null) {
     return (
-      <div className="container">
-        <SessionEditor gymLogUrl={mainUrl} sessionUrl={gymLog.editingDocUrl}
-          onDone={() => changeGymLog((d: GymLog) => {
-            d.editingDocUrl = null;
-          })} />
-      </div>
+      <EditingDocRouter
+        gymLogUrl={mainUrl}
+        editingDocUrl={gymLog.editingDocUrl}
+        onDone={() => changeGymLog((d: GymLog) => {
+          d.editingDocUrl = null;
+        })}
+      />
     );
   }
 
@@ -348,13 +357,15 @@ function AppContent({ mainUrl }: { mainUrl: AutomergeUrl }) {
       <div>
         <div className="container">
           <ActiveSessionHeader sessionUrl={gymLog.activeSessionUrl} />
-          <SessionEditor gymLogUrl={mainUrl} sessionUrl={gymLog.activeSessionUrl}
-            onDone={() => changeGymLog((d: GymLog) => {
-              if (d.activeSessionUrl) {
-                d.completedSessions.push(d.activeSessionUrl)
-              }
-              d.activeSessionUrl = null;
-            })} />
+          <EditorModeContext.Provider value="session">
+            <MainEditor gymLogUrl={mainUrl} sessionUrl={gymLog.activeSessionUrl}
+              onDone={() => changeGymLog((d: GymLog) => {
+                if (d.activeSessionUrl) {
+                  d.completedSessions.push(d.activeSessionUrl)
+                }
+                d.activeSessionUrl = null;
+              })} />
+          </EditorModeContext.Provider>
         </div>
       </div>)
   }
@@ -377,14 +388,36 @@ function AppContent({ mainUrl }: { mainUrl: AutomergeUrl }) {
   )
 }
 
+function EditingDocRouter({ gymLogUrl, editingDocUrl, onDone }: {
+  gymLogUrl: AutomergeUrl;
+  editingDocUrl: AutomergeUrl;
+  onDone: () => void;
+}) {
+  const [doc] = useDocument<Session | SessionTemplate>(editingDocUrl);
+
+  if (!doc) {
+    return <div className="container">Loading...</div>;
+  }
+
+  return (
+    <div className="container">
+      <EditorModeContext.Provider value={isSession(doc) ? "session" : "template"}>
+        <MainEditor
+          gymLogUrl={gymLogUrl}
+          sessionUrl={editingDocUrl}
+          onDone={onDone}
+        />
+      </EditorModeContext.Provider>
+    </div>
+  );
+
+}
+
 function ActiveSessionHeader({ sessionUrl }: { sessionUrl: AutomergeUrl }) {
 
   const [sessionDoc, _] = useDocument<Session>(sessionUrl);
-  if (sessionDoc === undefined) return null;
-  const [templateDoc, __] = useDocument<SessionTemplate>(sessionDoc.template || undefined);
+  const [templateDoc] = useDocument<SessionTemplate>(sessionDoc?.template ?? undefined);
 
-
-  // Update timer every second
   const [currentTime, setCurrentTime] = React.useState(Date.now());
   React.useEffect(() => {
     const interval = setInterval(() => {
@@ -393,6 +426,12 @@ function ActiveSessionHeader({ sessionUrl }: { sessionUrl: AutomergeUrl }) {
 
     return () => clearInterval(interval);
   }, []);
+
+
+  if (sessionDoc === undefined) return null;
+
+
+  // Update timer every second
 
   const durationMs = currentTime - new Date(sessionDoc.startedAt).getTime();
   const durationSeconds = Math.floor(durationMs / 1000);
@@ -439,13 +478,13 @@ function ActiveSessionHeader({ sessionUrl }: { sessionUrl: AutomergeUrl }) {
   )
 }
 
-function SessionEditor({ gymLogUrl, sessionUrl, onDone }: { gymLogUrl: AutomergeUrl; sessionUrl: AutomergeUrl; onDone: () => void; }) {
+function MainEditor({ gymLogUrl, sessionUrl, onDone }: { gymLogUrl: AutomergeUrl; sessionUrl: AutomergeUrl; onDone: () => void; }) {
   const [gymLog, changeGymLog] = useDocument<GymLog>(gymLogUrl);
   const [sessionDoc, changeSession] = useDocument<Session | SessionTemplate>(sessionUrl);
+  const exerciseNameRef = React.useRef<HTMLInputElement>(null);
 
   if (gymLog === undefined || sessionDoc === undefined) return null;
 
-  const exerciseNameRef = React.useRef<HTMLInputElement>(null);
 
   return (
     <div>
@@ -1585,6 +1624,7 @@ function renderSetSummary(
 
 function SetItem({ sessionUrl, userId, exerciseIndex, setIndex }: { sessionUrl: AutomergeUrl, userId: string, exerciseIndex: number, setIndex: number }) {
 
+  const editorMode = useEditorMode();
   const [isEditing, setIsEditing] = React.useState(false);
   const [sessionDoc, changeSession] = useDocument<Session | SessionTemplate>(sessionUrl);
 
@@ -1592,9 +1632,8 @@ function SetItem({ sessionUrl, userId, exerciseIndex, setIndex }: { sessionUrl: 
 
   const set = sessionDoc.exercises[exerciseIndex].sets[setIndex];
   const setIsEmpty = (!set.weight_kg && !set.reps && !set.duration_seconds);
-  const setWasNotLogged = (!set.loggedAt)
 
-  if (isEditing || setIsEmpty || setWasNotLogged) {
+  if (isEditing || setIsEmpty || (editorMode == 'session' && set.loggedBy == undefined)) {
     return (
       <SetEditor
         sessionUrl={sessionUrl}
@@ -1606,17 +1645,15 @@ function SetItem({ sessionUrl, userId, exerciseIndex, setIndex }: { sessionUrl: 
     );
   }
 
-  let performedByName: string | null = null;
-  if (isSession(sessionDoc)) {
-    performedByName = sessionDoc.participants[set.performedBy!]?.displayName || 'Unknown User';
-  }
-
-
   return (
     <div className="set-summary set-summary--completed">
       <div className="set-summary-text set-summary-text--completed">{formatExerciseSet(set) || 'Empty set'}</div>
 
-      <div className='set-meta-info'>{`${performedByName} @ ${new Date(set.loggedAt!).toLocaleTimeString()}`}</div>
+      {editorMode == 'session' && isSession(sessionDoc) &&
+        <div className='set-meta-info'>{
+          `${sessionDoc.participants[set.performedBy!]?.displayName || 'Unknown User'} @ ${new Date(set.loggedAt!).toLocaleTimeString()}`
+        }</div>
+      }
 
       {set.notes && set.notes.trim() &&
         <div className="set-meta-info">{`📝 ${set.notes}`}</div>}
@@ -1652,6 +1689,7 @@ function SetEditor({ sessionUrl, userId, exerciseIndex, setIndex, onDone }: {
   onDone?: () => void;
 }) {
 
+  const editorMode = useEditorMode();
   const [sessionDoc, changeSession] = useDocument<Session | SessionTemplate>(sessionUrl);
 
   if (sessionDoc === undefined) return null;
@@ -1680,22 +1718,30 @@ function SetEditor({ sessionUrl, userId, exerciseIndex, setIndex, onDone }: {
 
     changeSession((d) => {
       const originalSet = d.exercises[exerciseIndex].sets[setIndex];
-      const editedSet: ExerciseSet = {
-        performedBy,
-        loggedAt: originalSet.loggedAt || new Date().toISOString(),
-        loggedBy: originalSet.loggedBy || userId,
-      };
+
+      const editedSet: ExerciseSet = {};
+
+      // Only add logging metadata for actual sessions, not templates
+      if (editorMode === 'session') {
+        editedSet.performedBy = performedBy;
+        editedSet.loggedAt = originalSet.loggedAt || new Date().toISOString();
+        editedSet.loggedBy = originalSet.loggedBy || userId;
+      }
 
       if (weightKg) {
         editedSet.weight_kg = weightKg;
         editedSet.weightDisplayUnit = weightUnit;
       }
-      if (reps) { editedSet.reps = reps }
+      if (reps) {
+        editedSet.reps = reps;
+      }
       if (durationSeconds) {
         editedSet.duration_seconds = durationSeconds;
         editedSet.durationDisplayUnit = durationUnit;
       }
-      if (notes) editedSet.notes = notes;
+      if (notes) {
+        editedSet.notes = notes;
+      }
 
       d.exercises[exerciseIndex].sets[setIndex] = editedSet;
     });
