@@ -601,6 +601,9 @@ function AnalysisView({ gymLogUrl }: {
   const repo = useRepo();
   const [sessions, setSessions] = React.useState<Session[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [selectedExercise, setSelectedExercise] = React.useState<string>('');
+  const [activeTab, setActiveTab] = React.useState('progress');
+
   React.useEffect(() => {
     let cancelled = false;
 
@@ -623,9 +626,9 @@ function AnalysisView({ gymLogUrl }: {
       );
 
       if (!cancelled) {
-        // Sort by date
+        // Sort by date chronologically for analysis
         loaded.sort((a, b) =>
-          new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
+          new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime()
         );
         setSessions(loaded);
         setLoading(false);
@@ -639,13 +642,38 @@ function AnalysisView({ gymLogUrl }: {
     };
   }, [gymLog?.completedSessions, repo]);
 
+  // Auto-select first exercise when data loads
+  React.useEffect(() => {
+    if (gymLog && !selectedExercise) {
+      const exerciseNames = Object.keys(gymLog.exerciseLibrary).sort();
+      if (exerciseNames.length > 0) {
+        setSelectedExercise(exerciseNames[0]);
+      }
+    }
+  }, [gymLog, selectedExercise]);
+
   if (!gymLog || loading) {
     return <div className="container">Loading analysis data...</div>;
+  }
+
+  if (sessions.length === 0) {
+    return (
+      <div className="container">
+        <h2 className="container-header">📊 Analysis</h2>
+        <div className="empty-state">
+          <p>No completed sessions found. Start tracking workouts to see your progress!</p>
+        </div>
+      </div>
+    );
   }
 
   return (
     <div className="container">
       <h2 className="container-header">📊 Analysis</h2>
+      <p className="container-subtitle">Track your progress and visualize your gains</p>
+      <div className="session-count">
+        {sessions.length} session{sessions.length !== 1 ? 's' : ''} analyzed
+      </div>
 
       <div className="analysis-summary">
         <div className="stat-card">
@@ -656,78 +684,271 @@ function AnalysisView({ gymLogUrl }: {
           <span className="stat-value">{Object.keys(gymLog.exerciseLibrary).length}</span>
           <span className="stat-label">Exercises</span>
         </div>
+        <div className="stat-card">
+          <span className="stat-value">{getTotalWorkouts(sessions)}</span>
+          <span className="stat-label">Total Workouts</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-value">{getTotalSets(sessions)}</span>
+          <span className="stat-label">Total Sets</span>
+        </div>
       </div>
 
-      {/* Add more analysis components here */}
-      <ExerciseAnalysis sessions={sessions} gymLog={gymLog} />
+      <ExerciseAnalysis 
+        sessions={sessions} 
+        gymLog={gymLog} 
+        selectedExercise={selectedExercise}
+        setSelectedExercise={setSelectedExercise}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+      />
     </div>
   );
 }
 
 
-function ExerciseAnalysis({ sessions, gymLog }: {
+function ExerciseAnalysis({ sessions, gymLog, selectedExercise, setSelectedExercise, activeTab, setActiveTab }: {
   sessions: Session[];
   gymLog: GymLog;
+  selectedExercise: string;
+  setSelectedExercise: (exercise: string) => void;
+  activeTab: string;
+  setActiveTab: (tab: string) => void;
 }) {
-  const [selectedExercise, setSelectedExercise] = React.useState<string | null>(null);
-
   const exerciseNames = Object.keys(gymLog.exerciseLibrary).sort((a, b) =>
     a.localeCompare(b)
   );
 
-  // Calculate stats for selected exercise
-  const exerciseStats = selectedExercise ? calculateExerciseStats(sessions, selectedExercise) : null;
+  const exerciseData = React.useMemo(() => 
+    getExerciseData(sessions, selectedExercise),
+    [sessions, selectedExercise]
+  );
+
+  const allSets = React.useMemo(() => 
+    getAllSets(sessions, selectedExercise),
+    [sessions, selectedExercise]
+  );
+
+  const stats = React.useMemo(() => {
+    if (exerciseData.length === 0) {
+      return { maxE1RM: 0, totalSessions: 0, totalSets: 0, improvement: 0 };
+    }
+
+    const maxE1RM = Math.max(...exerciseData.map(d => d.e1rm));
+    const totalSets = allSets.length;
+    const totalSessions = exerciseData.length;
+
+    const improvement = exerciseData.length >= 2
+      ? ((exerciseData[exerciseData.length - 1].e1rm - exerciseData[0].e1rm) / exerciseData[0].e1rm * 100)
+      : 0;
+
+    return { maxE1RM, totalSessions, totalSets, improvement };
+  }, [exerciseData, allSets]);
+
+  if (!selectedExercise) {
+    return (
+      <div className="exercise-analysis">
+        <div className="empty-state">
+          <p>Select an exercise to view analysis</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="exercise-analysis">
-      <h3>Exercise Progress</h3>
-
-      <div className="form-row">
+      <div className="exercise-selector">
         <label>Select Exercise:</label>
         <select
-          value={selectedExercise || ''}
-          onChange={(e) => setSelectedExercise(e.target.value || null)}
+          value={selectedExercise}
+          onChange={(e) => setSelectedExercise(e.target.value)}
         >
-          <option value="">-- Select --</option>
           {exerciseNames.map((name) => (
             <option key={name} value={name}>{name}</option>
           ))}
         </select>
       </div>
 
-      {exerciseStats && (
-        <div className="exercise-stats">
-          <div className="stat-card">
-            <span className="stat-value">{exerciseStats.totalSets}</span>
-            <span className="stat-label">Total Sets</span>
+      <div className="exercise-stats-row">
+        <div className="stat-card">
+          <span className="stat-icon">🏆</span>
+          <div className="stat-content">
+            <div className="stat-value">{stats.maxE1RM.toFixed(1)}kg</div>
+            <div className="stat-label">Best e1RM</div>
           </div>
-          <div className="stat-card">
-            <span className="stat-value">{exerciseStats.maxWeight}kg</span>
-            <span className="stat-label">Max Weight</span>
-          </div>
-          <div className="stat-card">
-            <span className="stat-value">{exerciseStats.maxReps}</span>
-            <span className="stat-label">Max Reps</span>
-          </div>
-          <div className="stat-card">
-            <span className="stat-value">{exerciseStats.sessionCount}</span>
-            <span className="stat-label">Sessions</span>
-          </div>
-
-          {/* History list */}
-          <details className="content-details">
-            <summary>History ({exerciseStats.history.length} entries)</summary>
-            <div className="content-list">
-              {exerciseStats.history.map((entry, index) => (
-                <div key={index} className="list-item list-item--compact">
-                  <span>{new Date(entry.date).toLocaleDateString()}</span>
-                  <span>{formatExerciseSet(entry.bestSet)}</span>
-                </div>
-              ))}
-            </div>
-          </details>
         </div>
-      )}
+        <div className="stat-card">
+          <span className="stat-icon">📈</span>
+          <div className="stat-content">
+            <div className="stat-value">{stats.improvement >= 0 ? '+' : ''}{stats.improvement.toFixed(1)}%</div>
+            <div className="stat-label">Improvement</div>
+            <div className="stat-subtitle">first → last</div>
+          </div>
+        </div>
+        <div className="stat-card">
+          <span className="stat-icon">💪</span>
+          <div className="stat-content">
+            <div className="stat-value">{stats.totalSets}</div>
+            <div className="stat-label">Total Sets</div>
+          </div>
+        </div>
+        <div className="stat-card">
+          <span className="stat-icon">📅</span>
+          <div className="stat-content">
+            <div className="stat-value">{stats.totalSessions}</div>
+            <div className="stat-label">Sessions</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="tab-container">
+        {[
+          { id: 'progress', label: '📈 1RM Progress' },
+          { id: 'scatter', label: '⚡ Weight vs Reps' },
+          { id: 'volume', label: '📊 Volume' },
+          { id: 'history', label: '📋 History' },
+        ].map(tab => (
+          <button
+            key={tab.id}
+            className={`tab ${activeTab === tab.id ? 'tab-active' : ''}`}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="chart-container">
+        {activeTab === 'history' && (
+          <ExerciseHistory exerciseData={exerciseData} />
+        )}
+        {activeTab === 'progress' && exerciseData.length === 0 && (
+          <div className="empty-chart">No data for this exercise</div>
+        )}
+        {activeTab === 'scatter' && allSets.length === 0 && (
+          <div className="empty-chart">No data for this exercise</div>
+        )}
+        {activeTab === 'volume' && exerciseData.length === 0 && (
+          <div className="empty-chart">No data for this exercise</div>
+        )}
+        {activeTab !== 'history' && (activeTab === 'progress' ? exerciseData.length > 0 : allSets.length > 0) && (
+          <div className="chart-placeholder">
+            <p>📊 Chart visualization for {activeTab} would go here</p>
+            <p>Consider integrating Plotly.js or another charting library</p>
+            <p>Data points: {activeTab === 'progress' ? exerciseData.length : allSets.length}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Epley formula for estimated 1RM
+function calculate1RM(weight: number, reps: number): number {
+  if (reps === 1) return weight;
+  if (reps === 0 || !weight) return 0;
+  return weight * (1 + reps / 30);
+}
+
+// Get best set from a session (highest e1RM)
+function getBestSet(sets: ExerciseSet[]) {
+  let best = null;
+  let bestE1RM = 0;
+
+  for (const set of sets) {
+    if (set.weight_kg && set.reps) {
+      const e1rm = calculate1RM(set.weight_kg, set.reps);
+      if (e1rm > bestE1RM) {
+        bestE1RM = e1rm;
+        best = { ...set, e1rm };
+      }
+    }
+  }
+  return best;
+}
+
+// Extract exercise data from sessions
+function getExerciseData(sessions: Session[], exerciseName: string) {
+  const data = [];
+
+  for (const session of sessions) {
+    const exercise = session.exercises.find(e => e.name === exerciseName);
+    if (exercise && exercise.sets.length > 0) {
+      const bestSet = getBestSet(exercise.sets);
+      if (bestSet) {
+        data.push({
+          date: new Date(session.startedAt),
+          weight: bestSet.weight_kg,
+          reps: bestSet.reps,
+          e1rm: bestSet.e1rm,
+          allSets: exercise.sets,
+        });
+      }
+    }
+  }
+
+  return data.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+// Get all sets for analysis
+function getAllSets(sessions: Session[], exerciseName: string) {
+  const sets = [];
+
+  for (const session of sessions) {
+    const exercise = session.exercises.find(e => e.name === exerciseName);
+    if (exercise) {
+      for (const set of exercise.sets) {
+        if (set.weight_kg && set.reps) {
+          sets.push({
+            date: new Date(session.startedAt),
+            weight: set.weight_kg,
+            reps: set.reps,
+            e1rm: calculate1RM(set.weight_kg, set.reps),
+          });
+        }
+      }
+    }
+  }
+
+  return sets.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+function getTotalWorkouts(sessions: Session[]): number {
+  return sessions.length;
+}
+
+function getTotalSets(sessions: Session[]): number {
+  return sessions.reduce((total, session) => {
+    return total + session.exercises.reduce((exerciseTotal, exercise) => {
+      return exerciseTotal + exercise.sets.length;
+    }, 0);
+  }, 0);
+}
+
+function ExerciseHistory({ exerciseData }: { exerciseData: any[] }) {
+  if (exerciseData.length === 0) {
+    return <div className="empty-chart">No data for this exercise</div>;
+  }
+
+  return (
+    <div className="exercise-history">
+      <h4>Session History</h4>
+      <div className="history-table">
+        <div className="history-header">
+          <span>Date</span>
+          <span>Best Set</span>
+          <span>e1RM</span>
+          <span>Sets</span>
+        </div>
+        {[...exerciseData].reverse().map((d, i) => (
+          <div key={i} className="history-row">
+            <span>{d.date.toLocaleDateString()}</span>
+            <span>{d.weight}kg × {d.reps}</span>
+            <span>{d.e1rm.toFixed(1)}kg</span>
+            <span>{d.allSets.length}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
