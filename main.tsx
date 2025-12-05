@@ -690,9 +690,9 @@ function AnalysisView({ gymLogUrl }: {
       </div>
 
       {mainView === 'exercises' && (
-        <ExerciseAnalysis 
-          sessions={sessions} 
-          gymLog={gymLog} 
+        <ExerciseAnalysis
+          sessions={sessions}
+          gymLog={gymLog}
           selectedExercise={selectedExercise}
           setSelectedExercise={setSelectedExercise}
           activeTab={activeTab}
@@ -747,12 +747,12 @@ function ExerciseAnalysis({ sessions, gymLog, selectedExercise, setSelectedExerc
     a.localeCompare(b)
   );
 
-  const exerciseData = React.useMemo(() => 
+  const exerciseData = React.useMemo(() =>
     getExerciseData(sessions, selectedExercise),
     [sessions, selectedExercise]
   );
 
-  const allSets = React.useMemo(() => 
+  const allSets = React.useMemo(() =>
     getAllSets(sessions, selectedExercise),
     [sessions, selectedExercise]
   );
@@ -872,8 +872,8 @@ function calculate1RM(weight: number, reps: number): number {
 }
 
 // Get best set from a session (highest e1RM)
-function getBestSet(sets: ExerciseSet[]) {
-  let best = null;
+function getBestSet(sets: ExerciseSet[]): (ExerciseSet & { e1rm: number }) | null {
+  let best: (ExerciseSet & { e1rm: number }) | null = null;
   let bestE1RM = 0;
 
   for (const set of sets) {
@@ -888,15 +888,23 @@ function getBestSet(sets: ExerciseSet[]) {
   return best;
 }
 
+interface ExerciseDataPoint {
+  date: Date;
+  weight: number;
+  reps: number;
+  e1rm: number;
+  allSets: ExerciseSet[];
+}
+
 // Extract exercise data from sessions
-function getExerciseData(sessions: Session[], exerciseName: string) {
-  const data = [];
+function getExerciseData(sessions: Session[], exerciseName: string): ExerciseDataPoint[] {
+  const data: ExerciseDataPoint[] = [];
 
   for (const session of sessions) {
     const exercise = session.exercises.find(e => e.name === exerciseName);
     if (exercise && exercise.sets.length > 0) {
       const bestSet = getBestSet(exercise.sets);
-      if (bestSet) {
+      if (bestSet && bestSet.weight_kg && bestSet.reps) {
         data.push({
           date: new Date(session.startedAt),
           weight: bestSet.weight_kg,
@@ -911,9 +919,16 @@ function getExerciseData(sessions: Session[], exerciseName: string) {
   return data.sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
+interface SetDataPoint {
+  date: Date;
+  weight: number;
+  reps: number;
+  e1rm: number;
+}
+
 // Get all sets for analysis
-function getAllSets(sessions: Session[], exerciseName: string) {
-  const sets = [];
+function getAllSets(sessions: Session[], exerciseName: string): SetDataPoint[] {
+  const sets: SetDataPoint[] = [];
 
   for (const session of sessions) {
     const exercise = session.exercises.find(e => e.name === exerciseName);
@@ -947,7 +962,7 @@ function getTotalSets(sessions: Session[]): number {
 }
 
 // 1RM Progress Chart Component
-function ProgressChart({ exerciseData, exerciseName }: { exerciseData: any[], exerciseName: string }) {
+function ProgressChart({ exerciseData, exerciseName }: { exerciseData: ExerciseDataPoint[], exerciseName: string }) {
   if (exerciseData.length === 0) {
     return <div className="empty-chart">No data for this exercise</div>;
   }
@@ -995,9 +1010,9 @@ function ProgressChart({ exerciseData, exerciseName }: { exerciseData: any[], ex
   const config = { responsive: true, displayModeBar: false };
 
   return (
-    <Plot 
-      data={data} 
-      layout={layout} 
+    <Plot
+      data={data}
+      layout={layout}
       config={config}
       style={{ width: '100%', height: '350px' }}
     />
@@ -1005,7 +1020,7 @@ function ProgressChart({ exerciseData, exerciseName }: { exerciseData: any[], ex
 }
 
 // Weight vs Reps Scatter Plot
-function ScatterChart({ allSets, exerciseName }: { allSets: any[], exerciseName: string }) {
+function ScatterChart({ allSets, exerciseName }: { allSets: SetDataPoint[], exerciseName: string }) {
   if (allSets.length === 0) {
     return <div className="empty-chart">No data for this exercise</div>;
   }
@@ -1086,9 +1101,9 @@ function ScatterChart({ allSets, exerciseName }: { allSets: any[], exerciseName:
   const config = { responsive: true, displayModeBar: false };
 
   return (
-    <Plot 
-      data={data} 
-      layout={layout} 
+    <Plot
+      data={data}
+      layout={layout}
       config={config}
       style={{ width: '100%', height: '350px' }}
     />
@@ -1096,7 +1111,7 @@ function ScatterChart({ allSets, exerciseName }: { allSets: any[], exerciseName:
 }
 
 // Volume Chart (total weight lifted per session)
-function VolumeChart({ exerciseData, exerciseName }: { exerciseData: any[], exerciseName: string }) {
+function VolumeChart({ exerciseData, exerciseName }: { exerciseData: ExerciseDataPoint[], exerciseName: string }) {
   if (exerciseData.length === 0) {
     return <div className="empty-chart">No data for this exercise</div>;
   }
@@ -1144,9 +1159,9 @@ function VolumeChart({ exerciseData, exerciseName }: { exerciseData: any[], exer
   const config = { responsive: true, displayModeBar: false };
 
   return (
-    <Plot 
-      data={data} 
-      layout={layout} 
+    <Plot
+      data={data}
+      layout={layout}
       config={config}
       style={{ width: '100%', height: '350px' }}
     />
@@ -1154,8 +1169,8 @@ function VolumeChart({ exerciseData, exerciseName }: { exerciseData: any[], exer
 }
 
 // Generate calendar data
-function getCalendarData(sessions: Session[]) {
-  const dateMap = {};
+function getCalendarData(sessions: Session[]): Record<string, number> {
+  const dateMap: Record<string, number> = {};
 
   for (const session of sessions) {
     const date = new Date(session.startedAt).toISOString().split('T')[0];
@@ -1190,10 +1205,10 @@ function CalendarHeatmap({ sessions }: { sessions: Session[] }) {
   }
 
   // Organize by week
-  const weeks = [];
-  const weekdays = [];
-  const values = [];
-  const hoverTexts = [];
+  const weeks: number[] = [];
+  const weekdays: number[] = [];
+  const values: number[] = [];
+  const hoverTexts: string[] = [];
 
   allDates.forEach((date, i) => {
     const d = new Date(date);
@@ -1248,16 +1263,16 @@ function CalendarHeatmap({ sessions }: { sessions: Session[] }) {
   const config = { responsive: true, displayModeBar: false };
 
   return (
-    <Plot 
-      data={data} 
-      layout={layout} 
+    <Plot
+      data={data}
+      layout={layout}
       config={config}
       style={{ width: '100%', height: '200px' }}
     />
   );
 }
 
-function ExerciseHistory({ exerciseData }: { exerciseData: any[] }) {
+function ExerciseHistory({ exerciseData }: { exerciseData: ExerciseDataPoint[] }) {
   if (exerciseData.length === 0) {
     return <div className="empty-chart">No data for this exercise</div>;
   }
