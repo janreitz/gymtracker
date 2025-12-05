@@ -671,8 +671,6 @@ function AnalysisView({ gymLogUrl }: {
 
   return (
     <div className="container">
-      <h2 className="container-header">📊 Analysis</h2>
-      <p className="container-subtitle">Track your progress and visualize your gains</p>
       {/* Main View Navigation */}
       <div className="tab-container">
         <button
@@ -702,26 +700,34 @@ function AnalysisView({ gymLogUrl }: {
 
       {mainView === 'activity' && (
         <div>
-          <div className="session-count">
-            {sessions.length} session{sessions.length !== 1 ? 's' : ''} analyzed
-          </div>
-
-          <div className="analysis-summary">
+          <div className="exercise-stats-row">
             <div className="stat-card">
-              <span className="stat-value">{sessions.length}</span>
-              <span className="stat-label">Total Sessions</span>
+              <span className="stat-icon">📊</span>
+              <div className="stat-content">
+                <div className="stat-value">{sessions.length}</div>
+                <div className="stat-label">Total Sessions</div>
+              </div>
             </div>
             <div className="stat-card">
-              <span className="stat-value">{Object.keys(gymLog.exerciseLibrary).length}</span>
-              <span className="stat-label">Exercises</span>
+              <span className="stat-icon">💪</span>
+              <div className="stat-content">
+                <div className="stat-value">{Object.keys(gymLog.exerciseLibrary).length}</div>
+                <div className="stat-label">Exercises</div>
+              </div>
             </div>
             <div className="stat-card">
-              <span className="stat-value">{getTotalWorkouts(sessions)}</span>
-              <span className="stat-label">Total Workouts</span>
+              <span className="stat-icon">🔢</span>
+              <div className="stat-content">
+                <div className="stat-value">{getTotalSets(sessions)}</div>
+                <div className="stat-label">Total Sets</div>
+              </div>
             </div>
             <div className="stat-card">
-              <span className="stat-value">{getTotalSets(sessions)}</span>
-              <span className="stat-label">Total Sets</span>
+              <span className="stat-icon">📅</span>
+              <div className="stat-content">
+                <div className="stat-value">{sessions.length > 0 ? Math.ceil((new Date().getTime() - new Date(sessions[0].startedAt).getTime()) / (1000 * 60 * 60 * 24)) : 0}</div>
+                <div className="stat-label">Days Tracked</div>
+              </div>
             </div>
           </div>
 
@@ -814,7 +820,7 @@ function ExerciseAnalysis({ sessions, gymLog, selectedExercise, setSelectedExerc
           </div>
         </div>
         <div className="stat-card">
-          <span className="stat-icon">💪</span>
+          <span className="stat-icon">🔢</span>
           <div className="stat-content">
             <div className="stat-value">{stats.totalSets}</div>
             <div className="stat-label">Total Sets</div>
@@ -949,10 +955,6 @@ function getAllSets(sessions: Session[], exerciseName: string): SetDataPoint[] {
   return sets.sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
-function getTotalWorkouts(sessions: Session[]): number {
-  return sessions.length;
-}
-
 function getTotalSets(sessions: Session[]): number {
   return sessions.reduce((total, session) => {
     return total + session.exercises.reduce((exerciseTotal, exercise) => {
@@ -1071,13 +1073,19 @@ function ScatterChart({ allSets, exerciseName }: { allSets: SetDataPoint[], exer
       font: { family: 'system-ui', size: 16, color: '#1f2937' },
     },
     xaxis: {
-      title: 'Reps',
+      title: {
+        text: 'Reps',
+        font: { size: 14, color: '#374151' }
+      },
       gridcolor: '#e5e7eb',
       linecolor: '#d1d5db',
       dtick: 1,
     },
     yaxis: {
-      title: 'Weight (kg)',
+      title: {
+        text: 'Weight (kg)',
+        font: { size: 14, color: '#374151' }
+      },
       gridcolor: '#e5e7eb',
       linecolor: '#d1d5db',
     },
@@ -1300,65 +1308,6 @@ function ExerciseHistory({ exerciseData }: { exerciseData: ExerciseDataPoint[] }
   );
 }
 
-interface ExerciseStats {
-  totalSets: number;
-  maxWeight: number;
-  maxReps: number;
-  sessionCount: number;
-  history: Array<{
-    date: string;
-    bestSet: ExerciseSet;
-  }>;
-}
-
-function calculateExerciseStats(sessions: Session[], exerciseName: string): ExerciseStats {
-  let totalSets = 0;
-  let maxWeight = 0;
-  let maxReps = 0;
-  const history: ExerciseStats['history'] = [];
-
-  sessions.forEach((session) => {
-    session.exercises.forEach((exercise) => {
-      if (exercise.name === exerciseName && exercise.sets.length > 0) {
-        totalSets += exercise.sets.length;
-
-        // Find best set in this session (by weight, then reps)
-        let bestSet = exercise.sets[0];
-        exercise.sets.forEach((set) => {
-          if ((set.weight_kg || 0) > maxWeight) {
-            maxWeight = set.weight_kg || 0;
-          }
-          if ((set.reps || 0) > maxReps) {
-            maxReps = set.reps || 0;
-          }
-          if (
-            (set.weight_kg || 0) > (bestSet.weight_kg || 0) ||
-            ((set.weight_kg || 0) === (bestSet.weight_kg || 0) && (set.reps || 0) > (bestSet.reps || 0))
-          ) {
-            bestSet = set;
-          }
-        });
-
-        history.push({
-          date: session.startedAt,
-          bestSet,
-        });
-      }
-    });
-  });
-
-  // Sort history by date (oldest first for progress view)
-  history.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
-  return {
-    totalSets,
-    maxWeight,
-    maxReps,
-    sessionCount: history.length,
-    history,
-  };
-}
-
 function DebugInfo({ mainUrl }: { mainUrl: AutomergeUrl }) {
   const [gymLog, _] = useDocument<GymLog>(mainUrl);
   const [serializedDoc, setSerializedDoc] = React.useState<string>();
@@ -1451,7 +1400,7 @@ function UserInfo({ mainUrl, onLogout, view, setView }: {
           onClick={() => setView('main')}
           disabled={view === 'main'}
         >
-          🏠 Tracker
+          📓 Tracker
         </button>
         <button
           className={`btn-subtle ${view === 'analysis' ? 'nav-btn--active' : 'btn-colors-subtle'}`}
