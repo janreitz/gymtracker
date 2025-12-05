@@ -673,29 +673,6 @@ function AnalysisView({ gymLogUrl }: {
     <div className="container">
       <h2 className="container-header">📊 Analysis</h2>
       <p className="container-subtitle">Track your progress and visualize your gains</p>
-      <div className="session-count">
-        {sessions.length} session{sessions.length !== 1 ? 's' : ''} analyzed
-      </div>
-
-      <div className="analysis-summary">
-        <div className="stat-card">
-          <span className="stat-value">{sessions.length}</span>
-          <span className="stat-label">Total Sessions</span>
-        </div>
-        <div className="stat-card">
-          <span className="stat-value">{Object.keys(gymLog.exerciseLibrary).length}</span>
-          <span className="stat-label">Exercises</span>
-        </div>
-        <div className="stat-card">
-          <span className="stat-value">{getTotalWorkouts(sessions)}</span>
-          <span className="stat-label">Total Workouts</span>
-        </div>
-        <div className="stat-card">
-          <span className="stat-value">{getTotalSets(sessions)}</span>
-          <span className="stat-label">Total Sets</span>
-        </div>
-      </div>
-
       {/* Main View Navigation */}
       <div className="tab-container">
         <button
@@ -724,8 +701,33 @@ function AnalysisView({ gymLogUrl }: {
       )}
 
       {mainView === 'activity' && (
-        <div className="chart-container">
-          <CalendarHeatmap sessions={sessions} />
+        <div>
+          <div className="session-count">
+            {sessions.length} session{sessions.length !== 1 ? 's' : ''} analyzed
+          </div>
+
+          <div className="analysis-summary">
+            <div className="stat-card">
+              <span className="stat-value">{sessions.length}</span>
+              <span className="stat-label">Total Sessions</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-value">{Object.keys(gymLog.exerciseLibrary).length}</span>
+              <span className="stat-label">Exercises</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-value">{getTotalWorkouts(sessions)}</span>
+              <span className="stat-label">Total Workouts</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-value">{getTotalSets(sessions)}</span>
+              <span className="stat-label">Total Sets</span>
+            </div>
+          </div>
+
+          <div className="chart-container">
+            <CalendarHeatmap sessions={sessions} />
+          </div>
         </div>
       )}
     </div>
