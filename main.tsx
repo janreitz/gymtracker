@@ -1,4 +1,5 @@
 import * as React from 'react';
+import Plot from 'react-plotly.js';
 
 import {
   DocHandle,
@@ -603,6 +604,7 @@ function AnalysisView({ gymLogUrl }: {
   const [loading, setLoading] = React.useState(true);
   const [selectedExercise, setSelectedExercise] = React.useState<string>('');
   const [activeTab, setActiveTab] = React.useState('progress');
+  const [mainView, setMainView] = React.useState<'exercises' | 'activity'>('exercises');
 
   React.useEffect(() => {
     let cancelled = false;
@@ -694,14 +696,38 @@ function AnalysisView({ gymLogUrl }: {
         </div>
       </div>
 
-      <ExerciseAnalysis 
-        sessions={sessions} 
-        gymLog={gymLog} 
-        selectedExercise={selectedExercise}
-        setSelectedExercise={setSelectedExercise}
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-      />
+      {/* Main View Navigation */}
+      <div className="tab-container">
+        <button
+          className={`tab ${mainView === 'exercises' ? 'tab-active' : ''}`}
+          onClick={() => setMainView('exercises')}
+        >
+          💪 Exercise Analysis
+        </button>
+        <button
+          className={`tab ${mainView === 'activity' ? 'tab-active' : ''}`}
+          onClick={() => setMainView('activity')}
+        >
+          📅 Workout Activity
+        </button>
+      </div>
+
+      {mainView === 'exercises' && (
+        <ExerciseAnalysis 
+          sessions={sessions} 
+          gymLog={gymLog} 
+          selectedExercise={selectedExercise}
+          setSelectedExercise={setSelectedExercise}
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+        />
+      )}
+
+      {mainView === 'activity' && (
+        <div className="chart-container">
+          <CalendarHeatmap sessions={sessions} />
+        </div>
+      )}
     </div>
   );
 }
@@ -819,24 +845,17 @@ function ExerciseAnalysis({ sessions, gymLog, selectedExercise, setSelectedExerc
       </div>
 
       <div className="chart-container">
+        {activeTab === 'progress' && (
+          <ProgressChart exerciseData={exerciseData} exerciseName={selectedExercise} />
+        )}
+        {activeTab === 'scatter' && (
+          <ScatterChart allSets={allSets} exerciseName={selectedExercise} />
+        )}
+        {activeTab === 'volume' && (
+          <VolumeChart exerciseData={exerciseData} exerciseName={selectedExercise} />
+        )}
         {activeTab === 'history' && (
           <ExerciseHistory exerciseData={exerciseData} />
-        )}
-        {activeTab === 'progress' && exerciseData.length === 0 && (
-          <div className="empty-chart">No data for this exercise</div>
-        )}
-        {activeTab === 'scatter' && allSets.length === 0 && (
-          <div className="empty-chart">No data for this exercise</div>
-        )}
-        {activeTab === 'volume' && exerciseData.length === 0 && (
-          <div className="empty-chart">No data for this exercise</div>
-        )}
-        {activeTab !== 'history' && (activeTab === 'progress' ? exerciseData.length > 0 : allSets.length > 0) && (
-          <div className="chart-placeholder">
-            <p>📊 Chart visualization for {activeTab} would go here</p>
-            <p>Consider integrating Plotly.js or another charting library</p>
-            <p>Data points: {activeTab === 'progress' ? exerciseData.length : allSets.length}</p>
-          </div>
         )}
       </div>
     </div>
@@ -923,6 +942,317 @@ function getTotalSets(sessions: Session[]): number {
       return exerciseTotal + exercise.sets.length;
     }, 0);
   }, 0);
+}
+
+// 1RM Progress Chart Component
+function ProgressChart({ exerciseData, exerciseName }: { exerciseData: any[], exerciseName: string }) {
+  if (exerciseData.length === 0) {
+    return <div className="empty-chart">No data for this exercise</div>;
+  }
+
+  const data = [{
+    x: exerciseData.map(d => d.date),
+    y: exerciseData.map(d => d.e1rm),
+    type: 'scatter',
+    mode: 'lines+markers',
+    name: 'Estimated 1RM',
+    line: {
+      color: '#10b981',
+      width: 3,
+      shape: 'spline',
+    },
+    marker: {
+      size: 10,
+      color: '#10b981',
+      line: { color: '#fff', width: 2 },
+    },
+    hovertemplate: '<b>%{x|%b %d}</b><br>e1RM: %{y:.1f}kg<extra></extra>',
+  }];
+
+  const layout = {
+    title: {
+      text: `${exerciseName} - Estimated 1RM Progress`,
+      font: { family: 'system-ui', size: 16, color: '#1f2937' },
+    },
+    xaxis: {
+      title: 'Date',
+      gridcolor: '#e5e7eb',
+      linecolor: '#d1d5db',
+    },
+    yaxis: {
+      title: 'Weight (kg)',
+      gridcolor: '#e5e7eb',
+      linecolor: '#d1d5db',
+    },
+    paper_bgcolor: 'rgba(0,0,0,0)',
+    plot_bgcolor: 'rgba(0,0,0,0)',
+    margin: { t: 50, r: 20, b: 50, l: 60 },
+    hovermode: 'closest',
+  };
+
+  const config = { responsive: true, displayModeBar: false };
+
+  return (
+    <Plot 
+      data={data} 
+      layout={layout} 
+      config={config}
+      style={{ width: '100%', height: '350px' }}
+    />
+  );
+}
+
+// Weight vs Reps Scatter Plot
+function ScatterChart({ allSets, exerciseName }: { allSets: any[], exerciseName: string }) {
+  if (allSets.length === 0) {
+    return <div className="empty-chart">No data for this exercise</div>;
+  }
+
+  // Calculate color based on date (older = faded, newer = bright)
+  const minDate = Math.min(...allSets.map(s => s.date.getTime()));
+  const maxDate = Math.max(...allSets.map(s => s.date.getTime()));
+  const dateRange = maxDate - minDate || 1;
+
+  const colors = allSets.map(s => {
+    const normalized = (s.date.getTime() - minDate) / dateRange;
+    return `rgba(59, 130, 246, ${0.3 + normalized * 0.7})`;
+  });
+
+  const trendLine = {
+    x: allSets.map(d => d.reps),
+    y: allSets.map(d => d.weight),
+    type: 'scatter',
+    mode: 'lines',
+    line: {
+      color: 'rgba(59, 130, 246, 0.2)',
+      width: 1,
+      dash: 'dot',
+    },
+    hoverinfo: 'skip',
+    showlegend: false,
+  };
+
+  const trace = {
+    x: allSets.map(d => d.reps),
+    y: allSets.map(d => d.weight),
+    type: 'scatter',
+    mode: 'markers',
+    marker: {
+      size: 12,
+      color: colors,
+      line: { color: '#fff', width: 1 },
+    },
+    text: allSets.map(d => `${d.date.toLocaleDateString()}<br>e1RM: ${d.e1rm.toFixed(1)}kg`),
+    hovertemplate: '<b>%{y}kg × %{x} reps</b><br>%{text}<extra></extra>',
+  };
+
+  const data = [trendLine, trace];
+
+  const layout = {
+    title: {
+      text: `${exerciseName} - Weight vs Reps`,
+      font: { family: 'system-ui', size: 16, color: '#1f2937' },
+    },
+    xaxis: {
+      title: 'Reps',
+      gridcolor: '#e5e7eb',
+      linecolor: '#d1d5db',
+      dtick: 1,
+    },
+    yaxis: {
+      title: 'Weight (kg)',
+      gridcolor: '#e5e7eb',
+      linecolor: '#d1d5db',
+    },
+    paper_bgcolor: 'rgba(0,0,0,0)',
+    plot_bgcolor: 'rgba(0,0,0,0)',
+    margin: { t: 50, r: 20, b: 50, l: 60 },
+    hovermode: 'closest',
+    annotations: [{
+      x: 1,
+      y: 1,
+      xref: 'paper',
+      yref: 'paper',
+      text: '● newer → brighter',
+      showarrow: false,
+      font: { size: 11, color: '#6b7280' },
+      xanchor: 'right',
+      yanchor: 'top',
+    }],
+  };
+
+  const config = { responsive: true, displayModeBar: false };
+
+  return (
+    <Plot 
+      data={data} 
+      layout={layout} 
+      config={config}
+      style={{ width: '100%', height: '350px' }}
+    />
+  );
+}
+
+// Volume Chart (total weight lifted per session)
+function VolumeChart({ exerciseData, exerciseName }: { exerciseData: any[], exerciseName: string }) {
+  if (exerciseData.length === 0) {
+    return <div className="empty-chart">No data for this exercise</div>;
+  }
+
+  // Calculate volume for each session
+  const volumes = exerciseData.map(d => ({
+    date: d.date,
+    volume: d.allSets.reduce((sum, set) => {
+      return sum + (set.weight_kg || 0) * (set.reps || 0);
+    }, 0),
+  }));
+
+  const data = [{
+    x: volumes.map(d => d.date),
+    y: volumes.map(d => d.volume),
+    type: 'bar',
+    marker: {
+      color: '#8b5cf6',
+      line: { color: '#7c3aed', width: 1 },
+    },
+    hovertemplate: '<b>%{x|%b %d}</b><br>Volume: %{y:.0f}kg<extra></extra>',
+  }];
+
+  const layout = {
+    title: {
+      text: `${exerciseName} - Session Volume`,
+      font: { family: 'system-ui', size: 16, color: '#1f2937' },
+    },
+    xaxis: {
+      title: 'Date',
+      gridcolor: '#e5e7eb',
+      linecolor: '#d1d5db',
+    },
+    yaxis: {
+      title: 'Total Volume (kg)',
+      gridcolor: '#e5e7eb',
+      linecolor: '#d1d5db',
+    },
+    paper_bgcolor: 'rgba(0,0,0,0)',
+    plot_bgcolor: 'rgba(0,0,0,0)',
+    margin: { t: 50, r: 20, b: 50, l: 60 },
+    bargap: 0.3,
+  };
+
+  const config = { responsive: true, displayModeBar: false };
+
+  return (
+    <Plot 
+      data={data} 
+      layout={layout} 
+      config={config}
+      style={{ width: '100%', height: '350px' }}
+    />
+  );
+}
+
+// Generate calendar data
+function getCalendarData(sessions: Session[]) {
+  const dateMap = {};
+
+  for (const session of sessions) {
+    const date = new Date(session.startedAt).toISOString().split('T')[0];
+    dateMap[date] = (dateMap[date] || 0) + 1;
+  }
+
+  return dateMap;
+}
+
+// Calendar Heatmap Component
+function CalendarHeatmap({ sessions }: { sessions: Session[] }) {
+  if (sessions.length === 0) {
+    return <div className="empty-chart">No sessions recorded</div>;
+  }
+
+  const calendarData = getCalendarData(sessions);
+  const dates = Object.keys(calendarData).sort();
+
+  if (dates.length === 0) {
+    return <div className="empty-chart">No sessions recorded</div>;
+  }
+
+  // Generate all dates in range
+  const startDate = new Date(dates[0]);
+  const endDate = new Date(dates[dates.length - 1]);
+  const allDates = [];
+  const currentDate = new Date(startDate);
+
+  while (currentDate <= endDate) {
+    allDates.push(currentDate.toISOString().split('T')[0]);
+    currentDate.setDate(currentDate.getDate() + 1);
+  }
+
+  // Organize by week
+  const weeks = [];
+  const weekdays = [];
+  const values = [];
+  const hoverTexts = [];
+
+  allDates.forEach((date, i) => {
+    const d = new Date(date);
+    const week = Math.floor(i / 7);
+    const day = d.getDay();
+
+    weeks.push(week);
+    weekdays.push(day);
+    values.push(calendarData[date] || 0);
+    hoverTexts.push(`${date}: ${calendarData[date] || 0} session(s)`);
+  });
+
+  const data = [{
+    x: weeks,
+    y: weekdays,
+    z: values,
+    type: 'heatmap',
+    colorscale: [
+      [0, '#ebedf0'],
+      [0.25, '#9be9a8'],
+      [0.5, '#40c463'],
+      [0.75, '#30a14e'],
+      [1, '#216e39'],
+    ],
+    showscale: false,
+    text: hoverTexts,
+    hovertemplate: '%{text}<extra></extra>',
+    xgap: 2,
+    ygap: 2,
+  }];
+
+  const layout = {
+    title: {
+      text: 'Workout Activity',
+      font: { family: 'system-ui', size: 16, color: '#1f2937' },
+    },
+    yaxis: {
+      tickmode: 'array',
+      tickvals: [0, 1, 2, 3, 4, 5, 6],
+      ticktext: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+      autorange: 'reversed',
+    },
+    xaxis: {
+      showticklabels: false,
+      showgrid: false,
+    },
+    paper_bgcolor: 'rgba(0,0,0,0)',
+    plot_bgcolor: 'rgba(0,0,0,0)',
+    margin: { t: 50, r: 20, b: 20, l: 40 },
+  };
+
+  const config = { responsive: true, displayModeBar: false };
+
+  return (
+    <Plot 
+      data={data} 
+      layout={layout} 
+      config={config}
+      style={{ width: '100%', height: '200px' }}
+    />
+  );
 }
 
 function ExerciseHistory({ exerciseData }: { exerciseData: any[] }) {

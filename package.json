@@ -8,8 +8,10 @@
     "@automerge/automerge-repo-network-websocket": "^2.2.0",
     "@automerge/automerge-repo-storage-indexeddb": "^2.2.0",
     "@automerge/react": "^2.5.0",
+    "plotly.js": "^3.3.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "react-plotly.js": "^2.6.0",
     "sortablejs": "^1.15.6"
   },
   "devDependencies": {
