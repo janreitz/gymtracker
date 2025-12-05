@@ -1362,6 +1362,7 @@ function UserInfo({ mainUrl, onLogout, view, setView }: {
 }) {
   const [gymLog] = useDocument<GymLog>(mainUrl);
   const repo = useRepo();
+  const [isMenuOpen, setIsMenuOpen] = React.useState(false);
 
   if (!gymLog) {
     return null;
@@ -1390,9 +1391,6 @@ function UserInfo({ mainUrl, onLogout, view, setView }: {
 
   return (
     <div className="container user-info">
-      <div className="user-info-text">
-        User: <span className="user-name">{gymLog.displayName}</span>
-      </div>
       {/* Navigation */}
       <nav className="nav-bar">
         <button
@@ -1412,15 +1410,39 @@ function UserInfo({ mainUrl, onLogout, view, setView }: {
       </nav>
 
       <div className="user-actions">
-        <button className="btn-subtle btn-colors-subtle" onClick={handleExportJson}>
-          Export JSON
-        </button>
-        <button className="btn-subtle btn-colors-subtle" onClick={handleCopyUrl}>
-          Copy URL
-        </button>
-        <button className="btn-subtle btn-colors-subtle" onClick={onLogout}>
-          Logout
-        </button>
+        <div className="user-menu">
+          <button
+            className="user-menu-toggle btn-subtle btn-colors-subtle"
+            onClick={() => setIsMenuOpen(!isMenuOpen)}
+            aria-label="User menu"
+          >
+            <span className="user-avatar">{gymLog.displayName}</span>
+            <span className="menu-arrow">{isMenuOpen ? '▲' : '▼'}</span>
+          </button>
+
+          {isMenuOpen && (
+            <div className="user-menu-dropdown">
+              <button
+                className="user-menu-item"
+                onClick={() => { handleExportJson(); setIsMenuOpen(false); }}
+              >
+                📤 Export JSON
+              </button>
+              <button
+                className="user-menu-item"
+                onClick={() => { handleCopyUrl(); setIsMenuOpen(false); }}
+              >
+                🔗 Copy URL
+              </button>
+              <button
+                className="user-menu-item user-menu-item--danger"
+                onClick={() => { onLogout(); setIsMenuOpen(false); }}
+              >
+                🚪 Logout
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
