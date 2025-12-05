@@ -475,7 +475,6 @@ function MainEditor({ gymLogUrl, sessionUrl, onDone }: { gymLogUrl: AutomergeUrl
 
   if (gymLog === undefined || sessionDoc === undefined) return null;
 
-
   return (
     <div>
       {/* Header Row */}
@@ -497,9 +496,13 @@ function MainEditor({ gymLogUrl, sessionUrl, onDone }: { gymLogUrl: AutomergeUrl
       </div>
 
       <div className="form-row">
-        <input ref={exerciseNameRef} type="text" className="exercise-name-input" placeholder="Exercise Name..." list="exercise-suggestions" id="new-exercise-input" />
+        <ExerciseNameInput gymLogUrl={gymLogUrl} ref={exerciseNameRef} />
         <button
           onClick={async () => {
+
+            console.log('ref.current:', exerciseNameRef.current);
+            console.log('value:', exerciseNameRef.current?.value);
+
             if (!exerciseNameRef.current || !exerciseNameRef.current?.value.trim()) {
               alert('Exercise name cannot be empty.');
               return;
@@ -1446,12 +1449,40 @@ function ExerciseDocumentEditor({ gymLogUrl }: { gymLogUrl: AutomergeUrl; }) {
   );
 }
 
-
-function ExerciseNameInput({ value, ...rest }: { value: string } & React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <input type="text" className="exercise-name-input" placeholder='Exercise Name...' list="exercise-suggestions" defaultValue={value} {...rest} />
-  )
+interface ExerciseNameInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  value?: string;
+  gymLogUrl: AutomergeUrl;
 }
+
+const ExerciseNameInput = React.forwardRef<HTMLInputElement, ExerciseNameInputProps>(
+  function ExerciseNameInput({ value, gymLogUrl, ...rest }, ref) {
+    const [gymLog] = useDocument<GymLog>(gymLogUrl);
+
+    const exerciseNames = gymLog
+      ? Object.keys(gymLog.exerciseLibrary).sort((a, b) => a.localeCompare(b))
+      : [];
+
+    return (
+      <>
+        <input
+          ref={ref} // <-- Forward the ref to the input
+          type="text"
+          className="exercise-name-input"
+          placeholder="Exercise Name..."
+          list="exercise-suggestions"
+          defaultValue={value}
+          {...rest}
+        />
+        <datalist id="exercise-suggestions">
+          {exerciseNames.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+      </>
+    );
+  }
+);
+
 
 function getOrCreateExercise_(
   exerciseName: string,
@@ -1503,7 +1534,7 @@ function ExerciseEditor({ gymLogUrl, sessionUrl, exerciseIndex }: { gymLogUrl: A
     <div id={exerciseId} className="template-exercise">
       <div className="form-row">
         <label>Exercise Name:</label>
-        <ExerciseNameInput value={sessionDoc.exercises[exerciseIndex].name} onBlur={(e) => {
+        <ExerciseNameInput value={sessionDoc.exercises[exerciseIndex].name} gymLogUrl={gymLogUrl} onBlur={(e) => {
           changeSession((session: Session | SessionTemplate) => {
             const exerciseName = getOrCreateExercise_(e.target.value, gymLog.exerciseLibrary, gymLog.userId, changeGymLog);
             if (exerciseName) {
