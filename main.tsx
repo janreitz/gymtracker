@@ -112,9 +112,13 @@ function useEditorMode(): EditorMode {
 const reactRoot = createRoot(document.getElementById('react-root')!);
 reactRoot.render(<App repo={repo} />);
 
+
+type AppView = 'main' | 'analysis';
+
 function App({ repo }: { repo: Repo }) {
   const [mainUrl, setMainUrl] = React.useState<AutomergeUrl | null>(null);
   const [appState, setAppState] = React.useState<'loading' | 'setup' | 'ready'>('setup');
+  const [view, setView] = React.useState<AppView>('main');
 
   const handleLogout = () => {
     localStorage.removeItem(MAIN_DOC_URL_KEY);
@@ -159,8 +163,9 @@ function App({ repo }: { repo: Repo }) {
   return (
     <RepoContext.Provider value={repo}>
       <div id="main-menu-div" className="column-layout" style={{ display: 'flex' }}>
-        <UserInfo mainUrl={mainUrl} onLogout={handleLogout} />
-        <AppContent mainUrl={mainUrl} />
+        <UserInfo mainUrl={mainUrl} onLogout={handleLogout} view={view} setView={setView} />
+        {view == 'main' && <AppContent mainUrl={mainUrl} />}
+        {view == 'analysis' && <AnalysisView gymLogUrl={mainUrl} />}
         <DebugInfo mainUrl={mainUrl} />
       </div>
     </RepoContext.Provider>
@@ -322,10 +327,10 @@ function SetupScreen({ repo, onDocumentReady }: {
   );
 }
 
+
 function AppContent({ mainUrl }: { mainUrl: AutomergeUrl }) {
 
   const [gymLog, changeGymLog] = useDocument<GymLog>(mainUrl);
-
   if (!gymLog) {
     return null;
   }
@@ -588,6 +593,203 @@ function MainEditor({ gymLogUrl, sessionUrl, onDone }: { gymLogUrl: AutomergeUrl
 }
 
 
+function AnalysisView({ gymLogUrl }: {
+  gymLogUrl: AutomergeUrl;
+}
+) {
+  const [gymLog] = useDocument<GymLog>(gymLogUrl);
+  const repo = useRepo();
+  const [sessions, setSessions] = React.useState<Session[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  React.useEffect(() => {
+    let cancelled = false;
+
+    const loadSessions = async () => {
+      if (!gymLog) return;
+
+      const loaded: Session[] = [];
+      await Promise.all(
+        gymLog.completedSessions.map(async (url) => {
+          try {
+            const handle = await repo.find<Session>(url);
+            const doc = await handle.doc();
+            if (doc && !cancelled) {
+              loaded.push(doc);
+            }
+          } catch (e) {
+            console.error(`Failed to load session ${url}:`, e);
+          }
+        })
+      );
+
+      if (!cancelled) {
+        // Sort by date
+        loaded.sort((a, b) =>
+          new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
+        );
+        setSessions(loaded);
+        setLoading(false);
+      }
+    };
+
+    loadSessions();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [gymLog?.completedSessions, repo]);
+
+  if (!gymLog || loading) {
+    return <div className="container">Loading analysis data...</div>;
+  }
+
+  return (
+    <div className="container">
+      <h2 className="container-header">📊 Analysis</h2>
+
+      <div className="analysis-summary">
+        <div className="stat-card">
+          <span className="stat-value">{sessions.length}</span>
+          <span className="stat-label">Total Sessions</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-value">{Object.keys(gymLog.exerciseLibrary).length}</span>
+          <span className="stat-label">Exercises</span>
+        </div>
+      </div>
+
+      {/* Add more analysis components here */}
+      <ExerciseAnalysis sessions={sessions} gymLog={gymLog} />
+    </div>
+  );
+}
+
+
+function ExerciseAnalysis({ sessions, gymLog }: {
+  sessions: Session[];
+  gymLog: GymLog;
+}) {
+  const [selectedExercise, setSelectedExercise] = React.useState<string | null>(null);
+
+  const exerciseNames = Object.keys(gymLog.exerciseLibrary).sort((a, b) =>
+    a.localeCompare(b)
+  );
+
+  // Calculate stats for selected exercise
+  const exerciseStats = selectedExercise ? calculateExerciseStats(sessions, selectedExercise) : null;
+
+  return (
+    <div className="exercise-analysis">
+      <h3>Exercise Progress</h3>
+
+      <div className="form-row">
+        <label>Select Exercise:</label>
+        <select
+          value={selectedExercise || ''}
+          onChange={(e) => setSelectedExercise(e.target.value || null)}
+        >
+          <option value="">-- Select --</option>
+          {exerciseNames.map((name) => (
+            <option key={name} value={name}>{name}</option>
+          ))}
+        </select>
+      </div>
+
+      {exerciseStats && (
+        <div className="exercise-stats">
+          <div className="stat-card">
+            <span className="stat-value">{exerciseStats.totalSets}</span>
+            <span className="stat-label">Total Sets</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-value">{exerciseStats.maxWeight}kg</span>
+            <span className="stat-label">Max Weight</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-value">{exerciseStats.maxReps}</span>
+            <span className="stat-label">Max Reps</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-value">{exerciseStats.sessionCount}</span>
+            <span className="stat-label">Sessions</span>
+          </div>
+
+          {/* History list */}
+          <details className="content-details">
+            <summary>History ({exerciseStats.history.length} entries)</summary>
+            <div className="content-list">
+              {exerciseStats.history.map((entry, index) => (
+                <div key={index} className="list-item list-item--compact">
+                  <span>{new Date(entry.date).toLocaleDateString()}</span>
+                  <span>{formatExerciseSet(entry.bestSet)}</span>
+                </div>
+              ))}
+            </div>
+          </details>
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface ExerciseStats {
+  totalSets: number;
+  maxWeight: number;
+  maxReps: number;
+  sessionCount: number;
+  history: Array<{
+    date: string;
+    bestSet: ExerciseSet;
+  }>;
+}
+
+function calculateExerciseStats(sessions: Session[], exerciseName: string): ExerciseStats {
+  let totalSets = 0;
+  let maxWeight = 0;
+  let maxReps = 0;
+  const history: ExerciseStats['history'] = [];
+
+  sessions.forEach((session) => {
+    session.exercises.forEach((exercise) => {
+      if (exercise.name === exerciseName && exercise.sets.length > 0) {
+        totalSets += exercise.sets.length;
+
+        // Find best set in this session (by weight, then reps)
+        let bestSet = exercise.sets[0];
+        exercise.sets.forEach((set) => {
+          if ((set.weight_kg || 0) > maxWeight) {
+            maxWeight = set.weight_kg || 0;
+          }
+          if ((set.reps || 0) > maxReps) {
+            maxReps = set.reps || 0;
+          }
+          if (
+            (set.weight_kg || 0) > (bestSet.weight_kg || 0) ||
+            ((set.weight_kg || 0) === (bestSet.weight_kg || 0) && (set.reps || 0) > (bestSet.reps || 0))
+          ) {
+            bestSet = set;
+          }
+        });
+
+        history.push({
+          date: session.startedAt,
+          bestSet,
+        });
+      }
+    });
+  });
+
+  // Sort history by date (oldest first for progress view)
+  history.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+  return {
+    totalSets,
+    maxWeight,
+    maxReps,
+    sessionCount: history.length,
+    history,
+  };
+}
 
 function DebugInfo({ mainUrl }: { mainUrl: AutomergeUrl }) {
   const [gymLog, _] = useDocument<GymLog>(mainUrl);
@@ -635,9 +837,11 @@ function DebugInfo({ mainUrl }: { mainUrl: AutomergeUrl }) {
   </div>);
 }
 
-function UserInfo({ mainUrl, onLogout }: {
+function UserInfo({ mainUrl, onLogout, view, setView }: {
   mainUrl: AutomergeUrl;
-  onLogout: () => void
+  onLogout: () => void;
+  view: AppView;
+  setView: (view: AppView) => void;
 }) {
   const [gymLog] = useDocument<GymLog>(mainUrl);
   const repo = useRepo();
@@ -672,6 +876,24 @@ function UserInfo({ mainUrl, onLogout }: {
       <div className="user-info-text">
         User: <span className="user-name">{gymLog.displayName}</span>
       </div>
+      {/* Navigation */}
+      <nav className="nav-bar">
+        <button
+          className={`btn-subtle ${view === 'main' ? 'nav-btn--active' : 'btn-colors-subtle'}`}
+          onClick={() => setView('main')}
+          disabled={view === 'main'}
+        >
+          🏠 Tracker
+        </button>
+        <button
+          className={`btn-subtle ${view === 'analysis' ? 'nav-btn--active' : 'btn-colors-subtle'}`}
+          onClick={() => setView('analysis')}
+          disabled={view === 'analysis'}
+        >
+          📊 Analysis
+        </button>
+      </nav>
+
       <div className="user-actions">
         <button className="btn-subtle btn-colors-subtle" onClick={handleExportJson}>
           Export JSON
