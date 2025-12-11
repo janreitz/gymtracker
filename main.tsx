@@ -763,6 +763,11 @@ function ExerciseAnalysis({ sessions, gymLog, selectedExercise, setSelectedExerc
     [sessions, selectedExercise]
   );
 
+  const bestSetsPerSession = React.useMemo(() =>
+    getBestSetsPerSession(sessions, selectedExercise),
+    [sessions, selectedExercise]
+  );
+
   const stats = React.useMemo(() => {
     if (exerciseData.length === 0) {
       return { maxE1RM: 0, totalSessions: 0, totalSets: 0, improvement: 0 };
@@ -857,7 +862,7 @@ function ExerciseAnalysis({ sessions, gymLog, selectedExercise, setSelectedExerc
           <ProgressChart exerciseData={exerciseData} exerciseName={selectedExercise} />
         )}
         {activeTab === 'scatter' && (
-          <ScatterChart allSets={allSets} exerciseName={selectedExercise} />
+          <ScatterChart sets={bestSetsPerSession} exerciseName={selectedExercise} />
         )}
         {activeTab === 'volume' && (
           <VolumeChart exerciseData={exerciseData} exerciseName={selectedExercise} />
@@ -930,6 +935,7 @@ interface SetDataPoint {
   weight: number;
   reps: number;
   e1rm: number;
+  index: number;
 }
 
 // Get all sets for analysis
@@ -939,16 +945,39 @@ function getAllSets(sessions: Session[], exerciseName: string): SetDataPoint[] {
   for (const session of sessions) {
     const exercise = session.exercises.find(e => e.name === exerciseName);
     if (exercise) {
-      for (const set of exercise.sets) {
+      exercise.sets.forEach((set: ExerciseSet, idx: number) => {
         if (set.weight_kg && set.reps) {
           sets.push({
             date: new Date(session.startedAt),
             weight: set.weight_kg,
             reps: set.reps,
             e1rm: calculate1RM(set.weight_kg, set.reps),
+            index: idx,
           });
         }
       }
+      );
+    }
+  }
+
+  return sets.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+function getBestSetsPerSession(sessions: Session[], exerciseName: string): SetDataPoint[] {
+  const sets: SetDataPoint[] = [];
+
+  for (const session of sessions) {
+    const exercise = session.exercises.find(e => e.name === exerciseName);
+    if (exercise) {
+      const bestSet = maxBy(exercise.sets, (set) => calculate1RM(set.weight_kg!, set.reps!));
+      if (!bestSet || !bestSet.weight_kg || !bestSet.reps) continue;
+      sets.push({
+        date: new Date(session.startedAt),
+        weight: bestSet.weight_kg,
+        reps: bestSet.reps,
+        e1rm: calculate1RM(bestSet.weight_kg, bestSet.reps),
+        index: exercise.sets.indexOf(bestSet),
+      });
     }
   }
 
@@ -1022,24 +1051,26 @@ function ProgressChart({ exerciseData, exerciseName }: { exerciseData: ExerciseD
 }
 
 // Weight vs Reps Scatter Plot
-function ScatterChart({ allSets, exerciseName }: { allSets: SetDataPoint[], exerciseName: string }) {
-  if (allSets.length === 0) {
+function ScatterChart({ sets, exerciseName }: { sets: SetDataPoint[], exerciseName: string }) {
+  if (sets.length === 0) {
     return <div className="empty-chart">No data for this exercise</div>;
   }
 
+  console.log(sets)
+
   // Calculate color based on date (older = faded, newer = bright)
-  const minDate = Math.min(...allSets.map(s => s.date.getTime()));
-  const maxDate = Math.max(...allSets.map(s => s.date.getTime()));
+  const minDate = Math.min(...sets.map(s => s.date.getTime()));
+  const maxDate = Math.max(...sets.map(s => s.date.getTime()));
   const dateRange = maxDate - minDate || 1;
 
-  const colors = allSets.map(s => {
+  const colors = sets.map(s => {
     const normalized = (s.date.getTime() - minDate) / dateRange;
     return `rgba(59, 130, 246, ${0.3 + normalized * 0.7})`;
   });
 
   const trendLine = {
-    x: allSets.map(d => d.reps),
-    y: allSets.map(d => d.weight),
+    x: sets.map(d => d.reps),
+    y: sets.map(d => d.weight),
     type: 'scatter',
     mode: 'lines',
     line: {
@@ -1052,8 +1083,8 @@ function ScatterChart({ allSets, exerciseName }: { allSets: SetDataPoint[], exer
   };
 
   const trace = {
-    x: allSets.map(d => d.reps),
-    y: allSets.map(d => d.weight),
+    x: sets.map(d => d.reps),
+    y: sets.map(d => d.weight),
     type: 'scatter',
     mode: 'markers',
     marker: {
@@ -1061,7 +1092,7 @@ function ScatterChart({ allSets, exerciseName }: { allSets: SetDataPoint[], exer
       color: colors,
       line: { color: '#fff', width: 1 },
     },
-    text: allSets.map(d => `${d.date.toLocaleDateString()}<br>e1RM: ${d.e1rm.toFixed(1)}kg`),
+    text: sets.map(d => `${d.date.toLocaleDateString()}<br>e1RM: ${d.e1rm.toFixed(1)}kg`),
     hovertemplate: '<b>%{y}kg × %{x} reps</b><br>%{text}<extra></extra>',
   };
 
@@ -3282,6 +3313,16 @@ function formatTimeAgo(date: Date): string {
 
   const diffYears = Math.floor(diffMonths / 12);
   return `${diffYears}y ago`;
+}
+
+function maxBy<T>(arr: T[], fn: (item: T) => number): T | undefined {
+  return arr.reduce<{ item: T; score: number } | undefined>(
+    (best, item) => {
+      const score = fn(item);
+      return (!best || score > best.score) ? { item, score } : best;
+    },
+    undefined
+  )?.item;
 }
 
 async function performMigrations(mainDocHandle: DocHandle<GymLog>, repo: Repo): Promise<void> {
