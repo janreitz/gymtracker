@@ -935,30 +935,31 @@ interface SetDataPoint {
   weight: number;
   reps: number;
   e1rm: number;
-  index: number;
+  exercise_idx: number;
+  session_idx: number;
 }
 
 // Get all sets for analysis
 function getAllSets(sessions: Session[], exerciseName: string): SetDataPoint[] {
   const sets: SetDataPoint[] = [];
 
-  for (const session of sessions) {
+  sessions.forEach((session, session_index) => {
     const exercise = session.exercises.find(e => e.name === exerciseName);
-    if (exercise) {
-      exercise.sets.forEach((set: ExerciseSet, idx: number) => {
-        if (set.weight_kg && set.reps) {
-          sets.push({
-            date: new Date(session.startedAt),
-            weight: set.weight_kg,
-            reps: set.reps,
-            e1rm: calculate1RM(set.weight_kg, set.reps),
-            index: idx,
-          });
-        }
+    if (!exercise) return;
+
+    exercise.sets.forEach((set, exercise_index) => {
+      if (set.weight_kg && set.reps) {
+        sets.push({
+          date: new Date(session.startedAt),
+          weight: set.weight_kg,
+          reps: set.reps,
+          e1rm: calculate1RM(set.weight_kg, set.reps),
+          exercise_idx: exercise_index,
+          session_idx: session_index,
+        });
       }
-      );
-    }
-  }
+    });
+  });
 
   return sets.sort((a, b) => a.date.getTime() - b.date.getTime());
 }
@@ -966,20 +967,21 @@ function getAllSets(sessions: Session[], exerciseName: string): SetDataPoint[] {
 function getBestSetsPerSession(sessions: Session[], exerciseName: string): SetDataPoint[] {
   const sets: SetDataPoint[] = [];
 
-  for (const session of sessions) {
+  sessions.forEach((session, session_index) => {
     const exercise = session.exercises.find(e => e.name === exerciseName);
-    if (exercise) {
-      const bestSet = maxBy(exercise.sets, (set) => calculate1RM(set.weight_kg!, set.reps!));
-      if (!bestSet || !bestSet.weight_kg || !bestSet.reps) continue;
-      sets.push({
-        date: new Date(session.startedAt),
-        weight: bestSet.weight_kg,
-        reps: bestSet.reps,
-        e1rm: calculate1RM(bestSet.weight_kg, bestSet.reps),
-        index: exercise.sets.indexOf(bestSet),
-      });
-    }
-  }
+    if (!exercise) return;
+
+    const bestSet = maxBy(exercise.sets, (set) => calculate1RM(set.weight_kg!, set.reps!));
+    if (!bestSet || !bestSet.weight_kg || !bestSet.reps) return;
+    sets.push({
+      date: new Date(session.startedAt),
+      weight: bestSet.weight_kg,
+      reps: bestSet.reps,
+      e1rm: calculate1RM(bestSet.weight_kg, bestSet.reps),
+      exercise_idx: exercise.sets.indexOf(bestSet),
+      session_idx: session_index,
+    });
+  });
 
   return sets.sort((a, b) => a.date.getTime() - b.date.getTime());
 }
