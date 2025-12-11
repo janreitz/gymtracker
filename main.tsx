@@ -1058,47 +1058,126 @@ function ScatterChart({ sets, exerciseName }: { sets: SetDataPoint[], exerciseNa
     return <div className="empty-chart">No data for this exercise</div>;
   }
 
-  console.log(sets)
-
-  // Calculate color based on date (older = faded, newer = bright)
+  // Calculate normalized time values (0 = oldest, 1 = newest)
   const minDate = Math.min(...sets.map(s => s.date.getTime()));
   const maxDate = Math.max(...sets.map(s => s.date.getTime()));
   const dateRange = maxDate - minDate || 1;
 
-  const colors = sets.map(s => {
-    const normalized = (s.date.getTime() - minDate) / dateRange;
-    return `rgba(59, 130, 246, ${0.3 + normalized * 0.7})`;
+  const normalized = sets.map(s => (s.date.getTime() - minDate) / dateRange);
+
+  // Count occurrences at each point
+  const countByKey = new Map<string, number>();
+  sets.forEach(set => {
+    const key = `${set.reps}-${set.weight}`;
+    countByKey.set(key, (countByKey.get(key) || 0) + 1);
   });
 
-  const trendLine = {
-    x: sets.map(d => d.reps),
-    y: sets.map(d => d.weight),
-    type: 'scatter',
-    mode: 'lines',
-    line: {
-      color: 'rgba(59, 130, 246, 0.2)',
-      width: 1,
-      dash: 'dot',
-    },
-    hoverinfo: 'skip',
-    showlegend: false,
-  };
+  // Find points with duplicates
+  const duplicatePoints = new Map<string, { reps: number, weight: number, count: number }>();
+  sets.forEach(set => {
+    const key = `${set.reps}-${set.weight}`;
+    const count = countByKey.get(key)!;
+    if (count > 1 && !duplicatePoints.has(key)) {
+      duplicatePoints.set(key, { reps: set.reps, weight: set.weight, count });
+    }
+  });
+
+  // Create one ring trace per "extra" occurrence
+  // e.g., count=4 means 3 rings (sizes 22, 30, 38)
+  const baseSize = 12;  // Same as main marker
+  const ringGap = 6;    // Gap between rings
+
+  const ringTraces = [];
+  const maxExtraRings = Math.max(0, ...[...duplicatePoints.values()].map(d => d.count - 1));
+
+  for (let ringIndex = 0; ringIndex < maxExtraRings; ringIndex++) {
+    const pointsWithThisRing = [...duplicatePoints.values()].filter(d => d.count > ringIndex + 1);
+
+    if (pointsWithThisRing.length > 0) {
+      ringTraces.push({
+        x: pointsWithThisRing.map(d => d.reps),
+        y: pointsWithThisRing.map(d => d.weight),
+        type: 'scatter' as const,
+        mode: 'markers' as const,
+        marker: {
+          size: baseSize + (ringIndex + 1) * ringGap,
+          color: 'rgba(0,0,0,0)',
+          line: {
+            color: `rgba(245, 158, 11, ${0.8 - ringIndex * 0.15})`,  // Fades outward
+            width: 2,
+          },
+        },
+        hoverinfo: 'skip' as const,
+        showlegend: false,
+      });
+    }
+  }
 
   const trace = {
     x: sets.map(d => d.reps),
     y: sets.map(d => d.weight),
-    type: 'scatter',
-    mode: 'markers',
+    type: 'scatter' as const,
+    mode: 'lines+markers' as const,
     marker: {
-      size: 12,
-      color: colors,
-      line: { color: '#fff', width: 1 },
+      size: baseSize,
+      color: normalized,
+      colorscale: 'Viridis',
+      cmin: 0,
+      cmax: 1,
+      line: { color: '#fff', width: 0 },
     },
-    text: sets.map(d => `${d.date.toLocaleDateString()}<br>e1RM: ${d.e1rm.toFixed(1)}kg`),
+    line: {
+      color: 'rgba(150, 150, 150, 0.4)',
+      width: 2,
+    },
+    text: sets.map(d => {
+      const count = countByKey.get(`${d.reps}-${d.weight}`)!;
+      return `${d.date.toLocaleDateString()}<br>` +
+        `e1RM: ${d.e1rm.toFixed(1)}kg` +
+        (count > 1 ? `<br><b>${count} sessions here</b>` : '');
+    }),
     hovertemplate: '<b>%{y}kg × %{x} reps</b><br>%{text}<extra></extra>',
+    showlegend: false,
   };
 
-  const data = [trendLine, trace];
+  // Start marker
+  const startMarker = sets.length > 0 ? {
+    x: [sets[0].reps],
+    y: [sets[0].weight],
+    type: 'scatter' as const,
+    mode: 'markers' as const,
+    marker: {
+      size: 20,
+      color: '#440154',
+      symbol: 'circle',
+      line: { color: '#fff', width: 3 },
+    },
+    hoverinfo: 'skip' as const,
+    showlegend: false,
+  } : null;
+
+  // End marker
+  const endMarker = sets.length > 1 ? {
+    x: [sets[sets.length - 1].reps],
+    y: [sets[sets.length - 1].weight],
+    type: 'scatter' as const,
+    mode: 'markers' as const,
+    marker: {
+      size: 20,
+      color: '#fde725',
+      symbol: 'star',
+      line: { color: '#fff', width: 2 },
+    },
+    hoverinfo: 'skip' as const,
+    showlegend: false,
+  } : null;
+
+  const data = [
+    ...ringTraces.reverse(),  // Largest rings first (behind)
+    trace,
+    startMarker,
+    endMarker,
+  ].filter(Boolean);
 
   const layout = {
     title: {
@@ -1126,17 +1205,6 @@ function ScatterChart({ sets, exerciseName }: { sets: SetDataPoint[], exerciseNa
     plot_bgcolor: 'rgba(0,0,0,0)',
     margin: { t: 50, r: 20, b: 50, l: 60 },
     hovermode: 'closest',
-    annotations: [{
-      x: 1,
-      y: 1,
-      xref: 'paper',
-      yref: 'paper',
-      text: '● newer → brighter',
-      showarrow: false,
-      font: { size: 11, color: '#6b7280' },
-      xanchor: 'right',
-      yanchor: 'top',
-    }],
   };
 
   const config = { responsive: true, displayModeBar: false };
