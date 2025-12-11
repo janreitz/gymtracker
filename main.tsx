@@ -1155,10 +1155,15 @@ function ScatterChart({ sets, exerciseName }: { sets: SetDataPoint[], exerciseNa
       const key = `${d.reps}-${d.weight}`;
       const data = pointData.get(key)!;
       const e1rm = calculate1RM(d.weight, d.reps);
-      return `e1RM: ${e1rm.toFixed(1)}kg<br>` +
+      return `<b>e1RM:</b> ${e1rm.toFixed(1)}kg<br>` +
         `<b>Sessions:</b><br>${formatDates(data.times)}`;
     }),
-    hovertemplate: '<b>%{y}kg × %{x} reps</b><br>%{text}<extra></extra>',
+    hovertemplate: '<b>%{y} kg × %{x} reps</b><br>%{text}<extra></extra>',
+    hoverlabel: {
+      bgcolor: '#f3f4f6',  // Neutral dark gray
+      bordercolor: '#6b7280',
+      font: { color: '#6b7280', size: 12 },
+    },
     showlegend: false,
   };
 
