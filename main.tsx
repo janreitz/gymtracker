@@ -1140,43 +1140,9 @@ function ScatterChart({ sets, exerciseName }: { sets: SetDataPoint[], exerciseNa
     showlegend: false,
   };
 
-  // Start marker
-  const startMarker = sets.length > 0 ? {
-    x: [sets[0].reps],
-    y: [sets[0].weight],
-    type: 'scatter' as const,
-    mode: 'markers' as const,
-    marker: {
-      size: 20,
-      color: '#440154',
-      symbol: 'circle',
-      line: { color: '#fff', width: 3 },
-    },
-    hoverinfo: 'skip' as const,
-    showlegend: false,
-  } : null;
-
-  // End marker
-  const endMarker = sets.length > 1 ? {
-    x: [sets[sets.length - 1].reps],
-    y: [sets[sets.length - 1].weight],
-    type: 'scatter' as const,
-    mode: 'markers' as const,
-    marker: {
-      size: 20,
-      color: '#fde725',
-      symbol: 'star',
-      line: { color: '#fff', width: 2 },
-    },
-    hoverinfo: 'skip' as const,
-    showlegend: false,
-  } : null;
-
   const data = [
-    ...ringTraces.reverse(),  // Largest rings first (behind)
+    ...ringTraces.reverse(),
     trace,
-    startMarker,
-    endMarker,
   ].filter(Boolean);
 
   const layout = {
