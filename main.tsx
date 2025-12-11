@@ -1059,39 +1059,48 @@ function ScatterChart({ sets, exerciseName }: { sets: SetDataPoint[], exerciseNa
   }
 
   // Calculate normalized time values (0 = oldest, 1 = newest)
-  const minDate = Math.min(...sets.map(s => s.date.getTime()));
-  const maxDate = Math.max(...sets.map(s => s.date.getTime()));
-  const dateRange = maxDate - minDate || 1;
+  const allTimes = sets.map(s => s.date.getTime());
+  const minDate = Math.min(...allTimes);
+  const maxDate = Math.max(...allTimes);
 
-  const normalized = sets.map(s => (s.date.getTime() - minDate) / dateRange);
-
-  // Count occurrences at each point
-  const countByKey = new Map<string, number>();
+  // Group sets by point, keeping track of all timestamps at each location
+  const pointData = new Map<string, { reps: number, weight: number, times: number[] }>();
   sets.forEach(set => {
     const key = `${set.reps}-${set.weight}`;
-    countByKey.set(key, (countByKey.get(key) || 0) + 1);
-  });
-
-  // Find points with duplicates
-  const duplicatePoints = new Map<string, { reps: number, weight: number, count: number }>();
-  sets.forEach(set => {
-    const key = `${set.reps}-${set.weight}`;
-    const count = countByKey.get(key)!;
-    if (count > 1 && !duplicatePoints.has(key)) {
-      duplicatePoints.set(key, { reps: set.reps, weight: set.weight, count });
+    const existing = pointData.get(key);
+    if (existing) {
+      existing.times.push(set.date.getTime());
+    } else {
+      pointData.set(key, {
+        reps: set.reps,
+        weight: set.weight,
+        times: [set.date.getTime()]
+      });
     }
   });
 
-  // Create one ring trace per "extra" occurrence
-  // e.g., count=4 means 3 rings (sizes 22, 30, 38)
-  const baseSize = 12;  // Same as main marker
-  const ringGap = 6;    // Gap between rings
+  // Sort times within each point (oldest first)
+  pointData.forEach(data => data.times.sort((a, b) => a - b));
 
+  // Create concentric rings for duplicates, colored by date
+  // Earliest on outside (ringIndex 0 = oldest), latest in middle
+  const baseSize = 12;
+  const ringGap = 6;
+
+  const maxOccurrences = Math.max(...[...pointData.values()].map(d => d.times.length));
   const ringTraces = [];
-  const maxExtraRings = Math.max(0, ...[...duplicatePoints.values()].map(d => d.count - 1));
 
-  for (let ringIndex = 0; ringIndex < maxExtraRings; ringIndex++) {
-    const pointsWithThisRing = [...duplicatePoints.values()].filter(d => d.count > ringIndex + 1);
+  // Create rings from oldest (largest) to second-newest
+  // ringIndex 0 = oldest occurrence (outermost ring)
+  for (let ringIndex = 0; ringIndex < maxOccurrences - 1; ringIndex++) {
+    const pointsWithThisRing = [...pointData.values()]
+      .filter(d => d.times.length > ringIndex + 1)  // Has enough occurrences
+      .map(d => ({
+        reps: d.reps,
+        weight: d.weight,
+        time: d.times[ringIndex],  // Oldest times get outer rings
+        ringSize: d.times.length - 1 - ringIndex,  // How far from center
+      }));
 
     if (pointsWithThisRing.length > 0) {
       ringTraces.push({
@@ -1100,11 +1109,15 @@ function ScatterChart({ sets, exerciseName }: { sets: SetDataPoint[], exerciseNa
         type: 'scatter' as const,
         mode: 'markers' as const,
         marker: {
-          size: baseSize + (ringIndex + 1) * ringGap,
-          color: 'rgba(0,0,0,0)',
+          size: pointsWithThisRing.map(d => baseSize + d.ringSize * ringGap),
+          color: pointsWithThisRing.map(d => d.time),
+          colorscale: 'Viridis',
+          cmin: minDate,
+          cmax: maxDate,
+          opacity: 0.8,
           line: {
-            color: `rgba(245, 158, 11, ${0.8 - ringIndex * 0.15})`,  // Fades outward
-            width: 2,
+            color: 'rgba(255, 255, 255, 0.5)',
+            width: 1,
           },
         },
         hoverinfo: 'skip' as const,
@@ -1113,6 +1126,14 @@ function ScatterChart({ sets, exerciseName }: { sets: SetDataPoint[], exerciseNa
     }
   }
 
+  // Helper to format all dates for a point
+  const formatDates = (times: number[]) => {
+    return times
+      .map(t => new Date(t).toLocaleDateString())
+      .join('<br>');
+  };
+
+  // Main trace shows the newest occurrence at each point (center)
   const trace = {
     x: sets.map(d => d.reps),
     y: sets.map(d => d.weight),
@@ -1120,29 +1141,30 @@ function ScatterChart({ sets, exerciseName }: { sets: SetDataPoint[], exerciseNa
     mode: 'lines+markers' as const,
     marker: {
       size: baseSize,
-      color: normalized,
+      color: allTimes,
       colorscale: 'Viridis',
-      cmin: 0,
-      cmax: 1,
-      line: { color: '#fff', width: 0 },
+      cmin: minDate,
+      cmax: maxDate,
+      line: { color: '#fff', width: 1 },
     },
     line: {
       color: 'rgba(150, 150, 150, 0.4)',
       width: 2,
     },
     text: sets.map(d => {
-      const count = countByKey.get(`${d.reps}-${d.weight}`)!;
-      return `${d.date.toLocaleDateString()}<br>` +
-        `e1RM: ${d.e1rm.toFixed(1)}kg` +
-        (count > 1 ? `<br><b>${count} sessions here</b>` : '');
+      const key = `${d.reps}-${d.weight}`;
+      const data = pointData.get(key)!;
+      const e1rm = calculate1RM(d.weight, d.reps);
+      return `e1RM: ${e1rm.toFixed(1)}kg<br>` +
+        `<b>Sessions:</b><br>${formatDates(data.times)}`;
     }),
     hovertemplate: '<b>%{y}kg × %{x} reps</b><br>%{text}<extra></extra>',
     showlegend: false,
   };
 
   const data = [
-    ...ringTraces.reverse(),
-    trace,
+    ...ringTraces,  // Rings in order (outer first)
+    trace,          // Center points last (on top)
   ].filter(Boolean);
 
   const layout = {
