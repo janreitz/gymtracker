@@ -28,7 +28,7 @@ interface ExerciseSet {
   reps?: number;
   duration_seconds?: number;
   durationDisplayUnit?: string; // 's', 'm', or 'h'
-  distance_km?: number;
+  distance_m?: number;
   distanceDisplayUnit?: string; // 'km', 'mi', or 'm'
   notes?: string;
 }
@@ -902,6 +902,8 @@ function CardioAnalysis({ sessions, gymLog, selectedExercise, setSelectedExercis
   selectedExercise: string;
   setSelectedExercise: (exercise: string) => void;
 }) {
+  const [activeTab, setActiveTab] = React.useState('combined');
+
   const exerciseNames = Object.keys(gymLog.exerciseLibrary).sort((a, b) =>
     a.localeCompare(b)
   );
@@ -913,15 +915,28 @@ function CardioAnalysis({ sessions, gymLog, selectedExercise, setSelectedExercis
 
   const stats = React.useMemo(() => {
     if (cardioData.length === 0) {
-      return { totalDuration: 0, totalSessions: 0, avgDuration: 0, longestSession: 0 };
+      return {
+        totalDuration: 0,
+        avgDuration: 0,
+        maxDuration: 0,
+        totalDistance: 0,
+        avgDistance: 0,
+        maxDistance: 0,
+        totalSessions: 0,
+        hasDistance: false
+      };
     }
 
-    const totalDuration = cardioData.reduce((sum, d) => sum + d.totalDuration, 0);
+    const totalDuration = cardioData.reduce((sum, d) => sum + d.totalDuration_s, 0);
+    const totalDistance = cardioData.reduce((sum, d) => sum + d.totalDistance_m, 0);
     const totalSessions = cardioData.length;
     const avgDuration = totalDuration / totalSessions;
-    const longestSession = Math.max(...cardioData.map(d => d.totalDuration));
+    const maxDuration = Math.max(...cardioData.map(d => d.totalDuration_s));
+    const maxDistance = Math.max(...cardioData.map(d => d.totalDistance_m));
+    const avgDistance = totalDistance / totalSessions;
+    const hasDistance = totalDistance > 0;
 
-    return { totalDuration, totalSessions, avgDuration, longestSession };
+    return { totalDuration, avgDuration, maxDuration, totalDistance, avgDistance, maxDistance, totalSessions, hasDistance };
   }, [cardioData]);
 
   if (!selectedExercise) {
@@ -975,24 +990,19 @@ function CardioAnalysis({ sessions, gymLog, selectedExercise, setSelectedExercis
         <div className="stat-card">
           <span className="stat-icon">⏱️</span>
           <div className="stat-content">
-            <div className="stat-value">{formatDuration(stats.totalDuration)}</div>
-            <div className="stat-label">Total Duration</div>
+            <div className="stat-value">{`${formatDuration(stats.totalDuration)} | ${formatDuration(stats.maxDuration)}`}</div>
+            <div className="stat-label">Total | Max</div>
           </div>
         </div>
+        {stats.hasDistance && (
         <div className="stat-card">
-          <span className="stat-icon">📊</span>
+          <span className="stat-icon">📏</span>
           <div className="stat-content">
-            <div className="stat-value">{formatDuration(stats.avgDuration)}</div>
-            <div className="stat-label">Avg Duration</div>
+            <div className="stat-value">{`${formatDistance(stats.totalDistance)}/${formatDistance(stats.maxDistance)}`}</div>
+            <div className="stat-label">Total/Max</div>
           </div>
         </div>
-        <div className="stat-card">
-          <span className="stat-icon">🏆</span>
-          <div className="stat-content">
-            <div className="stat-value">{formatDuration(stats.longestSession)}</div>
-            <div className="stat-label">Longest Session</div>
-          </div>
-        </div>
+        )}
         <div className="stat-card">
           <span className="stat-icon">📅</span>
           <div className="stat-content">
@@ -1002,8 +1012,28 @@ function CardioAnalysis({ sessions, gymLog, selectedExercise, setSelectedExercis
         </div>
       </div>
 
+      <div className="tab-container">
+        {[
+          { id: 'combined', label: '📈 Combined' },
+          { id: 'history', label: '📋 History' },
+        ].map(tab => (
+          <button
+            key={tab.id}
+            className={`tab ${activeTab === tab.id ? 'tab-active' : ''}`}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       <div className="chart-container">
-        <CardioDurationChart cardioData={cardioData} exerciseName={selectedExercise} />
+        {activeTab === 'combined' && (
+          <CardioCombinedTimeseriesChart cardioData={cardioData} exerciseName={selectedExercise} showDistance={true} />
+        )}
+        {activeTab === 'history' && (
+          <CardioHistory cardioData={cardioData} />
+        )}
       </div>
     </div>
   );
@@ -1131,28 +1161,34 @@ function getTotalSets(sessions: Session[]): number {
 // Cardio analysis functions
 interface CardioDataPoint {
   date: Date;
-  totalDuration: number; // in seconds
+  totalDuration_s: number;
+  totalDistance_m: number;
   sessionCount: number;
   allSets: ExerciseSet[];
 }
 
-// Extract cardio exercise data from sessions (total duration per session)
+// Extract cardio exercise data from sessions (total duration and distance per session)
 function getCardioExerciseData(sessions: Session[], exerciseName: string): CardioDataPoint[] {
   const data: CardioDataPoint[] = [];
 
   for (const session of sessions) {
     const exercise = session.exercises.find(e => e.name === exerciseName);
     if (exercise && exercise.sets.length > 0) {
-      // Sum up all durations in this session for this exercise
+      // Sum up all durations and distances in this session for this exercise
       const totalDuration = exercise.sets.reduce((sum, set) => {
         return sum + (set.duration_seconds || 0);
       }, 0);
 
-      // Only include if there's actual duration data
-      if (totalDuration > 0) {
+      const totalDistance = exercise.sets.reduce((sum, set) => {
+        return sum + (set.distance_m || 0);
+      }, 0);
+
+      // Only include if there's actual duration or distance data
+      if (totalDuration > 0 || totalDistance > 0) {
         data.push({
           date: new Date(session.startedAt),
-          totalDuration,
+          totalDuration_s: totalDuration,
+          totalDistance_m: totalDistance,
           sessionCount: 1,
           allSets: exercise.sets,
         });
@@ -1163,18 +1199,21 @@ function getCardioExerciseData(sessions: Session[], exerciseName: string): Cardi
   return data.sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
-// Cardio Duration Chart Component
-function CardioDurationChart({ cardioData, exerciseName }: {
+// Cardio Chart Component - shows duration and optionally distance
+function CardioCombinedTimeseriesChart({ cardioData, exerciseName, showDistance }: {
   cardioData: CardioDataPoint[];
   exerciseName: string;
+  showDistance?: boolean;
 }) {
   if (cardioData.length === 0) {
     return <div className="empty-chart">No data for this exercise</div>;
   }
 
-  const data = [{
+  const hasDistance = showDistance && cardioData.some(d => d.totalDistance_m > 0);
+
+  const data: any[] = [{
     x: cardioData.map(d => d.date),
-    y: cardioData.map(d => d.totalDuration / 60), // Convert to minutes for chart
+    y: cardioData.map(d => d.totalDuration_s / 60), // Convert to minutes for chart
     type: 'scatter',
     mode: 'lines+markers',
     name: 'Duration',
@@ -1185,12 +1224,33 @@ function CardioDurationChart({ cardioData, exerciseName }: {
     marker: {
       size: 8,
       color: '#10b981',
-    }
+    },
+    yaxis: 'y'
   }];
 
-  const layout = {
+  // Add distance trace if distance data exists
+  if (hasDistance) {
+    data.push({
+      x: cardioData.map(d => d.date),
+      y: cardioData.map(d => d.totalDistance_m),
+      type: 'scatter',
+      mode: 'lines+markers',
+      name: 'Distance',
+      line: {
+        color: '#3b82f6',
+        width: 2,
+      },
+      marker: {
+        size: 8,
+        color: '#3b82f6',
+      },
+      yaxis: 'y2'
+    });
+  }
+
+  const layout: any = {
     title: {
-      text: `Duration Over Time - ${exerciseName}`,
+      text: hasDistance ? `Duration & Distance Over Time - ${exerciseName}` : `Duration Over Time - ${exerciseName}`,
       font: { size: 16, color: '#1f2937' },
     },
     xaxis: {
@@ -1202,12 +1262,29 @@ function CardioDurationChart({ cardioData, exerciseName }: {
       title: 'Duration (minutes)',
       gridcolor: '#e5e7eb',
       rangemode: 'tozero',
+      titlefont: { color: '#10b981' },
+      tickfont: { color: '#10b981' },
     },
     plot_bgcolor: '#f9fafb',
     paper_bgcolor: 'white',
-    margin: { t: 60, r: 40, b: 60, l: 60 },
+    margin: { t: 60, r: hasDistance ? 60 : 40, b: 60, l: 60 },
     hovermode: 'closest',
+    showlegend: hasDistance,
+    legend: { x: 0.5, xanchor: 'center', y: -0.2, orientation: 'h' }
   };
+
+  // Add second y-axis for distance if needed
+  if (hasDistance) {
+    layout.yaxis2 = {
+      title: 'Distance (m)',
+      overlaying: 'y',
+      side: 'right',
+      rangemode: 'tozero',
+      gridcolor: 'transparent',
+      titlefont: { color: '#3b82f6' },
+      tickfont: { color: '#3b82f6' },
+    };
+  }
 
   const config = {
     responsive: true,
@@ -1613,6 +1690,34 @@ function ExerciseHistory({ exerciseData }: { exerciseData: ExerciseDataPoint[] }
   );
 }
 
+function CardioHistory({ cardioData }: { cardioData: CardioDataPoint[] }) {
+  if (cardioData.length === 0) {
+    return <div className="empty-chart">No data for this exercise</div>;
+  }
+
+  return (
+    <div className="exercise-history">
+      <h4>Session History</h4>
+      <div className="history-table">
+        <div className="history-header">
+          <span>Date</span>
+          <span>Duration</span>
+          <span>Distance</span>
+          <span>Sets</span>
+        </div>
+        {[...cardioData].reverse().map((d, i) => (
+          <div key={i} className="history-row">
+            <span>{d.date.toLocaleDateString()}</span>
+            <span>{d.totalDuration_s > 0 ? formatDuration(d.totalDuration_s) : '-'}</span>
+            <span>{d.totalDistance_m > 0 ? `${d.totalDistance_m.toFixed(1)}m` : '-'}</span>
+            <span>{d.allSets.length}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function DebugInfo({ mainUrl }: { mainUrl: AutomergeUrl }) {
   const [gymLog, _] = useDocument<GymLog>(mainUrl);
   const [serializedDoc, setSerializedDoc] = React.useState<string>();
@@ -1880,27 +1985,39 @@ function convertSecondsToDisplayUnit(seconds: number, unit: string): number {
   }
 }
 
-function convertDistanceToKm(value: number, unit: string): number {
+function convertMetersToDisplayUnit(meters: number, unit: string): number {
   switch (unit) {
-    case 'mi':
-      return value * 1.60934;
-    case 'm':
-      return value / 1000;
     case 'km':
+      return meters / 1000.0;
+    case 'mi':
+      return meters / 1609.0;
+    case 'm':
     default:
-      return value;
+      return meters;
   }
 }
 
-function convertKmToDisplayUnit(km: number, unit: string): number {
+function convertDistanceToM(value: number, unit: string): number {
   switch (unit) {
     case 'mi':
-      return km / 1.60934;
+      return value * 1609.34;
     case 'm':
-      return km * 1000;
+      return value;
     case 'km':
     default:
-      return km;
+      return value * 1000.0;
+  }
+}
+
+function convertMToDisplayUnit(m: number, unit: string): number {
+  switch (unit) {
+    case 'mi':
+      return m / 1609.34;
+    case 'm':
+      return m;
+    case 'km':
+    default:
+      return m / 1000;
   }
 }
 
@@ -2672,7 +2789,7 @@ function SetItem({ sessionUrl, userId, exerciseIndex, setIndex }: { sessionUrl: 
   if (!sessionDoc) return null;
 
   const set = sessionDoc.exercises[exerciseIndex].sets[setIndex];
-  const setIsEmpty = (!set.weight_kg && !set.reps && !set.duration_seconds && !set.distance_km);
+  const setIsEmpty = (!set.weight_kg && !set.reps && !set.duration_seconds && !set.distance_m);
 
   if (isEditing || setIsEmpty || (editorMode == 'session' && set.loggedBy == undefined)) {
     return (
@@ -2744,7 +2861,7 @@ function SetEditor({ sessionUrl, userId, exerciseIndex, setIndex, onDone }: {
   const [reps, setReps] = React.useState(set.reps || 0);
   const [duration, setDuration] = React.useState(set.duration_seconds ? convertSecondsToDisplayUnit(set.duration_seconds, set.durationDisplayUnit || 'm') : 0);
   const [durationUnit, setDurationUnit] = React.useState(set.durationDisplayUnit || 'm');
-  const [distance, setDistance] = React.useState(set.distance_km ? convertKmToDisplayUnit(set.distance_km, set.distanceDisplayUnit || 'km') : 0);
+  const [distance, setDistance] = React.useState(set.distance_m ? convertMToDisplayUnit(set.distance_m, set.distanceDisplayUnit || 'km') : 0);
   const [distanceUnit, setDistanceUnit] = React.useState(set.distanceDisplayUnit || 'km');
   const [notes, setNotes] = React.useState(set.notes || '');
   const [performedBy, setPerformedBy] = React.useState(set.performedBy || userId);
@@ -2753,7 +2870,7 @@ function SetEditor({ sessionUrl, userId, exerciseIndex, setIndex, onDone }: {
   const handleSave = () => {
     const weightKg = weight ? convertWeightToKg(weight, weightUnit) : undefined;
     const durationSeconds = duration ? convertDurationToSeconds(duration, durationUnit) : undefined;
-    const distanceKm = distance ? convertDistanceToKm(distance, distanceUnit) : undefined;
+    const distanceKm = distance ? convertDistanceToM(distance, distanceUnit) : undefined;
 
     if (!weightKg && !reps && !durationSeconds && !distanceKm) {
       alert('Enter at least weight, reps, duration, or distance!');
@@ -2784,7 +2901,7 @@ function SetEditor({ sessionUrl, userId, exerciseIndex, setIndex, onDone }: {
         editedSet.durationDisplayUnit = durationUnit;
       }
       if (distanceKm) {
-        editedSet.distance_km = distanceKm;
+        editedSet.distance_m = distanceKm;
         editedSet.distanceDisplayUnit = distanceUnit;
       }
       if (notes) {
@@ -3607,10 +3724,10 @@ function copyToClipboard(
 
 function formatExerciseSet(set: ExerciseSet): string {
   // Special formatting for cardio: "distance in time"
-  const isCardio = set.distance_km && set.duration_seconds && !set.weight_kg && !set.reps;
+  const isCardio = set.distance_m && set.duration_seconds && !set.weight_kg && !set.reps;
 
   if (isCardio) {
-    const displayDistance = convertKmToDisplayUnit(set.distance_km!, set.distanceDisplayUnit!);
+    const displayDistance = convertMToDisplayUnit(set.distance_m!, set.distanceDisplayUnit!);
     const distanceStr = `${displayDistance.toFixed(1)}${set.distanceDisplayUnit}`;
     const timeStr = formatDuration(set.duration_seconds!, set.durationDisplayUnit);
     return `${distanceStr} in ${timeStr}`;
@@ -3632,12 +3749,25 @@ function formatExerciseSet(set: ExerciseSet): string {
     parts.push(formatDuration(set.duration_seconds, set.durationDisplayUnit));
   }
 
-  if (set.distance_km && set.distanceDisplayUnit) {
-    const displayDistance = convertKmToDisplayUnit(set.distance_km, set.distanceDisplayUnit);
+  if (set.distance_m && set.distanceDisplayUnit) {
+    const displayDistance = convertMToDisplayUnit(set.distance_m, set.distanceDisplayUnit);
     parts.push(`${displayDistance.toFixed(1)}${set.distanceDisplayUnit}`);
   }
 
   return parts.join(' × ');
+}
+
+function formatDistance(distance_m: number, preferredUnit?: string): string {
+  if (preferredUnit && ['km', 'm', 'mi'].includes(preferredUnit)) {
+    const displayDuration = convertMetersToDisplayUnit(distance_m, preferredUnit);
+
+    // For fractional values, show with unit
+    if (displayDuration < 1) {
+      return `${displayDuration.toFixed(1)}${preferredUnit}`;
+    }
+  }
+
+  return `${distance_m.toFixed(0)}`;
 }
 
 function formatDuration(totalSeconds: number, preferredUnit?: string): string {
