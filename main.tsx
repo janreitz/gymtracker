@@ -613,8 +613,13 @@ function AnalysisView({ gymLogUrl }: {
       if (!gymLog) return;
 
       const loaded: Session[] = [];
+      const allSessionUrls = [
+        ...gymLog.completedSessions,
+        ...(gymLog.activeSessionUrl ? [gymLog.activeSessionUrl] : [])
+      ];
+
       await Promise.all(
-        gymLog.completedSessions.map(async (url) => {
+        allSessionUrls.map(async (url) => {
           try {
             const handle = await repo.find<Session>(url);
             const doc = await handle.doc();
@@ -642,7 +647,7 @@ function AnalysisView({ gymLogUrl }: {
     return () => {
       cancelled = true;
     };
-  }, [gymLog?.completedSessions, repo]);
+  }, [gymLog?.completedSessions, gymLog?.activeSessionUrl, repo]);
 
   // Auto-select first exercise when data loads
   React.useEffect(() => {
