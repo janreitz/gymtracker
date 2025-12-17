@@ -28,6 +28,8 @@ interface ExerciseSet {
   reps?: number;
   duration_seconds?: number;
   durationDisplayUnit?: string; // 's', 'm', or 'h'
+  distance_km?: number;
+  distanceDisplayUnit?: string; // 'km', 'mi', or 'm'
   notes?: string;
 }
 
@@ -1878,6 +1880,30 @@ function convertSecondsToDisplayUnit(seconds: number, unit: string): number {
   }
 }
 
+function convertDistanceToKm(value: number, unit: string): number {
+  switch (unit) {
+    case 'mi':
+      return value * 1.60934;
+    case 'm':
+      return value / 1000;
+    case 'km':
+    default:
+      return value;
+  }
+}
+
+function convertKmToDisplayUnit(km: number, unit: string): number {
+  switch (unit) {
+    case 'mi':
+      return km / 1.60934;
+    case 'm':
+      return km * 1000;
+    case 'km':
+    default:
+      return km;
+  }
+}
+
 function SessionSetup({
   gymLogUrl,
 }: {
@@ -2646,7 +2672,7 @@ function SetItem({ sessionUrl, userId, exerciseIndex, setIndex }: { sessionUrl: 
   if (!sessionDoc) return null;
 
   const set = sessionDoc.exercises[exerciseIndex].sets[setIndex];
-  const setIsEmpty = (!set.weight_kg && !set.reps && !set.duration_seconds);
+  const setIsEmpty = (!set.weight_kg && !set.reps && !set.duration_seconds && !set.distance_km);
 
   if (isEditing || setIsEmpty || (editorMode == 'session' && set.loggedBy == undefined)) {
     return (
@@ -2718,6 +2744,8 @@ function SetEditor({ sessionUrl, userId, exerciseIndex, setIndex, onDone }: {
   const [reps, setReps] = React.useState(set.reps || 0);
   const [duration, setDuration] = React.useState(set.duration_seconds ? convertSecondsToDisplayUnit(set.duration_seconds, set.durationDisplayUnit || 'm') : 0);
   const [durationUnit, setDurationUnit] = React.useState(set.durationDisplayUnit || 'm');
+  const [distance, setDistance] = React.useState(set.distance_km ? convertKmToDisplayUnit(set.distance_km, set.distanceDisplayUnit || 'km') : 0);
+  const [distanceUnit, setDistanceUnit] = React.useState(set.distanceDisplayUnit || 'km');
   const [notes, setNotes] = React.useState(set.notes || '');
   const [performedBy, setPerformedBy] = React.useState(set.performedBy || userId);
 
@@ -2725,9 +2753,10 @@ function SetEditor({ sessionUrl, userId, exerciseIndex, setIndex, onDone }: {
   const handleSave = () => {
     const weightKg = weight ? convertWeightToKg(weight, weightUnit) : undefined;
     const durationSeconds = duration ? convertDurationToSeconds(duration, durationUnit) : undefined;
+    const distanceKm = distance ? convertDistanceToKm(distance, distanceUnit) : undefined;
 
-    if (!weightKg && !reps && !durationSeconds) {
-      alert('Enter at least weight, reps, or duration!');
+    if (!weightKg && !reps && !durationSeconds && !distanceKm) {
+      alert('Enter at least weight, reps, duration, or distance!');
       return;
     }
 
@@ -2753,6 +2782,10 @@ function SetEditor({ sessionUrl, userId, exerciseIndex, setIndex, onDone }: {
       if (durationSeconds) {
         editedSet.duration_seconds = durationSeconds;
         editedSet.durationDisplayUnit = durationUnit;
+      }
+      if (distanceKm) {
+        editedSet.distance_km = distanceKm;
+        editedSet.distanceDisplayUnit = distanceUnit;
       }
       if (notes) {
         editedSet.notes = notes;
@@ -2809,6 +2842,25 @@ function SetEditor({ sessionUrl, userId, exerciseIndex, setIndex, onDone }: {
             <option value="s">s</option>
             <option value="m">m</option>
             <option value="h">h</option>
+          </select>
+        </InputGroup>
+
+        <InputGroup label="📏">
+          <input
+            type="number"
+            step="0.1"
+            className="set-input-field set-input-field--distance"
+            value={distance}
+            onChange={(e) => setDistance(parseFloat(e.target.value) || 0)}
+          />
+          <select
+            className="set-input-select"
+            value={distanceUnit}
+            onChange={(e) => setDistanceUnit(e.target.value)}
+          >
+            <option value="km">km</option>
+            <option value="mi">mi</option>
+            <option value="m">m</option>
           </select>
         </InputGroup>
       </div>
@@ -3554,6 +3606,17 @@ function copyToClipboard(
 }
 
 function formatExerciseSet(set: ExerciseSet): string {
+  // Special formatting for cardio: "distance in time"
+  const isCardio = set.distance_km && set.duration_seconds && !set.weight_kg && !set.reps;
+
+  if (isCardio) {
+    const displayDistance = convertKmToDisplayUnit(set.distance_km!, set.distanceDisplayUnit!);
+    const distanceStr = `${displayDistance.toFixed(1)}${set.distanceDisplayUnit}`;
+    const timeStr = formatDuration(set.duration_seconds!, set.durationDisplayUnit);
+    return `${distanceStr} in ${timeStr}`;
+  }
+
+  // Standard formatting: "weight × reps × duration × distance"
   const parts: string[] = [];
 
   if (set.weight_kg && set.weightDisplayUnit) {
@@ -3567,6 +3630,11 @@ function formatExerciseSet(set: ExerciseSet): string {
 
   if (set.duration_seconds) {
     parts.push(formatDuration(set.duration_seconds, set.durationDisplayUnit));
+  }
+
+  if (set.distance_km && set.distanceDisplayUnit) {
+    const displayDistance = convertKmToDisplayUnit(set.distance_km, set.distanceDisplayUnit);
+    parts.push(`${displayDistance.toFixed(1)}${set.distanceDisplayUnit}`);
   }
 
   return parts.join(' × ');

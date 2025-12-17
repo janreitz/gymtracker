@@ -145,6 +145,10 @@ input[type="text"]:read-only {
     width: 5ch;
 }
 
+.set-input-field--distance {
+    width: 5ch;
+}
+
 .set-input-field--notes {
     width: 50ch;
 }
