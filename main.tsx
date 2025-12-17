@@ -1300,9 +1300,9 @@ function CalendarHeatmap({ sessions }: { sessions: Session[] }) {
     return <div className="empty-chart">No sessions recorded</div>;
   }
 
-  // Generate all dates in range
+  // Generate all dates from first session to today
   const startDate = new Date(dates[0]);
-  const endDate = new Date(dates[dates.length - 1]);
+  const endDate = new Date();
   const allDates = [];
   const currentDate = new Date(startDate);
 
