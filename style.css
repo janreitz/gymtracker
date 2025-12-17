@@ -221,6 +221,42 @@ input[type="text"]:read-only {
     margin-top: 10px;
 }
 
+.suggested-tags-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    margin-bottom: 12px;
+}
+
+.suggested-tag {
+    font-size: 13px;
+    padding: 4px 10px;
+    height: auto;
+    min-height: 0;
+}
+
+/* Color-coded suggestion buttons */
+.suggested-tag[data-tag="cardio"] {
+    background: rgba(0, 123, 255, 0.15);
+    border-color: #007bff;
+    color: #004085;
+}
+
+.suggested-tag[data-tag="cardio"]:hover {
+    background: rgba(0, 123, 255, 0.25);
+}
+
+.suggested-tag[data-tag="strength"] {
+    background: rgba(40, 167, 69, 0.15);
+    border-color: #28a745;
+    color: #155724;
+}
+
+.suggested-tag[data-tag="strength"]:hover {
+    background: rgba(40, 167, 69, 0.25);
+}
+
 .tag {
     display: inline-flex;
     height: 1.5rem;
@@ -237,6 +273,21 @@ input[type="text"]:read-only {
     font-size: 0.rem;
     margin-right: 6px;
     font-weight: 500;
+}
+
+/* Special tag colors */
+.tag[data-tag="cardio"] {
+    background: rgba(0, 123, 255, 0.15);
+    border-color: #007bff;
+    color: #004085;
+    font-weight: 600;
+}
+
+.tag[data-tag="strength"] {
+    background: rgba(40, 167, 69, 0.15);
+    border-color: #28a745;
+    color: #155724;
+    font-weight: 600;
 }
 
 .notes-textarea {

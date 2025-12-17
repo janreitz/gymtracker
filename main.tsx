@@ -799,6 +799,20 @@ function ExerciseAnalysis({ sessions, gymLog, selectedExercise, setSelectedExerc
     );
   }
 
+  const selectedExerciseDoc = gymLog.exerciseLibrary[selectedExercise];
+  const isWeightBased = isWeightBasedExercise(selectedExerciseDoc);
+
+  if (!isWeightBased) {
+    return (
+      <CardioAnalysis
+        sessions={sessions}
+        gymLog={gymLog}
+        selectedExercise={selectedExercise}
+        setSelectedExercise={setSelectedExercise}
+      />
+    );
+  }
+
   return (
     <div className="exercise-analysis">
       <div className="exercise-selector">
@@ -875,6 +889,119 @@ function ExerciseAnalysis({ sessions, gymLog, selectedExercise, setSelectedExerc
         {activeTab === 'history' && (
           <ExerciseHistory exerciseData={exerciseData} />
         )}
+      </div>
+    </div>
+  );
+}
+
+function CardioAnalysis({ sessions, gymLog, selectedExercise, setSelectedExercise }: {
+  sessions: Session[];
+  gymLog: GymLog;
+  selectedExercise: string;
+  setSelectedExercise: (exercise: string) => void;
+}) {
+  const exerciseNames = Object.keys(gymLog.exerciseLibrary).sort((a, b) =>
+    a.localeCompare(b)
+  );
+
+  const cardioData = React.useMemo(() =>
+    getCardioExerciseData(sessions, selectedExercise),
+    [sessions, selectedExercise]
+  );
+
+  const stats = React.useMemo(() => {
+    if (cardioData.length === 0) {
+      return { totalDuration: 0, totalSessions: 0, avgDuration: 0, longestSession: 0 };
+    }
+
+    const totalDuration = cardioData.reduce((sum, d) => sum + d.totalDuration, 0);
+    const totalSessions = cardioData.length;
+    const avgDuration = totalDuration / totalSessions;
+    const longestSession = Math.max(...cardioData.map(d => d.totalDuration));
+
+    return { totalDuration, totalSessions, avgDuration, longestSession };
+  }, [cardioData]);
+
+  if (!selectedExercise) {
+    return (
+      <div className="exercise-analysis">
+        <div className="empty-state">
+          <p>Select an exercise to view analysis</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (cardioData.length === 0) {
+    return (
+      <div className="exercise-analysis">
+        <div className="exercise-selector">
+          <label>Select Exercise:</label>
+          <select
+            value={selectedExercise}
+            onChange={(e) => setSelectedExercise(e.target.value)}
+          >
+            {exerciseNames.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="empty-state">
+          <p>No duration data recorded for "{selectedExercise}" yet.</p>
+          <p>Start logging sets with duration to see cardio analysis.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="exercise-analysis">
+      <div className="exercise-selector">
+        <label>Select Exercise:</label>
+        <select
+          value={selectedExercise}
+          onChange={(e) => setSelectedExercise(e.target.value)}
+        >
+          {exerciseNames.map((name) => (
+            <option key={name} value={name}>{name}</option>
+          ))}
+        </select>
+      </div>
+
+      <div className="exercise-stats-row">
+        <div className="stat-card">
+          <span className="stat-icon">⏱️</span>
+          <div className="stat-content">
+            <div className="stat-value">{formatDuration(stats.totalDuration)}</div>
+            <div className="stat-label">Total Duration</div>
+          </div>
+        </div>
+        <div className="stat-card">
+          <span className="stat-icon">📊</span>
+          <div className="stat-content">
+            <div className="stat-value">{formatDuration(stats.avgDuration)}</div>
+            <div className="stat-label">Avg Duration</div>
+          </div>
+        </div>
+        <div className="stat-card">
+          <span className="stat-icon">🏆</span>
+          <div className="stat-content">
+            <div className="stat-value">{formatDuration(stats.longestSession)}</div>
+            <div className="stat-label">Longest Session</div>
+          </div>
+        </div>
+        <div className="stat-card">
+          <span className="stat-icon">📅</span>
+          <div className="stat-content">
+            <div className="stat-value">{stats.totalSessions}</div>
+            <div className="stat-label">Sessions</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="chart-container">
+        <CardioDurationChart cardioData={cardioData} exerciseName={selectedExercise} />
       </div>
     </div>
   );
@@ -997,6 +1124,95 @@ function getTotalSets(sessions: Session[]): number {
       return exerciseTotal + exercise.sets.length;
     }, 0);
   }, 0);
+}
+
+// Cardio analysis functions
+interface CardioDataPoint {
+  date: Date;
+  totalDuration: number; // in seconds
+  sessionCount: number;
+  allSets: ExerciseSet[];
+}
+
+// Extract cardio exercise data from sessions (total duration per session)
+function getCardioExerciseData(sessions: Session[], exerciseName: string): CardioDataPoint[] {
+  const data: CardioDataPoint[] = [];
+
+  for (const session of sessions) {
+    const exercise = session.exercises.find(e => e.name === exerciseName);
+    if (exercise && exercise.sets.length > 0) {
+      // Sum up all durations in this session for this exercise
+      const totalDuration = exercise.sets.reduce((sum, set) => {
+        return sum + (set.duration_seconds || 0);
+      }, 0);
+
+      // Only include if there's actual duration data
+      if (totalDuration > 0) {
+        data.push({
+          date: new Date(session.startedAt),
+          totalDuration,
+          sessionCount: 1,
+          allSets: exercise.sets,
+        });
+      }
+    }
+  }
+
+  return data.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+// Cardio Duration Chart Component
+function CardioDurationChart({ cardioData, exerciseName }: {
+  cardioData: CardioDataPoint[];
+  exerciseName: string;
+}) {
+  if (cardioData.length === 0) {
+    return <div className="empty-chart">No data for this exercise</div>;
+  }
+
+  const data = [{
+    x: cardioData.map(d => d.date),
+    y: cardioData.map(d => d.totalDuration / 60), // Convert to minutes for chart
+    type: 'scatter',
+    mode: 'lines+markers',
+    name: 'Duration',
+    line: {
+      color: '#10b981',
+      width: 2,
+    },
+    marker: {
+      size: 8,
+      color: '#10b981',
+    }
+  }];
+
+  const layout = {
+    title: {
+      text: `Duration Over Time - ${exerciseName}`,
+      font: { size: 16, color: '#1f2937' },
+    },
+    xaxis: {
+      title: 'Date',
+      type: 'date',
+      gridcolor: '#e5e7eb',
+    },
+    yaxis: {
+      title: 'Duration (minutes)',
+      gridcolor: '#e5e7eb',
+      rangemode: 'tozero',
+    },
+    plot_bgcolor: '#f9fafb',
+    paper_bgcolor: 'white',
+    margin: { t: 60, r: 40, b: 60, l: 60 },
+    hovermode: 'closest',
+  };
+
+  const config = {
+    responsive: true,
+    displayModeBar: false,
+  };
+
+  return <Plot data={data} layout={layout} config={config} style={{ width: '100%', height: '400px' }} />;
 }
 
 // 1RM Progress Chart Component
@@ -2753,6 +2969,7 @@ function TagsEditor({ exercise, onChange, userId }: {
   onChange: (updateFn: (doc: ExerciseDocument) => void) => void;
   userId: string;
 }) {
+  const SUGGESTED_TAGS = ['cardio', 'strength'];
   const [newTagValue, setNewTagValue] = React.useState('');
 
   const handleRemoveTag = (tagToRemove: string) => {
@@ -2780,12 +2997,22 @@ function TagsEditor({ exercise, onChange, userId }: {
     }
   };
 
+  const handleSuggestedTagClick = (tag: string) => {
+    if (!exercise.tags.includes(tag)) {
+      onChange((d: ExerciseDocument) => {
+        d.tags.push(tag);
+        d.lastEditedAt = new Date().toISOString();
+        d.lastEditedBy = userId;
+      });
+    }
+  };
+
   return (
     <div>
       {/* Existing Tags */}
       <div className="tags-container">
         {exercise.tags.map((tag) => (
-          <div key={tag} className="tag">
+          <div key={tag} className="tag" data-tag={tag}>
             <span className="tag-label">{tag}</span>
             <button
               className="btn-remove-tag"
@@ -2795,6 +3022,20 @@ function TagsEditor({ exercise, onChange, userId }: {
               x
             </button>
           </div>
+        ))}
+      </div>
+
+      {/* Suggested Tags */}
+      <div className="suggested-tags-container">
+        {SUGGESTED_TAGS.filter(tag => !exercise.tags.includes(tag)).map(tag => (
+          <button
+            key={tag}
+            className="btn-subtle btn-colors-subtle suggested-tag"
+            data-tag={tag}
+            onClick={() => handleSuggestedTagClick(tag)}
+          >
+            + {tag}
+          </button>
         ))}
       </div>
 
@@ -3390,6 +3631,23 @@ function maxBy<T>(arr: T[], fn: (item: T) => number): T | undefined {
     },
     undefined
   )?.item;
+}
+
+// Exercise type detection helpers
+function getExerciseType(exercise: ExerciseDocument): 'cardio' | 'strength' | 'mixed' | 'unknown' {
+  const hasCardio = exercise.tags.includes('cardio');
+  const hasStrength = exercise.tags.includes('strength');
+
+  if (hasCardio && hasStrength) return 'mixed';
+  if (hasCardio) return 'cardio';
+  if (hasStrength) return 'strength';
+  return 'unknown';
+}
+
+function isWeightBasedExercise(exerciseDoc: ExerciseDocument | undefined): boolean {
+  if (!exerciseDoc) return false;
+  const type = getExerciseType(exerciseDoc);
+  return type === 'strength' || type === 'unknown';
 }
 
 async function performMigrations(mainDocHandle: DocHandle<GymLog>, repo: Repo): Promise<void> {
