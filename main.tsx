@@ -1308,7 +1308,7 @@ function CalendarHeatmap({ sessions }: { sessions: Session[] }) {
 
   while (currentDate <= endDate) {
     allDates.push(currentDate.toISOString().split('T')[0]);
-    currentDate.setDate(currentDate.getDate() + 1);
+    currentDate.setUTCDate(currentDate.getUTCDate() + 1);
   }
 
   // Organize by week
