@@ -1275,26 +1275,14 @@ function VolumeChart({ exerciseData, exerciseName }: { exerciseData: ExerciseDat
   );
 }
 
-// Generate calendar data
-function getCalendarData(sessions: Session[]): Record<string, number> {
-  const dateMap: Record<string, number> = {};
-
-  for (const session of sessions) {
-    const date = new Date(session.startedAt).toISOString().split('T')[0];
-    dateMap[date] = (dateMap[date] || 0) + 1;
-  }
-
-  return dateMap;
-}
-
 // Calendar Heatmap Component
 function CalendarHeatmap({ sessions }: { sessions: Session[] }) {
   if (sessions.length === 0) {
     return <div className="empty-chart">No sessions recorded</div>;
   }
 
-  const calendarData = getCalendarData(sessions);
-  const dates = Object.keys(calendarData).sort();
+  const sessionCountByDate = countBy(sessions, (session) => new Date(session.startedAt).toISOString().split('T')[0]);
+  const dates = Object.keys(sessionCountByDate).sort();
 
   if (dates.length === 0) {
     return <div className="empty-chart">No sessions recorded</div>;
@@ -1324,8 +1312,8 @@ function CalendarHeatmap({ sessions }: { sessions: Session[] }) {
 
     weeks.push(week);
     weekdays.push(day);
-    values.push(calendarData[date] || 0);
-    hoverTexts.push(`${date}: ${calendarData[date] || 0} session(s)`);
+    values.push(sessionCountByDate[date] || 0);
+    hoverTexts.push(`${date}: ${sessionCountByDate[date] || 0} session(s)`);
   });
 
   const data = [{
@@ -3381,6 +3369,17 @@ function formatTimeAgo(date: Date): string {
 
   const diffYears = Math.floor(diffMonths / 12);
   return `${diffYears}y ago`;
+}
+
+function countBy<T, K extends string | number>(arr: T[], fn: (item: T) => K) : Record<K, number> {
+  const counts: Record<string | number, number> = {};
+
+  for (const item of arr) {
+    const key = fn(item);
+    counts[key] = (counts[key] || 0) + 1;
+  }
+
+  return counts;
 }
 
 function maxBy<T>(arr: T[], fn: (item: T) => number): T | undefined {
