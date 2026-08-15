@@ -1,0 +1,121 @@
+import { ExerciseSet } from './types';
+
+export function convertWeightToKg(value: number, unit: string): number {
+  switch (unit) {
+    case 'lb':
+      return value / 2.20462;
+    case 'kg':
+    default:
+      return value;
+  }
+}
+
+export function convertDurationToSeconds(value: number, unit: string): number {
+  switch (unit) {
+    case 'h':
+      return value * 3600;
+    case 'm':
+      return value * 60;
+    case 's':
+    default:
+      return value;
+  }
+}
+
+export function convertKgToDisplayUnit(kg: number, unit: string): number {
+  switch (unit) {
+    case 'lb':
+      return kg * 2.20462;
+    case 'kg':
+    default:
+      return kg;
+  }
+}
+
+export function convertSecondsToDisplayUnit(seconds: number, unit: string): number {
+  switch (unit) {
+    case 'h':
+      return seconds / 3600;
+    case 'm':
+      return seconds / 60;
+    case 's':
+    default:
+      return seconds;
+  }
+}
+
+export function formatExerciseSet(set: ExerciseSet): string {
+  const parts: string[] = [];
+
+  if (set.weightKg && set.weightDisplayUnit) {
+    const displayWeight = convertKgToDisplayUnit(set.weightKg, set.weightDisplayUnit);
+    parts.push(`${displayWeight.toFixed(1)}${set.weightDisplayUnit}`);
+  }
+
+  if (set.reps) {
+    parts.push(`${set.reps} reps`);
+  }
+
+  if (set.durationSeconds) {
+    parts.push(formatDuration(set.durationSeconds, set.durationDisplayUnit));
+  }
+
+  return parts.join(' × ');
+}
+
+export function formatPlannedSet(set: ExerciseSet): string {
+  const parts: string[] = [];
+
+  if (set.weightKg !== undefined) {
+    parts.push(`${set.weightKg}kg`);
+  }
+  if (set.reps !== undefined) {
+    parts.push(`${set.reps} reps`);
+  }
+  if (set.durationSeconds !== undefined) {
+    const minutes = Math.floor(set.durationSeconds / 60);
+    const seconds = set.durationSeconds % 60;
+    if (minutes > 0) {
+      parts.push(`${minutes}m${seconds > 0 ? ` ${seconds}s` : ''}`);
+    } else {
+      parts.push(`${seconds}s`);
+    }
+  }
+  return parts.length > 0 ? parts.join(' × ') : 'No target specified';
+}
+
+export function formatDuration(totalSeconds: number, preferredUnit?: string): string {
+  if (preferredUnit && ['s', 'm', 'h'].includes(preferredUnit)) {
+    const displayDuration = convertSecondsToDisplayUnit(totalSeconds, preferredUnit);
+    if (displayDuration < 1) {
+      return `${displayDuration.toFixed(1)}${preferredUnit}`;
+    }
+  }
+
+  const date = new Date(totalSeconds * 1000);
+  if (totalSeconds >= 3600) {
+    return date.toISOString().slice(11, 19); // HH:MM:SS
+  }
+  return date.toISOString().slice(14, 19); // MM:SS
+}
+
+export function formatTimeAgo(date: Date): string {
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffSeconds = Math.floor(diffMs / 1000);
+  const diffMinutes = Math.floor(diffSeconds / 60);
+  const diffHours = Math.floor(diffMinutes / 60);
+  const diffDays = Math.floor(diffHours / 24);
+  const diffWeeks = Math.floor(diffDays / 7);
+  const diffMonths = Math.floor(diffDays / 30);
+
+  if (diffSeconds < 60) return 'just now';
+  if (diffMinutes < 60) return `${diffMinutes}m ago`;
+  if (diffHours < 24) return `${diffHours}h ago`;
+  if (diffDays < 7) return `${diffDays}d ago`;
+  if (diffWeeks < 4) return `${diffWeeks}w ago`;
+  if (diffMonths < 12) return `${diffMonths}mo ago`;
+
+  const diffYears = Math.floor(diffMonths / 12);
+  return `${diffYears}y ago`;
+}

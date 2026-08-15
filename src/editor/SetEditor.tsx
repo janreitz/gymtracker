@@ -1,0 +1,144 @@
+import * as React from 'react';
+import { CollaboratorResource, ExerciseSet, WorkoutSession } from '../types';
+import { useAuth } from '../auth/AuthContext';
+import { useDeleteSet, useUpdateSet } from '../api/hooks';
+import { useEditorMode } from './EditorModeContext';
+import { InputGroup } from './InputGroup';
+import {
+  convertDurationToSeconds,
+  convertKgToDisplayUnit,
+  convertSecondsToDisplayUnit,
+  convertWeightToKg,
+} from '../format';
+
+export function SetEditor({
+  parent,
+  session,
+  set,
+  onDone,
+}: {
+  parent: CollaboratorResource;
+  session: WorkoutSession | null;
+  set: ExerciseSet;
+  onDone?: () => void;
+}) {
+  const editorMode = useEditorMode();
+  const { user } = useAuth();
+  const updateSet = useUpdateSet(parent);
+  const deleteSet = useDeleteSet(parent);
+
+  const [weight, setWeight] = React.useState(set.weightKg ? convertKgToDisplayUnit(set.weightKg, set.weightDisplayUnit || 'kg') : 0);
+  const [weightUnit, setWeightUnit] = React.useState(set.weightDisplayUnit || 'kg');
+  const [reps, setReps] = React.useState(set.reps || 0);
+  const [duration, setDuration] = React.useState(
+    set.durationSeconds ? convertSecondsToDisplayUnit(set.durationSeconds, set.durationDisplayUnit || 'm') : 0
+  );
+  const [durationUnit, setDurationUnit] = React.useState(set.durationDisplayUnit || 'm');
+  const [notes, setNotes] = React.useState(set.notes || '');
+  const [performedBy, setPerformedBy] = React.useState(set.performedBy || user?.id || '');
+
+  const handleSave = () => {
+    const weightKg = weight ? convertWeightToKg(weight, weightUnit) : undefined;
+    const durationSeconds = duration ? convertDurationToSeconds(duration, durationUnit) : undefined;
+
+    if (!weightKg && !reps && !durationSeconds) {
+      alert('Enter at least weight, reps, or duration!');
+      return;
+    }
+
+    updateSet.mutate({
+      setId: set.id,
+      patch: {
+        ...(editorMode === 'session'
+          ? { performedBy, loggedAt: set.loggedAt || new Date().toISOString() }
+          : {}),
+        weightKg,
+        weightDisplayUnit: weightKg ? weightUnit : undefined,
+        reps: reps || undefined,
+        durationSeconds,
+        durationDisplayUnit: durationSeconds ? durationUnit : undefined,
+        notes: notes || undefined,
+      },
+    });
+
+    onDone?.();
+  };
+
+  const performers = session ? [{ id: session.ownerId, name: 'Owner' }, ...session.collaborators.map((c) => ({ id: c.userId, name: c.displayName }))] : [];
+
+  return (
+    <div className="container">
+      <div className="set-input-row">
+        <InputGroup label="🏋️">
+          <input
+            type="number"
+            step="0.5"
+            className="set-input-field set-input-field--weight"
+            value={weight}
+            onChange={(e) => setWeight(parseFloat(e.target.value) || 0)}
+          />
+          <select className="set-input-select" value={weightUnit} onChange={(e) => setWeightUnit(e.target.value)}>
+            <option value="kg">kg</option>
+            <option value="lb">lb</option>
+          </select>
+        </InputGroup>
+
+        <InputGroup label=" x ">
+          <input
+            type="number"
+            className="set-input-field set-input-field--reps"
+            value={reps}
+            onChange={(e) => setReps(parseInt(e.target.value) || 0)}
+          />
+        </InputGroup>
+
+        <InputGroup label="⏱️">
+          <input
+            type="number"
+            className="set-input-field set-input-field--duration"
+            value={duration}
+            onChange={(e) => setDuration(parseFloat(e.target.value) || 0)}
+          />
+          <select className="set-input-select" value={durationUnit} onChange={(e) => setDurationUnit(e.target.value)}>
+            <option value="s">s</option>
+            <option value="m">m</option>
+            <option value="h">h</option>
+          </select>
+        </InputGroup>
+      </div>
+
+      <div className="set-input-row">
+        <InputGroup label="📝">
+          <input
+            type="text"
+            className="set-input-field set-input-field--notes"
+            placeholder="Optional notes..."
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        </InputGroup>
+      </div>
+
+      {editorMode === 'session' && performers.length > 1 && (
+        <InputGroup label="Performed by:">
+          <select className="set-input-select" value={performedBy} onChange={(e) => setPerformedBy(e.target.value)}>
+            {performers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </InputGroup>
+      )}
+
+      <div className="compact-button-row">
+        <button className="compact-btn ok-btn" onClick={handleSave}>
+          ✓
+        </button>
+        <button className="compact-btn close-btn" title="Remove set" onClick={() => deleteSet.mutate(set.id)}>
+          ✘
+        </button>
+      </div>
+    </div>
+  );
+}

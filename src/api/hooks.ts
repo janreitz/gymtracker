@@ -1,0 +1,336 @@
+// React Query hooks - the replacement for useDocument/repo.find/repo.create.
+// Reads are useQuery; writes are useMutation. The hot editing paths
+// (updateSet, in particular) patch the cache optimistically in onMutate so
+// editing a set still feels instant instead of waiting on a round trip -
+// see DESIGN.md "Frontend changes".
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiClient } from './index';
+import {
+  RegisterInput,
+  LoginInput,
+  ExerciseInput,
+  CreateSessionInput,
+  UpdateSessionInput,
+  CreateSetInput,
+  UpdateSetInput,
+  AddCollaboratorInput,
+} from './client';
+import {
+  Uuid,
+  Exercise,
+  WorkoutSession,
+  SessionTemplate,
+  CollaboratorRole,
+  CollaboratorResource,
+} from '../types';
+
+export const queryKeys = {
+  me: ['me'] as const,
+  exercises: ['exercises'] as const,
+  sessionTemplates: ['sessionTemplates'] as const,
+  sessionTemplate: (id: Uuid) => ['sessionTemplates', id] as const,
+  sessions: ['sessions'] as const,
+  session: (id: Uuid) => ['sessions', id] as const,
+  collaborators: (resource: CollaboratorResource) => ['collaborators', resource.type, resource.id] as const,
+};
+
+// --- auth ---
+
+export function useMe() {
+  return useQuery({ queryKey: queryKeys.me, queryFn: () => apiClient.me() });
+}
+
+export function useLogin() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: LoginInput) => apiClient.login(input),
+    onSuccess: (user) => queryClient.setQueryData(queryKeys.me, user),
+  });
+}
+
+export function useRegister() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: RegisterInput) => apiClient.register(input),
+    onSuccess: (user) => queryClient.setQueryData(queryKeys.me, user),
+  });
+}
+
+export function useLogout() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiClient.logout(),
+    onSuccess: () => {
+      queryClient.setQueryData(queryKeys.me, null);
+      queryClient.clear();
+    },
+  });
+}
+
+// --- exercise library ---
+
+export function useExercises() {
+  return useQuery({ queryKey: queryKeys.exercises, queryFn: () => apiClient.listExercises() });
+}
+
+export function useCreateExercise() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ExerciseInput) => apiClient.createExercise(input),
+    onSuccess: (exercise) => {
+      queryClient.setQueryData<Exercise[]>(queryKeys.exercises, (prev) => [...(prev ?? []), exercise]);
+    },
+  });
+}
+
+export function useUpdateExercise() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: Uuid; patch: Partial<ExerciseInput> }) => apiClient.updateExercise(id, patch),
+    onSuccess: (exercise) => {
+      queryClient.setQueryData<Exercise[]>(queryKeys.exercises, (prev) =>
+        (prev ?? []).map((e) => (e.id === exercise.id ? exercise : e))
+      );
+    },
+  });
+}
+
+export function useDeleteExercise() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: Uuid) => apiClient.deleteExercise(id),
+    onSuccess: (_void, id) => {
+      queryClient.setQueryData<Exercise[]>(queryKeys.exercises, (prev) => (prev ?? []).filter((e) => e.id !== id));
+    },
+  });
+}
+
+// --- session templates ---
+
+export function useSessionTemplates() {
+  return useQuery({ queryKey: queryKeys.sessionTemplates, queryFn: () => apiClient.listSessionTemplates() });
+}
+
+export function useSessionTemplate(id: Uuid | undefined) {
+  return useQuery({
+    queryKey: queryKeys.sessionTemplate(id ?? ''),
+    queryFn: () => apiClient.getSessionTemplate(id as Uuid),
+    enabled: id !== undefined,
+  });
+}
+
+export function useCreateSessionTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { name: string }) => apiClient.createSessionTemplate(input),
+    onSuccess: (template) => {
+      queryClient.setQueryData(queryKeys.sessionTemplate(template.id), template);
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessionTemplates });
+    },
+  });
+}
+
+export function useUpdateSessionTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: Uuid; patch: Partial<{ name: string }> }) =>
+      apiClient.updateSessionTemplate(id, patch),
+    onSuccess: (template) => {
+      queryClient.setQueryData(queryKeys.sessionTemplate(template.id), template);
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessionTemplates });
+    },
+  });
+}
+
+export function useDeleteSessionTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: Uuid) => apiClient.deleteSessionTemplate(id),
+    onSuccess: (_void, id) => {
+      queryClient.removeQueries({ queryKey: queryKeys.sessionTemplate(id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessionTemplates });
+    },
+  });
+}
+
+// --- sessions ---
+
+export function useSessions() {
+  return useQuery({ queryKey: queryKeys.sessions, queryFn: () => apiClient.listSessions() });
+}
+
+export function useSession(id: Uuid | undefined) {
+  return useQuery({
+    queryKey: queryKeys.session(id ?? ''),
+    queryFn: () => apiClient.getSession(id as Uuid),
+    enabled: id !== undefined,
+  });
+}
+
+export function useCreateSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateSessionInput) => apiClient.createSession(input),
+    onSuccess: (session) => {
+      queryClient.setQueryData(queryKeys.session(session.id), session);
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+    },
+  });
+}
+
+export function useUpdateSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: Uuid; patch: UpdateSessionInput }) => apiClient.updateSession(id, patch),
+    onSuccess: (session) => {
+      queryClient.setQueryData(queryKeys.session(session.id), session);
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+    },
+  });
+}
+
+export function useCompleteSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: Uuid) => apiClient.completeSession(id),
+    onSuccess: (session) => {
+      queryClient.setQueryData(queryKeys.session(session.id), session);
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+    },
+  });
+}
+
+export function useDeleteSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: Uuid) => apiClient.deleteSession(id),
+    onSuccess: (_void, id) => {
+      queryClient.removeQueries({ queryKey: queryKeys.session(id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+    },
+  });
+}
+
+// --- logged exercises ---
+
+export function useAddLoggedExercise() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ parent, exerciseId }: { parent: CollaboratorResource; exerciseId: Uuid }) =>
+      apiClient.addLoggedExercise(parent, exerciseId),
+    onSuccess: (_loggedExercise, { parent }) => {
+      invalidateParent(queryClient, parent);
+    },
+  });
+}
+
+export function useRemoveLoggedExercise() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ loggedExerciseId }: { loggedExerciseId: Uuid; parent: CollaboratorResource }) =>
+      apiClient.removeLoggedExercise(loggedExerciseId),
+    onSuccess: (_void, { parent }) => {
+      invalidateParent(queryClient, parent);
+    },
+  });
+}
+
+function invalidateParent(queryClient: ReturnType<typeof useQueryClient>, parent: CollaboratorResource) {
+  if (parent.type === 'session') {
+    queryClient.invalidateQueries({ queryKey: queryKeys.session(parent.id) });
+  } else {
+    queryClient.invalidateQueries({ queryKey: queryKeys.sessionTemplate(parent.id) });
+  }
+}
+
+// --- sets ---
+//
+// Optimistic updates live here because sets are the highest-frequency edit
+// in the app (every rep/weight change). Callers pass the owning session or
+// template id so we know which cache entry to patch.
+
+function patchSetInParent<T extends WorkoutSession | SessionTemplate>(
+  parent: T,
+  setId: Uuid,
+  patch: Partial<UpdateSetInput>
+): T {
+  return {
+    ...parent,
+    exercises: parent.exercises.map((le) => ({
+      ...le,
+      sets: le.sets.map((s) => (s.id === setId ? { ...s, ...patch } : s)),
+    })),
+  };
+}
+
+export function useUpdateSet(parent: CollaboratorResource) {
+  const queryClient = useQueryClient();
+  const queryKey = parent.type === 'session' ? queryKeys.session(parent.id) : queryKeys.sessionTemplate(parent.id);
+
+  return useMutation({
+    mutationFn: ({ setId, patch }: { setId: Uuid; patch: UpdateSetInput }) => apiClient.updateSet(setId, patch),
+    onMutate: async ({ setId, patch }) => {
+      await queryClient.cancelQueries({ queryKey });
+      const previous = queryClient.getQueryData<WorkoutSession | SessionTemplate>(queryKey);
+      if (previous) {
+        queryClient.setQueryData(queryKey, patchSetInParent(previous, setId, patch));
+      }
+      return { previous };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) queryClient.setQueryData(queryKey, context.previous);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey });
+    },
+  });
+}
+
+export function useAddSet(parent: CollaboratorResource) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ loggedExerciseId, input }: { loggedExerciseId: Uuid; input: CreateSetInput }) =>
+      apiClient.addSet(loggedExerciseId, input),
+    onSuccess: () => invalidateParent(queryClient, parent),
+  });
+}
+
+export function useDeleteSet(parent: CollaboratorResource) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (setId: Uuid) => apiClient.deleteSet(setId),
+    onSuccess: () => invalidateParent(queryClient, parent),
+  });
+}
+
+// --- collaborators ---
+
+export function useCollaborators(resource: CollaboratorResource) {
+  return useQuery({ queryKey: queryKeys.collaborators(resource), queryFn: () => apiClient.listCollaborators(resource) });
+}
+
+export function useAddCollaborator(resource: CollaboratorResource) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: AddCollaboratorInput) => apiClient.addCollaborator(resource, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.collaborators(resource) }),
+  });
+}
+
+export function useUpdateCollaboratorRole(resource: CollaboratorResource) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, role }: { userId: Uuid; role: CollaboratorRole }) =>
+      apiClient.updateCollaboratorRole(resource, userId, role),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.collaborators(resource) }),
+  });
+}
+
+export function useRemoveCollaborator(resource: CollaboratorResource) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: Uuid) => apiClient.removeCollaborator(resource, userId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.collaborators(resource) }),
+  });
+}

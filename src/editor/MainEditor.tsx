@@ -1,0 +1,101 @@
+import * as React from 'react';
+import { CollaboratorResource, SessionTemplate, Uuid, WorkoutSession } from '../types';
+import {
+  useAddLoggedExercise,
+  useAddSet,
+  useCompleteSession,
+  useCreateExercise,
+  useExercises,
+  useSession,
+  useSessionTemplate,
+  useSessions,
+  useUpdateSessionTemplate,
+} from '../api/hooks';
+import { EditorModeProvider } from './EditorModeContext';
+import { ExerciseEditor } from './ExerciseEditor';
+import { ExerciseNameInput } from '../components/exercise-library/ExerciseNameInput';
+import { getOrCreateExerciseId } from '../components/exercise-library/exerciseHelpers';
+import { findMostRecentSets } from './prefill';
+
+export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template'; id: Uuid; onDone: () => void }) {
+  const sessionQuery = useSession(kind === 'session' ? id : undefined);
+  const templateQuery = useSessionTemplate(kind === 'template' ? id : undefined);
+  const { data: exercises } = useExercises();
+  const { data: allSessions } = useSessions();
+  const createExercise = useCreateExercise();
+  const addLoggedExercise = useAddLoggedExercise();
+  const parent: CollaboratorResource = { type: kind, id };
+  const addSet = useAddSet(parent);
+  const updateTemplate = useUpdateSessionTemplate();
+  const completeSession = useCompleteSession();
+  const exerciseNameRef = React.useRef<HTMLInputElement>(null);
+
+  const doc = kind === 'session' ? sessionQuery.data : templateQuery.data;
+  if (!doc || !exercises) return null;
+
+  const session: WorkoutSession | null = kind === 'session' ? (doc as WorkoutSession) : null;
+  const template: SessionTemplate | null = kind === 'template' ? (doc as SessionTemplate) : null;
+
+  const handleAddExercise = async () => {
+    const name = exerciseNameRef.current?.value.trim();
+    if (!name) {
+      alert('Exercise name cannot be empty.');
+      return;
+    }
+    exerciseNameRef.current!.value = '';
+
+    const exerciseId = await getOrCreateExerciseId(name, exercises, (input) => createExercise.mutateAsync(input));
+    if (!exerciseId) return;
+
+    const loggedExercise = await addLoggedExercise.mutateAsync({ parent, exerciseId });
+
+    const priorSets = findMostRecentSets(allSessions ?? [], exerciseId, id);
+    if (priorSets.length > 0) {
+      for (const input of priorSets) {
+        await addSet.mutateAsync({ loggedExerciseId: loggedExercise.id, input });
+      }
+    } else {
+      await addSet.mutateAsync({ loggedExerciseId: loggedExercise.id, input: {} });
+    }
+  };
+
+  const handleDone = async () => {
+    if (kind === 'session' && session && session.completedAt === null) {
+      await completeSession.mutateAsync(id);
+    }
+    onDone();
+  };
+
+  return (
+    <EditorModeProvider value={kind}>
+      <div>
+        <div className="form-row">
+          {template && (
+            <input
+              type="text"
+              id="template-name-input"
+              defaultValue={template.name}
+              placeholder="Push Day"
+              onBlur={(e) => updateTemplate.mutate({ id, patch: { name: e.target.value } })}
+            />
+          )}
+        </div>
+
+        <div id="template-exercises-builder">
+          {doc.exercises.map((le) => (
+            <ExerciseEditor key={le.id} parent={parent} loggedExercise={le} session={session} />
+          ))}
+        </div>
+
+        <div className="form-row">
+          <ExerciseNameInput ref={exerciseNameRef} />
+          <button onClick={handleAddExercise}>Add Exercise</button>
+        </div>
+
+        <button className="ok-btn" onClick={handleDone}>
+          Done
+        </button>
+      </div>
+    </EditorModeProvider>
+  );
+}
