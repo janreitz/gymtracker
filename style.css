@@ -1331,3 +1331,383 @@ button:focus-visible {
         left: auto;
     }
 }
+
+/* ============================================================
+   Dashboard (Telemetry) - ported from the "Telemetry Mobile" design
+   artifact. New, flatter panel language sitting alongside the older
+   .container/.content-details system rather than replacing it -
+   Analysis and the session/template editors still use that one until
+   their own restyle passes.
+   ============================================================ */
+
+.dashboard-view {
+    max-width: 640px;
+    margin: 0 auto;
+    gap: 14px;
+}
+
+.panel {
+    background: var(--bg2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px;
+}
+
+.panel-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.panel-subtitle {
+    margin: 2px 0 6px;
+    font-size: 1rem;
+    font-weight: 800;
+}
+
+.ch {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: var(--ink-faint);
+    border: 1px solid var(--line-strong);
+    border-radius: 3px;
+    padding: 1px 5px;
+}
+
+.btn-block {
+    width: 100%;
+    margin: 10px 0 0;
+}
+
+/* ---- in-progress session card ---- */
+.status-pill-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.status-pill {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 4px;
+    color: var(--ink-on-accent);
+    background: var(--amber);
+}
+
+.elapsed-time {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8rem;
+    color: var(--ink-dim);
+}
+
+.ex-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-top: 1px solid var(--line);
+    font-size: 0.85rem;
+}
+
+.ex-row:first-of-type {
+    border-top: none;
+}
+
+.ex-detail {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8rem;
+    color: var(--ink-dim);
+}
+
+/* ---- stats grid ---- */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+}
+
+@media (min-width: 640px) {
+    .stats-grid {
+        grid-template-columns: repeat(4, 1fr);
+    }
+}
+
+.stat {
+    background: var(--bg2);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 12px 14px 10px;
+}
+
+.stat--pending {
+    border-style: dashed;
+    opacity: 0.75;
+}
+
+.stat--pending .stat-value {
+    color: var(--ink-faint);
+}
+
+.stat-value small {
+    font-size: 0.6em;
+    color: var(--ink-dim);
+    font-weight: 700;
+    margin-left: 1px;
+}
+
+/* ---- PR callout ---- */
+.pr-card {
+    border-color: color-mix(in srgb, var(--amber) 40%, var(--line));
+    background: linear-gradient(180deg, color-mix(in srgb, var(--amber) 7%, var(--bg2)), var(--bg2));
+}
+
+.pr-card[role="button"] {
+    cursor: pointer;
+}
+
+.pr-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 9px;
+}
+
+.pr-icon {
+    width: 14px;
+    height: 14px;
+    color: var(--amber);
+    flex: none;
+}
+
+.pr-label {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    color: var(--amber);
+}
+
+.pr-head .chev {
+    margin-left: auto;
+}
+
+.chev {
+    color: var(--ink-faint);
+}
+
+.pr-body {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.pr-exercise {
+    font-weight: 800;
+    font-size: 0.92rem;
+}
+
+.pr-value {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    font-size: 1.25rem;
+    color: var(--amber);
+    flex: none;
+}
+
+.pr-value small {
+    font-size: 0.55em;
+    color: var(--ink-dim);
+    font-weight: 700;
+    margin-left: 3px;
+}
+
+.pr-meta {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--ink-faint);
+    margin-top: 7px;
+}
+
+/* ---- activity heatmap ---- */
+.heatmap-wrap {
+    display: flex;
+    gap: 6px;
+}
+
+.heatmap-daylabels {
+    display: grid;
+    grid-template-rows: repeat(7, 11px);
+    gap: 2.5px;
+    margin-top: calc(0.58rem * 1.2 + 4px);
+    /* lines up with .heatmap-columns, below the month-label row */
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 0.55rem;
+    color: var(--ink-faint);
+    text-align: center;
+}
+
+.heatmap-scroll {
+    overflow-x: auto;
+}
+
+.heatmap-monthlabels {
+    display: flex;
+    gap: 2.5px;
+    margin-bottom: 4px;
+    font-family: var(--font-mono);
+    font-size: 0.58rem;
+    color: var(--ink-faint);
+    white-space: nowrap;
+}
+
+.heatmap-monthlabels span {
+    width: 11px;
+    overflow: visible;
+}
+
+.heatmap-columns {
+    display: flex;
+    gap: 2.5px;
+    width: max-content;
+}
+
+.heatmap-week {
+    display: grid;
+    grid-template-rows: repeat(7, 1fr);
+    gap: 2.5px;
+}
+
+.heatmap-cell {
+    width: 11px;
+    height: 11px;
+    border-radius: 2px;
+    background: var(--amber);
+}
+
+.heatmap-cell[data-level="0"] {
+    opacity: 0.08;
+}
+
+.heatmap-cell[data-level="3"] {
+    opacity: 0.7;
+}
+
+.heatmap-cell[data-level="4"] {
+    opacity: 1;
+}
+
+/* ---- recent sessions ---- */
+.recent-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.recent-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 1px;
+    border-top: 1px solid var(--line);
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.recent-list li:first-child {
+    border-top: none;
+}
+
+.recent-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.recent-date {
+    font-weight: 700;
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+}
+
+.recent-meta {
+    font-size: 0.72rem;
+    color: var(--ink-dim);
+}
+
+.empty-state-text {
+    color: var(--ink-faint);
+    font-size: 0.85rem;
+}
+
+/* ---- start session control ---- */
+.start-cta-label {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin: 0 0 8px;
+}
+
+.start-template-picker {
+    margin-top: 10px;
+}
+
+.start-template-picker summary {
+    cursor: pointer;
+    font-size: 0.8rem;
+    color: var(--ink-dim);
+    list-style: none;
+}
+
+.start-template-picker summary::-webkit-details-marker {
+    display: none;
+}
+
+.start-template-picker summary::before {
+    content: '▸ ';
+}
+
+.start-template-picker[open] summary::before {
+    content: '▾ ';
+}
+
+.start-template-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.start-template-row {
+    width: 100%;
+    text-align: left;
+    background: var(--bg1);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.84rem;
+    min-height: unset;
+    margin: 0;
+}
+
+.start-template-row:hover {
+    border-color: var(--amber);
+    background: var(--bg1);
+}

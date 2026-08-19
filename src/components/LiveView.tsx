@@ -5,10 +5,9 @@ import { ActiveSessionHeader } from '../editor/ActiveSessionHeader';
 
 // The Live tab: shows whichever session App.tsx points it at (explicitly
 // picked from Dashboard's session list, or from starting a new one), falling
-// back to the in-progress session if there is one. Replaces the old app's
-// habit of auto-redirecting the whole main view into whatever session was
-// active - Dashboard now stays put, and "continue"/"start" explicitly
-// switches over to this tab instead.
+// back to the in-progress session if there is one. Starting a session lives
+// entirely on Dashboard (see StartSessionControl.tsx) - this view only ever
+// shows a session already in progress, never its own start flow.
 export function LiveView({
   session_id: overrideSessionId,
   onSessionChange,
@@ -25,8 +24,8 @@ export function LiveView({
   if (!session_id) {
     return (
       <div className="container empty-state">
-        <p>No active session right now.</p>
-        <p>Start one from the Dashboard tab, or from a template.</p>
+        <p>No session in progress.</p>
+        <p>Start one from the Dashboard tab.</p>
       </div>
     );
   }

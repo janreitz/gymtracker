@@ -4,7 +4,7 @@ import { Uuid } from './types';
 import { useAuth } from './auth/AuthContext';
 import { AuthScreen } from './auth/AuthScreen';
 import { Shell } from './components/Shell';
-import { AppContent } from './components/AppContent';
+import { Dashboard } from './components/Dashboard';
 import { LiveView } from './components/LiveView';
 import { MoreView } from './components/MoreView';
 import { BottomTabBar } from './components/BottomTabBar';
@@ -31,10 +31,10 @@ export function App() {
   return (
     <div id="main-menu-div" className="column-layout" style={{ display: 'flex' }}>
       <Shell view={view} setView={setView} />
-      {view === 'dashboard' && <AppContent onGoLive={goLive} />}
+      {view === 'dashboard' && <Dashboard onGoLive={goLive} onGoToAnalysis={() => setView('analysis')} />}
       {view === 'live' && <LiveView session_id={liveSessionId} onSessionChange={setLiveSessionId} />}
       {view === 'analysis' && <AnalysisView />}
-      {view === 'more' && <MoreView />}
+      {view === 'more' && <MoreView onGoLive={goLive} />}
       <BottomTabBar view={view} setView={setView} />
     </div>
   );
