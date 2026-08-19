@@ -9,83 +9,83 @@ export type Uuid = string;
 export interface User {
   id: Uuid;
   email: string;
-  displayName: string;
-  createdAt: string;
+  display_name: string;
+  created_at: string;
 }
 
 export type CollaboratorRole = 'viewer' | 'editor';
 
 export interface Collaborator {
-  userId: Uuid;
-  displayName: string;
+  user_id: Uuid;
+  display_name: string;
   role: CollaboratorRole;
-  invitedAt: string;
+  invited_at: string;
 }
 
 // Library entry - replaces the old embedded `ExerciseDocument`.
 export interface Exercise {
   id: Uuid;
-  ownerId: Uuid;
+  owner_id: Uuid;
   name: string;
   aliases: string[];
   notes: string;
   tags: string[];
-  createdAt: string;
-  createdBy: Uuid;
-  lastEditedAt: string;
-  lastEditedBy: Uuid;
+  created_at: string;
+  created_by: Uuid;
+  last_edited_at: string;
+  last_edited_by: Uuid;
 }
 
 export interface ExerciseSet {
   id: Uuid;
-  loggedExerciseId: Uuid;
+  logged_exercise_id: Uuid;
   position: number;
-  loggedAt?: string;
-  loggedBy?: Uuid;
-  performedBy?: Uuid;
-  weightKg?: number;
-  weightDisplayUnit?: string; // 'kg' or 'lb'
+  logged_at?: string;
+  logged_by?: Uuid;
+  performed_by?: Uuid;
+  weight_kg?: number;
+  weight_display_unit?: string; // 'kg' or 'lb'
   reps?: number;
-  durationSeconds?: number;
-  durationDisplayUnit?: string; // 's', 'm', or 'h'
+  duration_seconds?: number;
+  duration_display_unit?: string; // 's', 'm', or 'h'
   notes?: string;
 }
 
-// A row in a session/template's exercise list. `exerciseId` points at the
+// A row in a session/template's exercise list. `exercise_id` points at the
 // library entry (name/aliases/tags/notes); `sets` is the logged data for
 // this particular occurrence, nested here for API-response convenience
 // (not a literal DB column - see `logged_exercises`/`logged_sets` in
 // DESIGN.md).
 export interface LoggedExercise {
   id: Uuid;
-  sessionId: Uuid | null;
-  templateId: Uuid | null;
-  exerciseId: Uuid;
+  session_id: Uuid | null;
+  template_id: Uuid | null;
+  exercise_id: Uuid;
   position: number;
   sets: ExerciseSet[];
 }
 
 export interface WorkoutSession {
   id: Uuid;
-  ownerId: Uuid;
-  templateId: Uuid | null;
-  startedAt: string;
-  completedAt: string | null;
-  createdBy: Uuid;
-  lastEditedAt: string;
-  lastEditedBy: Uuid;
+  owner_id: Uuid;
+  template_id: Uuid | null;
+  started_at: string;
+  completed_at: string | null;
+  created_by: Uuid;
+  last_edited_at: string;
+  last_edited_by: Uuid;
   exercises: LoggedExercise[];
   collaborators: Collaborator[];
 }
 
 export interface SessionTemplate {
   id: Uuid;
-  ownerId: Uuid;
+  owner_id: Uuid;
   name: string;
-  createdAt: string;
-  createdBy: Uuid;
-  lastEditedAt: string;
-  lastEditedBy: Uuid;
+  created_at: string;
+  created_by: Uuid;
+  last_edited_at: string;
+  last_edited_by: Uuid;
   exercises: LoggedExercise[];
   collaborators: Collaborator[];
 }

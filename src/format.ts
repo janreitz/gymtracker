@@ -47,17 +47,17 @@ export function convertSecondsToDisplayUnit(seconds: number, unit: string): numb
 export function formatExerciseSet(set: ExerciseSet): string {
   const parts: string[] = [];
 
-  if (set.weightKg && set.weightDisplayUnit) {
-    const displayWeight = convertKgToDisplayUnit(set.weightKg, set.weightDisplayUnit);
-    parts.push(`${displayWeight.toFixed(1)}${set.weightDisplayUnit}`);
+  if (set.weight_kg && set.weight_display_unit) {
+    const displayWeight = convertKgToDisplayUnit(set.weight_kg, set.weight_display_unit);
+    parts.push(`${displayWeight.toFixed(1)}${set.weight_display_unit}`);
   }
 
   if (set.reps) {
     parts.push(`${set.reps} reps`);
   }
 
-  if (set.durationSeconds) {
-    parts.push(formatDuration(set.durationSeconds, set.durationDisplayUnit));
+  if (set.duration_seconds) {
+    parts.push(formatDuration(set.duration_seconds, set.duration_display_unit));
   }
 
   return parts.join(' × ');
@@ -66,15 +66,15 @@ export function formatExerciseSet(set: ExerciseSet): string {
 export function formatPlannedSet(set: ExerciseSet): string {
   const parts: string[] = [];
 
-  if (set.weightKg !== undefined) {
-    parts.push(`${set.weightKg}kg`);
+  if (set.weight_kg !== undefined) {
+    parts.push(`${set.weight_kg}kg`);
   }
   if (set.reps !== undefined) {
     parts.push(`${set.reps} reps`);
   }
-  if (set.durationSeconds !== undefined) {
-    const minutes = Math.floor(set.durationSeconds / 60);
-    const seconds = set.durationSeconds % 60;
+  if (set.duration_seconds !== undefined) {
+    const minutes = Math.floor(set.duration_seconds / 60);
+    const seconds = set.duration_seconds % 60;
     if (minutes > 0) {
       parts.push(`${minutes}m${seconds > 0 ? ` ${seconds}s` : ''}`);
     } else {

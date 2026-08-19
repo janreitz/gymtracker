@@ -34,17 +34,17 @@ export function CollaboratorsPanel({ resource }: { resource: CollaboratorResourc
       {isOpen && (
         <div className="content-list">
           {(collaborators ?? []).map((c) => (
-            <div key={c.userId} className="list-item list-item--compact">
-              <span className="item-title-text">{c.displayName}</span>
+            <div key={c.user_id} className="list-item list-item--compact">
+              <span className="item-title-text">{c.display_name}</span>
               <select
                 className="set-input-select"
                 value={c.role}
-                onChange={(e) => updateRole.mutate({ userId: c.userId, role: e.target.value as CollaboratorRole })}
+                onChange={(e) => updateRole.mutate({ user_id: c.user_id, role: e.target.value as CollaboratorRole })}
               >
                 <option value="viewer">Viewer</option>
                 <option value="editor">Editor</option>
               </select>
-              <button className="compact-btn close-btn" title="Remove" onClick={() => removeCollaborator.mutate(c.userId)}>
+              <button className="compact-btn close-btn" title="Remove" onClick={() => removeCollaborator.mutate(c.user_id)}>
                 ✘
               </button>
             </div>

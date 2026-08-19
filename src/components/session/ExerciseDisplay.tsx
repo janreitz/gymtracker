@@ -13,7 +13,7 @@ export function ExerciseDisplay({
   session: WorkoutSession | null;
 }) {
   const { data: exercises } = useExercises();
-  const name = exercises?.find((e) => e.id === loggedExercise.exerciseId)?.name ?? '...';
+  const name = exercises?.find((e) => e.id === loggedExercise.exercise_id)?.name ?? '...';
 
   return (
     <div className="exercise">

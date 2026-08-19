@@ -27,36 +27,37 @@ export function SetEditor({
   const updateSet = useUpdateSet(parent);
   const deleteSet = useDeleteSet(parent);
 
-  const [weight, setWeight] = React.useState(set.weightKg ? convertKgToDisplayUnit(set.weightKg, set.weightDisplayUnit || 'kg') : 0);
-  const [weightUnit, setWeightUnit] = React.useState(set.weightDisplayUnit || 'kg');
+  const [weight, setWeight] = React.useState(set.weight_kg ? convertKgToDisplayUnit(set.weight_kg, set.weight_display_unit || 'kg') : 0);
+  const [weightUnit, setWeightUnit] = React.useState(set.weight_display_unit || 'kg');
   const [reps, setReps] = React.useState(set.reps || 0);
   const [duration, setDuration] = React.useState(
-    set.durationSeconds ? convertSecondsToDisplayUnit(set.durationSeconds, set.durationDisplayUnit || 'm') : 0
+    set.duration_seconds ? convertSecondsToDisplayUnit(set.duration_seconds, set.duration_display_unit || 'm') : 0
   );
-  const [durationUnit, setDurationUnit] = React.useState(set.durationDisplayUnit || 'm');
+  const [durationUnit, setDurationUnit] = React.useState(set.duration_display_unit || 'm');
   const [notes, setNotes] = React.useState(set.notes || '');
-  const [performedBy, setPerformedBy] = React.useState(set.performedBy || user?.id || '');
+  const [performed_by, setPerformedBy] = React.useState(set.performed_by || user?.id || '');
 
   const handleSave = () => {
-    const weightKg = weight ? convertWeightToKg(weight, weightUnit) : undefined;
-    const durationSeconds = duration ? convertDurationToSeconds(duration, durationUnit) : undefined;
+    const weight_kg = weight ? convertWeightToKg(weight, weightUnit) : undefined;
+    const duration_seconds = duration ? convertDurationToSeconds(duration, durationUnit) : undefined;
 
-    if (!weightKg && !reps && !durationSeconds) {
+    if (!weight_kg && !reps && !duration_seconds) {
       alert('Enter at least weight, reps, or duration!');
       return;
     }
 
     updateSet.mutate({
-      setId: set.id,
+      set_id: set.id,
+      logged_exercise_id: set.logged_exercise_id,
       patch: {
         ...(editorMode === 'session'
-          ? { performedBy, loggedAt: set.loggedAt || new Date().toISOString() }
+          ? { performed_by, logged_at: set.logged_at || new Date().toISOString() }
           : {}),
-        weightKg,
-        weightDisplayUnit: weightKg ? weightUnit : undefined,
+        weight_kg,
+        weight_display_unit: weight_kg ? weightUnit : undefined,
         reps: reps || undefined,
-        durationSeconds,
-        durationDisplayUnit: durationSeconds ? durationUnit : undefined,
+        duration_seconds,
+        duration_display_unit: duration_seconds ? durationUnit : undefined,
         notes: notes || undefined,
       },
     });
@@ -64,7 +65,7 @@ export function SetEditor({
     onDone?.();
   };
 
-  const performers = session ? [{ id: session.ownerId, name: 'Owner' }, ...session.collaborators.map((c) => ({ id: c.userId, name: c.displayName }))] : [];
+  const performers = session ? [{ id: session.owner_id, name: 'Owner' }, ...session.collaborators.map((c) => ({ id: c.user_id, name: c.display_name }))] : [];
 
   return (
     <div className="container">
@@ -121,7 +122,7 @@ export function SetEditor({
 
       {editorMode === 'session' && performers.length > 1 && (
         <InputGroup label="Performed by:">
-          <select className="set-input-select" value={performedBy} onChange={(e) => setPerformedBy(e.target.value)}>
+          <select className="set-input-select" value={performed_by} onChange={(e) => setPerformedBy(e.target.value)}>
             {performers.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -135,7 +136,7 @@ export function SetEditor({
         <button className="compact-btn ok-btn" onClick={handleSave}>
           ✓
         </button>
-        <button className="compact-btn close-btn" title="Remove set" onClick={() => deleteSet.mutate(set.id)}>
+        <button className="compact-btn close-btn" title="Remove set" onClick={() => deleteSet.mutate(set)}>
           ✘
         </button>
       </div>

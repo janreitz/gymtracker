@@ -19,6 +19,7 @@ import {
 import {
   Uuid,
   Exercise,
+  ExerciseSet,
   WorkoutSession,
   SessionTemplate,
   CollaboratorRole,
@@ -217,8 +218,8 @@ export function useDeleteSession() {
 export function useAddLoggedExercise() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ parent, exerciseId }: { parent: CollaboratorResource; exerciseId: Uuid }) =>
-      apiClient.addLoggedExercise(parent, exerciseId),
+    mutationFn: ({ parent, exercise_id }: { parent: CollaboratorResource; exercise_id: Uuid }) =>
+      apiClient.addLoggedExercise(parent, exercise_id),
     onSuccess: (_loggedExercise, { parent }) => {
       invalidateParent(queryClient, parent);
     },
@@ -228,8 +229,8 @@ export function useAddLoggedExercise() {
 export function useRemoveLoggedExercise() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ loggedExerciseId }: { loggedExerciseId: Uuid; parent: CollaboratorResource }) =>
-      apiClient.removeLoggedExercise(loggedExerciseId),
+    mutationFn: ({ logged_exercise_id, parent }: { logged_exercise_id: Uuid; parent: CollaboratorResource }) =>
+      apiClient.removeLoggedExercise(parent, logged_exercise_id),
     onSuccess: (_void, { parent }) => {
       invalidateParent(queryClient, parent);
     },
@@ -252,14 +253,14 @@ function invalidateParent(queryClient: ReturnType<typeof useQueryClient>, parent
 
 function patchSetInParent<T extends WorkoutSession | SessionTemplate>(
   parent: T,
-  setId: Uuid,
+  set_id: Uuid,
   patch: Partial<UpdateSetInput>
 ): T {
   return {
     ...parent,
     exercises: parent.exercises.map((le) => ({
       ...le,
-      sets: le.sets.map((s) => (s.id === setId ? { ...s, ...patch } : s)),
+      sets: le.sets.map((s) => (s.id === set_id ? { ...s, ...patch } : s)),
     })),
   };
 }
@@ -269,12 +270,13 @@ export function useUpdateSet(parent: CollaboratorResource) {
   const queryKey = parent.type === 'session' ? queryKeys.session(parent.id) : queryKeys.sessionTemplate(parent.id);
 
   return useMutation({
-    mutationFn: ({ setId, patch }: { setId: Uuid; patch: UpdateSetInput }) => apiClient.updateSet(setId, patch),
-    onMutate: async ({ setId, patch }) => {
+    mutationFn: ({ set_id, logged_exercise_id, patch }: { set_id: Uuid; logged_exercise_id: Uuid; patch: UpdateSetInput }) =>
+      apiClient.updateSet(parent, logged_exercise_id, set_id, patch),
+    onMutate: async ({ set_id, patch }) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<WorkoutSession | SessionTemplate>(queryKey);
       if (previous) {
-        queryClient.setQueryData(queryKey, patchSetInParent(previous, setId, patch));
+        queryClient.setQueryData(queryKey, patchSetInParent(previous, set_id, patch));
       }
       return { previous };
     },
@@ -290,8 +292,8 @@ export function useUpdateSet(parent: CollaboratorResource) {
 export function useAddSet(parent: CollaboratorResource) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ loggedExerciseId, input }: { loggedExerciseId: Uuid; input: CreateSetInput }) =>
-      apiClient.addSet(loggedExerciseId, input),
+    mutationFn: ({ logged_exercise_id, input }: { logged_exercise_id: Uuid; input: CreateSetInput }) =>
+      apiClient.addSet(parent, logged_exercise_id, input),
     onSuccess: () => invalidateParent(queryClient, parent),
   });
 }
@@ -299,7 +301,7 @@ export function useAddSet(parent: CollaboratorResource) {
 export function useDeleteSet(parent: CollaboratorResource) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (setId: Uuid) => apiClient.deleteSet(setId),
+    mutationFn: (set: ExerciseSet) => apiClient.deleteSet(parent, set.logged_exercise_id, set.id),
     onSuccess: () => invalidateParent(queryClient, parent),
   });
 }
@@ -321,8 +323,8 @@ export function useAddCollaborator(resource: CollaboratorResource) {
 export function useUpdateCollaboratorRole(resource: CollaboratorResource) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ userId, role }: { userId: Uuid; role: CollaboratorRole }) =>
-      apiClient.updateCollaboratorRole(resource, userId, role),
+    mutationFn: ({ user_id, role }: { user_id: Uuid; role: CollaboratorRole }) =>
+      apiClient.updateCollaboratorRole(resource, user_id, role),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.collaborators(resource) }),
   });
 }
@@ -330,7 +332,7 @@ export function useUpdateCollaboratorRole(resource: CollaboratorResource) {
 export function useRemoveCollaborator(resource: CollaboratorResource) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (userId: Uuid) => apiClient.removeCollaborator(resource, userId),
+    mutationFn: (user_id: Uuid) => apiClient.removeCollaborator(resource, user_id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.collaborators(resource) }),
   });
 }

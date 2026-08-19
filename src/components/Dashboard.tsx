@@ -8,9 +8,9 @@ export function Dashboard({
   onEditTemplate,
   onEditExercise,
 }: {
-  onEditSession: (sessionId: Uuid) => void;
-  onEditTemplate: (templateId: Uuid) => void;
-  onEditExercise: (exerciseId: Uuid) => void;
+  onEditSession: (session_id: Uuid) => void;
+  onEditTemplate: (template_id: Uuid) => void;
+  onEditExercise: (exercise_id: Uuid) => void;
 }) {
   return (
     <div id="main-menu-div" className="column-layout" style={{ display: 'flex' }}>

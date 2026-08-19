@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useExercises, useSessions, useSessionTemplates } from '../../api/hooks';
 import { ExerciseListElement } from './ExerciseListElement';
 
-export function ExerciseLibraryPanel({ onEditExercise }: { onEditExercise: (exerciseId: string) => void }) {
+export function ExerciseLibraryPanel({ onEditExercise }: { onEditExercise: (exercise_id: string) => void }) {
   const { data: exercises } = useExercises();
   const { data: sessions } = useSessions();
   const { data: templates } = useSessionTemplates();
@@ -11,8 +11,8 @@ export function ExerciseLibraryPanel({ onEditExercise }: { onEditExercise: (exer
   if (!exercises) return null;
 
   const exercisesInUse = new Set([
-    ...(sessions ?? []).flatMap((s) => s.exercises.map((le) => le.exerciseId)),
-    ...(templates ?? []).flatMap((t) => t.exercises.map((le) => le.exerciseId)),
+    ...(sessions ?? []).flatMap((s) => s.exercises.map((le) => le.exercise_id)),
+    ...(templates ?? []).flatMap((t) => t.exercises.map((le) => le.exercise_id)),
   ]);
 
   const sortedExercises = [...exercises].sort((a, b) => a.name.localeCompare(b.name));

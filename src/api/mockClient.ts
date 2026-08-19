@@ -39,43 +39,43 @@ const LATENCY_MS = 120;
 
 interface SessionRow {
   id: Uuid;
-  ownerId: Uuid;
-  templateId: Uuid | null;
-  startedAt: string;
-  completedAt: string | null;
-  createdBy: Uuid;
-  lastEditedAt: string;
-  lastEditedBy: Uuid;
+  owner_id: Uuid;
+  template_id: Uuid | null;
+  started_at: string;
+  completed_at: string | null;
+  created_by: Uuid;
+  last_edited_at: string;
+  last_edited_by: Uuid;
 }
 
 interface TemplateRow {
   id: Uuid;
-  ownerId: Uuid;
+  owner_id: Uuid;
   name: string;
-  createdAt: string;
-  createdBy: Uuid;
-  lastEditedAt: string;
-  lastEditedBy: Uuid;
+  created_at: string;
+  created_by: Uuid;
+  last_edited_at: string;
+  last_edited_by: Uuid;
 }
 
 interface LoggedExerciseRow {
   id: Uuid;
-  sessionId: Uuid | null;
-  templateId: Uuid | null;
-  exerciseId: Uuid;
+  session_id: Uuid | null;
+  template_id: Uuid | null;
+  exercise_id: Uuid;
   position: number;
 }
 
 interface CollaboratorRow {
   resourceType: 'session' | 'template';
   resourceId: Uuid;
-  userId: Uuid;
+  user_id: Uuid;
   role: CollaboratorRole;
-  invitedAt: string;
+  invited_at: string;
 }
 
 interface Credential {
-  userId: Uuid;
+  user_id: Uuid;
   password: string; // mock only - the real backend argon2-hashes this server side
 }
 
@@ -103,12 +103,12 @@ function delay<T>(value: T): Promise<T> {
 }
 
 function seedStore(): Store {
-  const userId = uuid();
+  const user_id = uuid();
   const user: User = {
-    id: userId,
+    id: user_id,
     email: 'demo@example.com',
-    displayName: 'Demo User',
-    createdAt: now(),
+    display_name: 'Demo User',
+    created_at: now(),
   };
 
   const benchId = uuid();
@@ -116,72 +116,72 @@ function seedStore(): Store {
   const exercises: Exercise[] = [
     {
       id: benchId,
-      ownerId: userId,
+      owner_id: user_id,
       name: 'Bench Press',
       aliases: [],
       notes: '',
       tags: ['strength'],
-      createdAt: now(),
-      createdBy: userId,
-      lastEditedAt: now(),
-      lastEditedBy: userId,
+      created_at: now(),
+      created_by: user_id,
+      last_edited_at: now(),
+      last_edited_by: user_id,
     },
     {
       id: squatId,
-      ownerId: userId,
+      owner_id: user_id,
       name: 'Squat',
       aliases: [],
       notes: '',
       tags: ['strength'],
-      createdAt: now(),
-      createdBy: userId,
-      lastEditedAt: now(),
-      lastEditedBy: userId,
+      created_at: now(),
+      created_by: user_id,
+      last_edited_at: now(),
+      last_edited_by: user_id,
     },
   ];
 
-  const sessionId = uuid();
-  const startedAt = new Date(Date.now() - 1000 * 60 * 60 * 24 * 2).toISOString();
+  const session_id = uuid();
+  const started_at = new Date(Date.now() - 1000 * 60 * 60 * 24 * 2).toISOString();
   const sessionRows: SessionRow[] = [
     {
-      id: sessionId,
-      ownerId: userId,
-      templateId: null,
-      startedAt,
-      completedAt: startedAt,
-      createdBy: userId,
-      lastEditedAt: startedAt,
-      lastEditedBy: userId,
+      id: session_id,
+      owner_id: user_id,
+      template_id: null,
+      started_at,
+      completed_at: started_at,
+      created_by: user_id,
+      last_edited_at: started_at,
+      last_edited_by: user_id,
     },
   ];
 
-  const loggedExerciseId = uuid();
+  const logged_exercise_id = uuid();
   const loggedExerciseRows: LoggedExerciseRow[] = [
-    { id: loggedExerciseId, sessionId, templateId: null, exerciseId: benchId, position: 0 },
+    { id: logged_exercise_id, session_id, template_id: null, exercise_id: benchId, position: 0 },
   ];
 
   const setRows: ExerciseSet[] = [
     {
       id: uuid(),
-      loggedExerciseId,
+      logged_exercise_id,
       position: 0,
-      loggedAt: startedAt,
-      loggedBy: userId,
-      performedBy: userId,
-      weightKg: 40,
-      weightDisplayUnit: 'kg',
+      logged_at: started_at,
+      logged_by: user_id,
+      performed_by: user_id,
+      weight_kg: 40,
+      weight_display_unit: 'kg',
       reps: 8,
       notes: '',
     },
     {
       id: uuid(),
-      loggedExerciseId,
+      logged_exercise_id,
       position: 1,
-      loggedAt: startedAt,
-      loggedBy: userId,
-      performedBy: userId,
-      weightKg: 45,
-      weightDisplayUnit: 'kg',
+      logged_at: started_at,
+      logged_by: user_id,
+      performed_by: user_id,
+      weight_kg: 45,
+      weight_display_unit: 'kg',
       reps: 6,
       notes: '',
     },
@@ -189,7 +189,7 @@ function seedStore(): Store {
 
   return {
     users: [user],
-    credentials: [{ userId, password: 'demo1234' }],
+    credentials: [{ user_id, password: 'demo1234' }],
     exercises,
     sessionRows,
     templateRows: [],
@@ -239,12 +239,12 @@ export class MockApiClient implements ApiClient {
   private assembleLoggedExercise(row: LoggedExerciseRow): LoggedExercise {
     return {
       id: row.id,
-      sessionId: row.sessionId,
-      templateId: row.templateId,
-      exerciseId: row.exerciseId,
+      session_id: row.session_id,
+      template_id: row.template_id,
+      exercise_id: row.exercise_id,
       position: row.position,
       sets: this.store.setRows
-        .filter((s) => s.loggedExerciseId === row.id)
+        .filter((s) => s.logged_exercise_id === row.id)
         .sort((a, b) => a.position - b.position)
         .map(this.assembleSet),
     };
@@ -254,21 +254,21 @@ export class MockApiClient implements ApiClient {
     return this.store.collaboratorRows
       .filter((c) => c.resourceType === type && c.resourceId === resourceId)
       .map((c) => {
-        const u = this.store.users.find((u) => u.id === c.userId);
+        const u = this.store.users.find((u) => u.id === c.user_id);
         return {
-          userId: c.userId,
-          displayName: u?.displayName ?? 'Unknown',
+          user_id: c.user_id,
+          display_name: u?.display_name ?? 'Unknown',
           role: c.role,
-          invitedAt: c.invitedAt,
+          invited_at: c.invited_at,
         };
       });
   }
 
-  private canAccess(ownerId: Uuid, type: 'session' | 'template', resourceId: Uuid, requireEdit: boolean): boolean {
+  private canAccess(owner_id: Uuid, type: 'session' | 'template', resourceId: Uuid, requireEdit: boolean): boolean {
     const user = this.requireUser();
-    if (ownerId === user.id) return true;
+    if (owner_id === user.id) return true;
     const collab = this.store.collaboratorRows.find(
-      (c) => c.resourceType === type && c.resourceId === resourceId && c.userId === user.id
+      (c) => c.resourceType === type && c.resourceId === resourceId && c.user_id === user.id
     );
     if (!collab) return false;
     return requireEdit ? collab.role === 'editor' : true;
@@ -277,15 +277,15 @@ export class MockApiClient implements ApiClient {
   private assembleSession(row: SessionRow): WorkoutSession {
     return {
       id: row.id,
-      ownerId: row.ownerId,
-      templateId: row.templateId,
-      startedAt: row.startedAt,
-      completedAt: row.completedAt,
-      createdBy: row.createdBy,
-      lastEditedAt: row.lastEditedAt,
-      lastEditedBy: row.lastEditedBy,
+      owner_id: row.owner_id,
+      template_id: row.template_id,
+      started_at: row.started_at,
+      completed_at: row.completed_at,
+      created_by: row.created_by,
+      last_edited_at: row.last_edited_at,
+      last_edited_by: row.last_edited_by,
       exercises: this.store.loggedExerciseRows
-        .filter((le) => le.sessionId === row.id)
+        .filter((le) => le.session_id === row.id)
         .sort((a, b) => a.position - b.position)
         .map((le) => this.assembleLoggedExercise(le)),
       collaborators: this.assembleCollaborators('session', row.id),
@@ -295,14 +295,14 @@ export class MockApiClient implements ApiClient {
   private assembleTemplate(row: TemplateRow): SessionTemplate {
     return {
       id: row.id,
-      ownerId: row.ownerId,
+      owner_id: row.owner_id,
       name: row.name,
-      createdAt: row.createdAt,
-      createdBy: row.createdBy,
-      lastEditedAt: row.lastEditedAt,
-      lastEditedBy: row.lastEditedBy,
+      created_at: row.created_at,
+      created_by: row.created_by,
+      last_edited_at: row.last_edited_at,
+      last_edited_by: row.last_edited_by,
       exercises: this.store.loggedExerciseRows
-        .filter((le) => le.templateId === row.id)
+        .filter((le) => le.template_id === row.id)
         .sort((a, b) => a.position - b.position)
         .map((le) => this.assembleLoggedExercise(le)),
       collaborators: this.assembleCollaborators('template', row.id),
@@ -333,9 +333,9 @@ export class MockApiClient implements ApiClient {
     if (this.store.users.some((u) => u.email === input.email)) {
       throw new ApiError('Email already registered', 409);
     }
-    const user: User = { id: uuid(), email: input.email, displayName: input.displayName, createdAt: now() };
+    const user: User = { id: uuid(), email: input.email, display_name: input.display_name, created_at: now() };
     this.store.users.push(user);
-    this.store.credentials.push({ userId: user.id, password: input.password });
+    this.store.credentials.push({ user_id: user.id, password: input.password });
     this.currentUserId = user.id;
     localStorage.setItem(AUTH_KEY, user.id);
     this.persist();
@@ -344,7 +344,7 @@ export class MockApiClient implements ApiClient {
 
   async login(input: LoginInput): Promise<User> {
     const user = this.store.users.find((u) => u.email === input.email);
-    const cred = this.store.credentials.find((c) => c.userId === user?.id);
+    const cred = this.store.credentials.find((c) => c.user_id === user?.id);
     if (!user || !cred || cred.password !== input.password) {
       throw new ApiError('Invalid email or password', 401);
     }
@@ -368,19 +368,19 @@ export class MockApiClient implements ApiClient {
 
   async listExercises(): Promise<Exercise[]> {
     const user = this.requireUser();
-    return delay(this.store.exercises.filter((e) => e.ownerId === user.id));
+    return delay(this.store.exercises.filter((e) => e.owner_id === user.id));
   }
 
   async createExercise(input: ExerciseInput): Promise<Exercise> {
     const user = this.requireUser();
     const exercise: Exercise = {
       id: uuid(),
-      ownerId: user.id,
+      owner_id: user.id,
       ...input,
-      createdAt: now(),
-      createdBy: user.id,
-      lastEditedAt: now(),
-      lastEditedBy: user.id,
+      created_at: now(),
+      created_by: user.id,
+      last_edited_at: now(),
+      last_edited_by: user.id,
     };
     this.store.exercises.push(exercise);
     this.persist();
@@ -391,7 +391,7 @@ export class MockApiClient implements ApiClient {
     const user = this.requireUser();
     const exercise = this.store.exercises.find((e) => e.id === id);
     if (!exercise) throw new ApiError(`Exercise ${id} not found`, 404);
-    Object.assign(exercise, patch, { lastEditedAt: now(), lastEditedBy: user.id });
+    Object.assign(exercise, patch, { last_edited_at: now(), last_edited_by: user.id });
     this.persist();
     return delay(exercise);
   }
@@ -411,9 +411,9 @@ export class MockApiClient implements ApiClient {
       this.store.templateRows
         .filter(
           (t) =>
-            t.ownerId === user.id ||
+            t.owner_id === user.id ||
             this.store.collaboratorRows.some(
-              (c) => c.resourceType === 'template' && c.resourceId === t.id && c.userId === user.id
+              (c) => c.resourceType === 'template' && c.resourceId === t.id && c.user_id === user.id
             )
         )
         .map((t) => this.assembleTemplate(t))
@@ -422,7 +422,7 @@ export class MockApiClient implements ApiClient {
 
   async getSessionTemplate(id: Uuid): Promise<SessionTemplate> {
     const row = this.findTemplateRowOrThrow(id);
-    if (!this.canAccess(row.ownerId, 'template', id, false)) {
+    if (!this.canAccess(row.owner_id, 'template', id, false)) {
       throw new ApiError('Forbidden', 403);
     }
     return delay(this.assembleTemplate(row));
@@ -432,12 +432,12 @@ export class MockApiClient implements ApiClient {
     const user = this.requireUser();
     const row: TemplateRow = {
       id: uuid(),
-      ownerId: user.id,
+      owner_id: user.id,
       name: input.name,
-      createdAt: now(),
-      createdBy: user.id,
-      lastEditedAt: now(),
-      lastEditedBy: user.id,
+      created_at: now(),
+      created_by: user.id,
+      last_edited_at: now(),
+      last_edited_by: user.id,
     };
     this.store.templateRows.push(row);
     this.persist();
@@ -447,17 +447,17 @@ export class MockApiClient implements ApiClient {
   async updateSessionTemplate(id: Uuid, patch: Partial<{ name: string }>): Promise<SessionTemplate> {
     const user = this.requireUser();
     const row = this.findTemplateRowOrThrow(id);
-    if (!this.canAccess(row.ownerId, 'template', id, true)) throw new ApiError('Forbidden', 403);
-    Object.assign(row, patch, { lastEditedAt: now(), lastEditedBy: user.id });
+    if (!this.canAccess(row.owner_id, 'template', id, true)) throw new ApiError('Forbidden', 403);
+    Object.assign(row, patch, { last_edited_at: now(), last_edited_by: user.id });
     this.persist();
     return delay(this.assembleTemplate(row));
   }
 
   async deleteSessionTemplate(id: Uuid): Promise<void> {
     const row = this.findTemplateRowOrThrow(id);
-    if (!this.canAccess(row.ownerId, 'template', id, true)) throw new ApiError('Forbidden', 403);
+    if (!this.canAccess(row.owner_id, 'template', id, true)) throw new ApiError('Forbidden', 403);
     this.store.templateRows = this.store.templateRows.filter((t) => t.id !== id);
-    this.store.loggedExerciseRows = this.store.loggedExerciseRows.filter((le) => le.templateId !== id);
+    this.store.loggedExerciseRows = this.store.loggedExerciseRows.filter((le) => le.template_id !== id);
     this.persist();
     return delay(undefined);
   }
@@ -470,9 +470,9 @@ export class MockApiClient implements ApiClient {
       this.store.sessionRows
         .filter(
           (s) =>
-            s.ownerId === user.id ||
+            s.owner_id === user.id ||
             this.store.collaboratorRows.some(
-              (c) => c.resourceType === 'session' && c.resourceId === s.id && c.userId === user.id
+              (c) => c.resourceType === 'session' && c.resourceId === s.id && c.user_id === user.id
             )
         )
         .map((s) => this.assembleSession(s))
@@ -481,7 +481,7 @@ export class MockApiClient implements ApiClient {
 
   async getSession(id: Uuid): Promise<WorkoutSession> {
     const row = this.findSessionRowOrThrow(id);
-    if (!this.canAccess(row.ownerId, 'session', id, false)) throw new ApiError('Forbidden', 403);
+    if (!this.canAccess(row.owner_id, 'session', id, false)) throw new ApiError('Forbidden', 403);
     return delay(this.assembleSession(row));
   }
 
@@ -489,31 +489,31 @@ export class MockApiClient implements ApiClient {
     const user = this.requireUser();
     const row: SessionRow = {
       id: uuid(),
-      ownerId: user.id,
-      templateId: input.templateId ?? null,
-      startedAt: now(),
-      completedAt: null,
-      createdBy: user.id,
-      lastEditedAt: now(),
-      lastEditedBy: user.id,
+      owner_id: user.id,
+      template_id: input.template_id ?? null,
+      started_at: now(),
+      completed_at: null,
+      created_by: user.id,
+      last_edited_at: now(),
+      last_edited_by: user.id,
     };
     this.store.sessionRows.push(row);
 
-    if (input.templateId) {
-      const templateExercises = this.store.loggedExerciseRows.filter((le) => le.templateId === input.templateId);
+    if (input.template_id) {
+      const templateExercises = this.store.loggedExerciseRows.filter((le) => le.template_id === input.template_id);
       for (const te of templateExercises) {
         const newLoggedExerciseId = uuid();
         this.store.loggedExerciseRows.push({
           id: newLoggedExerciseId,
-          sessionId: row.id,
-          templateId: null,
-          exerciseId: te.exerciseId,
+          session_id: row.id,
+          template_id: null,
+          exercise_id: te.exercise_id,
           position: te.position,
         });
         // planned sets on the template carry over as unlogged placeholders
-        const templateSets = this.store.setRows.filter((s) => s.loggedExerciseId === te.id);
+        const templateSets = this.store.setRows.filter((s) => s.logged_exercise_id === te.id);
         for (const ts of templateSets) {
-          this.store.setRows.push({ ...ts, id: uuid(), loggedExerciseId: newLoggedExerciseId, loggedAt: undefined, loggedBy: undefined });
+          this.store.setRows.push({ ...ts, id: uuid(), logged_exercise_id: newLoggedExerciseId, logged_at: undefined, logged_by: undefined });
         }
       }
     }
@@ -525,8 +525,8 @@ export class MockApiClient implements ApiClient {
   async updateSession(id: Uuid, patch: UpdateSessionInput): Promise<WorkoutSession> {
     const user = this.requireUser();
     const row = this.findSessionRowOrThrow(id);
-    if (!this.canAccess(row.ownerId, 'session', id, true)) throw new ApiError('Forbidden', 403);
-    Object.assign(row, patch, { lastEditedAt: now(), lastEditedBy: user.id });
+    if (!this.canAccess(row.owner_id, 'session', id, true)) throw new ApiError('Forbidden', 403);
+    Object.assign(row, patch, { last_edited_at: now(), last_edited_by: user.id });
     this.persist();
     return delay(this.assembleSession(row));
   }
@@ -534,35 +534,35 @@ export class MockApiClient implements ApiClient {
   async completeSession(id: Uuid): Promise<WorkoutSession> {
     const user = this.requireUser();
     const row = this.findSessionRowOrThrow(id);
-    if (!this.canAccess(row.ownerId, 'session', id, true)) throw new ApiError('Forbidden', 403);
-    row.completedAt = now();
-    row.lastEditedAt = now();
-    row.lastEditedBy = user.id;
+    if (!this.canAccess(row.owner_id, 'session', id, true)) throw new ApiError('Forbidden', 403);
+    row.completed_at = now();
+    row.last_edited_at = now();
+    row.last_edited_by = user.id;
     this.persist();
     return delay(this.assembleSession(row));
   }
 
   async deleteSession(id: Uuid): Promise<void> {
     const row = this.findSessionRowOrThrow(id);
-    if (!this.canAccess(row.ownerId, 'session', id, true)) throw new ApiError('Forbidden', 403);
+    if (!this.canAccess(row.owner_id, 'session', id, true)) throw new ApiError('Forbidden', 403);
     this.store.sessionRows = this.store.sessionRows.filter((s) => s.id !== id);
-    this.store.loggedExerciseRows = this.store.loggedExerciseRows.filter((le) => le.sessionId !== id);
+    this.store.loggedExerciseRows = this.store.loggedExerciseRows.filter((le) => le.session_id !== id);
     this.persist();
     return delay(undefined);
   }
 
   // --- logged exercises ---
 
-  async addLoggedExercise(parent: CollaboratorResource, exerciseId: Uuid): Promise<LoggedExercise> {
+  async addLoggedExercise(parent: CollaboratorResource, exercise_id: Uuid): Promise<LoggedExercise> {
     this.requireUser();
     const siblings = this.store.loggedExerciseRows.filter((le) =>
-      parent.type === 'session' ? le.sessionId === parent.id : le.templateId === parent.id
+      parent.type === 'session' ? le.session_id === parent.id : le.template_id === parent.id
     );
     const row: LoggedExerciseRow = {
       id: uuid(),
-      sessionId: parent.type === 'session' ? parent.id : null,
-      templateId: parent.type === 'template' ? parent.id : null,
-      exerciseId,
+      session_id: parent.type === 'session' ? parent.id : null,
+      template_id: parent.type === 'template' ? parent.id : null,
+      exercise_id,
       position: siblings.length,
     };
     this.store.loggedExerciseRows.push(row);
@@ -570,32 +570,32 @@ export class MockApiClient implements ApiClient {
     return delay(this.assembleLoggedExercise(row));
   }
 
-  async removeLoggedExercise(loggedExerciseId: Uuid): Promise<void> {
+  async removeLoggedExercise(_parent: CollaboratorResource, logged_exercise_id: Uuid): Promise<void> {
     this.requireUser();
-    this.store.loggedExerciseRows = this.store.loggedExerciseRows.filter((le) => le.id !== loggedExerciseId);
-    this.store.setRows = this.store.setRows.filter((s) => s.loggedExerciseId !== loggedExerciseId);
+    this.store.loggedExerciseRows = this.store.loggedExerciseRows.filter((le) => le.id !== logged_exercise_id);
+    this.store.setRows = this.store.setRows.filter((s) => s.logged_exercise_id !== logged_exercise_id);
     this.persist();
     return delay(undefined);
   }
 
   // --- sets ---
 
-  async addSet(loggedExerciseId: Uuid, input: CreateSetInput): Promise<ExerciseSet> {
+  async addSet(_parent: CollaboratorResource, logged_exercise_id: Uuid, input: CreateSetInput): Promise<ExerciseSet> {
     const user = this.requireUser();
-    this.findLoggedExerciseRowOrThrow(loggedExerciseId);
-    const siblings = this.store.setRows.filter((s) => s.loggedExerciseId === loggedExerciseId);
+    this.findLoggedExerciseRowOrThrow(logged_exercise_id);
+    const siblings = this.store.setRows.filter((s) => s.logged_exercise_id === logged_exercise_id);
     const set: ExerciseSet = {
       id: uuid(),
-      loggedExerciseId,
+      logged_exercise_id,
       position: siblings.length,
-      loggedAt: input.loggedAt,
-      loggedBy: user.id,
-      performedBy: input.performedBy ?? user.id,
-      weightKg: input.weightKg,
-      weightDisplayUnit: input.weightDisplayUnit,
+      logged_at: input.logged_at,
+      logged_by: user.id,
+      performed_by: input.performed_by ?? user.id,
+      weight_kg: input.weight_kg,
+      weight_display_unit: input.weight_display_unit,
       reps: input.reps,
-      durationSeconds: input.durationSeconds,
-      durationDisplayUnit: input.durationDisplayUnit,
+      duration_seconds: input.duration_seconds,
+      duration_display_unit: input.duration_display_unit,
       notes: input.notes,
     };
     this.store.setRows.push(set);
@@ -603,18 +603,18 @@ export class MockApiClient implements ApiClient {
     return delay(set);
   }
 
-  async updateSet(setId: Uuid, patch: UpdateSetInput): Promise<ExerciseSet> {
+  async updateSet(_parent: CollaboratorResource, _logged_exercise_id: Uuid, set_id: Uuid, patch: UpdateSetInput): Promise<ExerciseSet> {
     this.requireUser();
-    const set = this.store.setRows.find((s) => s.id === setId);
-    if (!set) throw new ApiError(`Set ${setId} not found`, 404);
+    const set = this.store.setRows.find((s) => s.id === set_id);
+    if (!set) throw new ApiError(`Set ${set_id} not found`, 404);
     Object.assign(set, patch);
     this.persist();
     return delay(set);
   }
 
-  async deleteSet(setId: Uuid): Promise<void> {
+  async deleteSet(_parent: CollaboratorResource, _logged_exercise_id: Uuid, set_id: Uuid): Promise<void> {
     this.requireUser();
-    this.store.setRows = this.store.setRows.filter((s) => s.id !== setId);
+    this.store.setRows = this.store.setRows.filter((s) => s.id !== set_id);
     this.persist();
     return delay(undefined);
   }
@@ -633,34 +633,34 @@ export class MockApiClient implements ApiClient {
     const row: CollaboratorRow = {
       resourceType: resource.type,
       resourceId: resource.id,
-      userId: invitedUser.id,
+      user_id: invitedUser.id,
       role: input.role,
-      invitedAt: now(),
+      invited_at: now(),
     };
     this.store.collaboratorRows = this.store.collaboratorRows.filter(
-      (c) => !(c.resourceType === resource.type && c.resourceId === resource.id && c.userId === invitedUser.id)
+      (c) => !(c.resourceType === resource.type && c.resourceId === resource.id && c.user_id === invitedUser.id)
     );
     this.store.collaboratorRows.push(row);
     this.persist();
-    return delay({ userId: invitedUser.id, displayName: invitedUser.displayName, role: input.role, invitedAt: row.invitedAt });
+    return delay({ user_id: invitedUser.id, display_name: invitedUser.display_name, role: input.role, invited_at: row.invited_at });
   }
 
-  async updateCollaboratorRole(resource: CollaboratorResource, userId: Uuid, role: CollaboratorRole): Promise<Collaborator> {
+  async updateCollaboratorRole(resource: CollaboratorResource, user_id: Uuid, role: CollaboratorRole): Promise<Collaborator> {
     this.requireUser();
     const row = this.store.collaboratorRows.find(
-      (c) => c.resourceType === resource.type && c.resourceId === resource.id && c.userId === userId
+      (c) => c.resourceType === resource.type && c.resourceId === resource.id && c.user_id === user_id
     );
     if (!row) throw new ApiError('Collaborator not found', 404);
     row.role = role;
     this.persist();
-    const u = this.store.users.find((u) => u.id === userId)!;
-    return delay({ userId, displayName: u.displayName, role, invitedAt: row.invitedAt });
+    const u = this.store.users.find((u) => u.id === user_id)!;
+    return delay({ user_id, display_name: u.display_name, role, invited_at: row.invited_at });
   }
 
-  async removeCollaborator(resource: CollaboratorResource, userId: Uuid): Promise<void> {
+  async removeCollaborator(resource: CollaboratorResource, user_id: Uuid): Promise<void> {
     this.requireUser();
     this.store.collaboratorRows = this.store.collaboratorRows.filter(
-      (c) => !(c.resourceType === resource.type && c.resourceId === resource.id && c.userId === userId)
+      (c) => !(c.resourceType === resource.type && c.resourceId === resource.id && c.user_id === user_id)
     );
     this.persist();
     return delay(undefined);

@@ -21,9 +21,9 @@ export function SetItem({
   const [isEditing, setIsEditing] = React.useState(false);
   const deleteSet = useDeleteSet(parent);
 
-  const setIsEmpty = !set.weightKg && !set.reps && !set.durationSeconds;
+  const setIsEmpty = !set.weight_kg && !set.reps && !set.duration_seconds;
 
-  if (isEditing || setIsEmpty || (editorMode === 'session' && set.loggedBy === undefined)) {
+  if (isEditing || setIsEmpty || (editorMode === 'session' && set.logged_by === undefined)) {
     return <SetEditor parent={parent} session={session} set={set} onDone={() => setIsEditing(false)} />;
   }
 
@@ -33,7 +33,7 @@ export function SetItem({
 
       {editorMode === 'session' && session && (
         <div className="set-meta-info">
-          {participantName(session, set.performedBy, user)} @ {set.loggedAt ? new Date(set.loggedAt).toLocaleTimeString() : ''}
+          {participantName(session, set.performed_by, user)} @ {set.logged_at ? new Date(set.logged_at).toLocaleTimeString() : ''}
         </div>
       )}
 
@@ -43,7 +43,7 @@ export function SetItem({
         <button className="compact-btn btn-colors-subtle" title="Edit set" onClick={() => setIsEditing(true)}>
           ✏️
         </button>
-        <button className="compact-btn close-btn" title="Remove set" onClick={() => deleteSet.mutate(set.id)}>
+        <button className="compact-btn close-btn" title="Remove set" onClick={() => deleteSet.mutate(set)}>
           ✘
         </button>
       </div>

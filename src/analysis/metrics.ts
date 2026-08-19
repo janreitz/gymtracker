@@ -13,8 +13,8 @@ function getBestSet(sets: ExerciseSet[]): (ExerciseSet & { e1rm: number }) | nul
   let bestE1RM = 0;
 
   for (const set of sets) {
-    if (set.weightKg && set.reps) {
-      const e1rm = calculate1RM(set.weightKg, set.reps);
+    if (set.weight_kg && set.reps) {
+      const e1rm = calculate1RM(set.weight_kg, set.reps);
       if (e1rm > bestE1RM) {
         bestE1RM = e1rm;
         best = { ...set, e1rm };
@@ -32,17 +32,17 @@ export interface ExerciseDataPoint {
   allSets: ExerciseSet[];
 }
 
-export function getExerciseData(sessions: WorkoutSession[], exerciseId: Uuid): ExerciseDataPoint[] {
+export function getExerciseData(sessions: WorkoutSession[], exercise_id: Uuid): ExerciseDataPoint[] {
   const data: ExerciseDataPoint[] = [];
 
   for (const session of sessions) {
-    const loggedExercise = session.exercises.find((le) => le.exerciseId === exerciseId);
+    const loggedExercise = session.exercises.find((le) => le.exercise_id === exercise_id);
     if (loggedExercise && loggedExercise.sets.length > 0) {
       const bestSet = getBestSet(loggedExercise.sets);
-      if (bestSet && bestSet.weightKg && bestSet.reps) {
+      if (bestSet && bestSet.weight_kg && bestSet.reps) {
         data.push({
-          date: new Date(session.startedAt),
-          weight: bestSet.weightKg,
+          date: new Date(session.started_at),
+          weight: bestSet.weight_kg,
           reps: bestSet.reps,
           e1rm: bestSet.e1rm,
           allSets: loggedExercise.sets,
@@ -63,20 +63,20 @@ export interface SetDataPoint {
   session_idx: number;
 }
 
-export function getAllSets(sessions: WorkoutSession[], exerciseId: Uuid): SetDataPoint[] {
+export function getAllSets(sessions: WorkoutSession[], exercise_id: Uuid): SetDataPoint[] {
   const sets: SetDataPoint[] = [];
 
   sessions.forEach((session, session_index) => {
-    const loggedExercise = session.exercises.find((le) => le.exerciseId === exerciseId);
+    const loggedExercise = session.exercises.find((le) => le.exercise_id === exercise_id);
     if (!loggedExercise) return;
 
     loggedExercise.sets.forEach((set, exercise_index) => {
-      if (set.weightKg && set.reps) {
+      if (set.weight_kg && set.reps) {
         sets.push({
-          date: new Date(session.startedAt),
-          weight: set.weightKg,
+          date: new Date(session.started_at),
+          weight: set.weight_kg,
           reps: set.reps,
-          e1rm: calculate1RM(set.weightKg, set.reps),
+          e1rm: calculate1RM(set.weight_kg, set.reps),
           exercise_idx: exercise_index,
           session_idx: session_index,
         });
@@ -87,20 +87,20 @@ export function getAllSets(sessions: WorkoutSession[], exerciseId: Uuid): SetDat
   return sets.sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
-export function getBestSetsPerSession(sessions: WorkoutSession[], exerciseId: Uuid): SetDataPoint[] {
+export function getBestSetsPerSession(sessions: WorkoutSession[], exercise_id: Uuid): SetDataPoint[] {
   const sets: SetDataPoint[] = [];
 
   sessions.forEach((session, session_index) => {
-    const loggedExercise = session.exercises.find((le) => le.exerciseId === exerciseId);
+    const loggedExercise = session.exercises.find((le) => le.exercise_id === exercise_id);
     if (!loggedExercise) return;
 
-    const bestSet = maxBy(loggedExercise.sets, (set) => calculate1RM(set.weightKg ?? 0, set.reps ?? 0));
-    if (!bestSet || !bestSet.weightKg || !bestSet.reps) return;
+    const bestSet = maxBy(loggedExercise.sets, (set) => calculate1RM(set.weight_kg ?? 0, set.reps ?? 0));
+    if (!bestSet || !bestSet.weight_kg || !bestSet.reps) return;
     sets.push({
-      date: new Date(session.startedAt),
-      weight: bestSet.weightKg,
+      date: new Date(session.started_at),
+      weight: bestSet.weight_kg,
       reps: bestSet.reps,
-      e1rm: calculate1RM(bestSet.weightKg, bestSet.reps),
+      e1rm: calculate1RM(bestSet.weight_kg, bestSet.reps),
       exercise_idx: loggedExercise.sets.indexOf(bestSet),
       session_idx: session_index,
     });

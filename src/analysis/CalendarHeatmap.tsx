@@ -7,7 +7,7 @@ export function CalendarHeatmap({ sessions }: { sessions: WorkoutSession[] }) {
     return <div className="empty-chart">No sessions recorded</div>;
   }
 
-  const sessionCountByDate = countBy(sessions, (session) => new Date(session.startedAt).toISOString().split('T')[0]);
+  const sessionCountByDate = countBy(sessions, (session) => new Date(session.started_at).toISOString().split('T')[0]);
   const dates = Object.keys(sessionCountByDate).sort();
 
   if (dates.length === 0) {

@@ -8,7 +8,7 @@ export function VolumeChart({ exerciseData, exerciseName }: { exerciseData: Exer
 
   const volumes = exerciseData.map((d) => ({
     date: d.date,
-    volume: d.allSets.reduce((sum, set) => sum + (set.weightKg || 0) * (set.reps || 0), 0),
+    volume: d.allSets.reduce((sum, set) => sum + (set.weight_kg || 0) * (set.reps || 0), 0),
   }));
 
   const data = [

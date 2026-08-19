@@ -5,10 +5,10 @@ export function ExerciseSecondaryInfo({ exercise, sessions }: { exercise: Exerci
   let lastPerformance: { date: Date; set: ExerciseSet } | null = null;
 
   for (const session of sessions) {
-    const sessionDate = new Date(session.startedAt);
+    const sessionDate = new Date(session.started_at);
     for (const le of session.exercises) {
-      if (le.exerciseId === exercise.id && le.sets.length > 0) {
-        const lastSet = le.sets.filter((s) => s.weightKg || s.reps || s.durationSeconds).pop();
+      if (le.exercise_id === exercise.id && le.sets.length > 0) {
+        const lastSet = le.sets.filter((s) => s.weight_kg || s.reps || s.duration_seconds).pop();
         if (lastSet && (!lastPerformance || sessionDate > lastPerformance.date)) {
           lastPerformance = { date: sessionDate, set: lastSet };
         }
@@ -16,7 +16,7 @@ export function ExerciseSecondaryInfo({ exercise, sessions }: { exercise: Exerci
     }
   }
 
-  const totalSessions = sessions.filter((s) => s.exercises.some((le) => le.exerciseId === exercise.id)).length;
+  const totalSessions = sessions.filter((s) => s.exercises.some((le) => le.exercise_id === exercise.id)).length;
 
   return (
     <div className="exercise-info-compact">

@@ -13,21 +13,21 @@ export function AppContent() {
   const { data: sessions } = useSessions();
   const [route, setRoute] = React.useState<MainRoute>({ type: 'dashboard' });
 
-  const activeSession = sessions?.find((s) => s.completedAt === null);
+  const activeSession = sessions?.find((s) => s.completed_at === null);
 
   // Mirror the old app's behavior of dropping straight into the in-progress
   // session instead of the dashboard.
   React.useEffect(() => {
     if (route.type === 'dashboard' && activeSession) {
-      setRoute({ type: 'session-editor', sessionId: activeSession.id });
+      setRoute({ type: 'session-editor', session_id: activeSession.id });
     }
   }, [route.type, activeSession?.id]);
 
   if (route.type === 'session-editor') {
     return (
       <div className="container">
-        {activeSession && activeSession.id === route.sessionId && <ActiveSessionHeader sessionId={route.sessionId} />}
-        <MainEditor kind="session" id={route.sessionId} onDone={() => setRoute({ type: 'dashboard' })} />
+        {activeSession && activeSession.id === route.session_id && <ActiveSessionHeader session_id={route.session_id} />}
+        <MainEditor kind="session" id={route.session_id} onDone={() => setRoute({ type: 'dashboard' })} />
       </div>
     );
   }
@@ -35,7 +35,7 @@ export function AppContent() {
   if (route.type === 'template-editor') {
     return (
       <div className="container">
-        <MainEditor kind="template" id={route.templateId} onDone={() => setRoute({ type: 'dashboard' })} />
+        <MainEditor kind="template" id={route.template_id} onDone={() => setRoute({ type: 'dashboard' })} />
       </div>
     );
   }
@@ -43,16 +43,16 @@ export function AppContent() {
   if (route.type === 'exercise-editor') {
     return (
       <div className="container">
-        <ExerciseDocumentEditor exerciseId={route.exerciseId} onDone={() => setRoute({ type: 'dashboard' })} />
+        <ExerciseDocumentEditor exercise_id={route.exercise_id} onDone={() => setRoute({ type: 'dashboard' })} />
       </div>
     );
   }
 
   return (
     <Dashboard
-      onEditSession={(sessionId) => setRoute({ type: 'session-editor', sessionId })}
-      onEditTemplate={(templateId) => setRoute({ type: 'template-editor', templateId })}
-      onEditExercise={(exerciseId) => setRoute({ type: 'exercise-editor', exerciseId })}
+      onEditSession={(session_id) => setRoute({ type: 'session-editor', session_id })}
+      onEditTemplate={(template_id) => setRoute({ type: 'template-editor', template_id })}
+      onEditExercise={(exercise_id) => setRoute({ type: 'exercise-editor', exercise_id })}
     />
   );
 }

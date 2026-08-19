@@ -7,6 +7,6 @@ export type AppView = 'main' | 'analysis';
 
 export type MainRoute =
   | { type: 'dashboard' }
-  | { type: 'session-editor'; sessionId: Uuid }
-  | { type: 'template-editor'; templateId: Uuid }
-  | { type: 'exercise-editor'; exerciseId: Uuid };
+  | { type: 'session-editor'; session_id: Uuid }
+  | { type: 'template-editor'; template_id: Uuid }
+  | { type: 'exercise-editor'; exercise_id: Uuid };

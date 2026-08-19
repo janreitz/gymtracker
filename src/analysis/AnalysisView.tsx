@@ -13,7 +13,7 @@ export function AnalysisView() {
   const [mainView, setMainView] = React.useState<'exercises' | 'activity'>('exercises');
 
   const sortedSessions = React.useMemo(
-    () => [...(sessions ?? [])].sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime()),
+    () => [...(sessions ?? [])].sort((a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime()),
     [sessions]
   );
 
@@ -88,7 +88,7 @@ export function AnalysisView() {
               <span className="stat-icon">📅</span>
               <div className="stat-content">
                 <div className="stat-value">
-                  {Math.ceil((new Date().getTime() - new Date(sortedSessions[0].startedAt).getTime()) / (1000 * 60 * 60 * 24))}
+                  {Math.ceil((new Date().getTime() - new Date(sortedSessions[0].started_at).getTime()) / (1000 * 60 * 60 * 24))}
                 </div>
                 <div className="stat-label">Days Tracked</div>
               </div>

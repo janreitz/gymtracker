@@ -7,13 +7,13 @@ import { TagsEditor } from './TagsEditor';
 // to change) - the old rename/merge/alias cascade across every session and
 // template document doesn't have an equivalent here on purpose, see
 // exerciseHelpers.ts.
-export function ExerciseDocumentEditor({ exerciseId, onDone }: { exerciseId: string; onDone: () => void }) {
+export function ExerciseDocumentEditor({ exercise_id, onDone }: { exercise_id: string; onDone: () => void }) {
   const { data: exercises } = useExercises();
   const updateExercise = useUpdateExercise();
   const [nameInputValue, setNameInputValue] = React.useState('');
   const notesTextareaRef = React.useRef<HTMLTextAreaElement>(null);
 
-  const exercise = exercises?.find((e) => e.id === exerciseId);
+  const exercise = exercises?.find((e) => e.id === exercise_id);
 
   React.useEffect(() => {
     if (exercise) setNameInputValue(exercise.name);
@@ -41,9 +41,9 @@ export function ExerciseDocumentEditor({ exerciseId, onDone }: { exerciseId: str
       </div>
 
       <div className="info-container">
-        <span className="info-item">Created: {new Date(exercise.createdAt).toLocaleString()}</span>
-        {exercise.lastEditedAt !== exercise.createdAt && (
-          <span className="info-item">Last edited: {new Date(exercise.lastEditedAt).toLocaleString()}</span>
+        <span className="info-item">Created: {new Date(exercise.created_at).toLocaleString()}</span>
+        {exercise.last_edited_at !== exercise.created_at && (
+          <span className="info-item">Last edited: {new Date(exercise.last_edited_at).toLocaleString()}</span>
         )}
       </div>
 

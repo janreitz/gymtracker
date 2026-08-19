@@ -39,7 +39,7 @@ export function Shell({ view, setView }: { view: AppView; setView: (view: AppVie
             onClick={() => setIsMenuOpen(!isMenuOpen)}
             aria-label="User menu"
           >
-            <span className="user-avatar">{user.displayName}</span>
+            <span className="user-avatar">{user.display_name}</span>
             <span className="menu-arrow">{isMenuOpen ? '▲' : '▼'}</span>
           </button>
 

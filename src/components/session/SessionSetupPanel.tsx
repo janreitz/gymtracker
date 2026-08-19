@@ -10,8 +10,8 @@ export function SessionSetupPanel({
   onSessionStarted,
   onEditSession,
 }: {
-  onSessionStarted: (sessionId: Uuid) => void;
-  onEditSession: (sessionId: Uuid) => void;
+  onSessionStarted: (session_id: Uuid) => void;
+  onEditSession: (session_id: Uuid) => void;
 }) {
   const { data: sessions } = useSessions();
   const createSession = useCreateSession();
@@ -20,8 +20,8 @@ export function SessionSetupPanel({
   if (!sessions) return null;
 
   const completedSessions = sessions
-    .filter((s) => s.completedAt !== null)
-    .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+    .filter((s) => s.completed_at !== null)
+    .sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime());
 
   return (
     <div className="container">

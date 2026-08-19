@@ -44,23 +44,23 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
     }
     exerciseNameRef.current!.value = '';
 
-    const exerciseId = await getOrCreateExerciseId(name, exercises, (input) => createExercise.mutateAsync(input));
-    if (!exerciseId) return;
+    const exercise_id = await getOrCreateExerciseId(name, exercises, (input) => createExercise.mutateAsync(input));
+    if (!exercise_id) return;
 
-    const loggedExercise = await addLoggedExercise.mutateAsync({ parent, exerciseId });
+    const loggedExercise = await addLoggedExercise.mutateAsync({ parent, exercise_id });
 
-    const priorSets = findMostRecentSets(allSessions ?? [], exerciseId, id);
+    const priorSets = findMostRecentSets(allSessions ?? [], exercise_id, id);
     if (priorSets.length > 0) {
       for (const input of priorSets) {
-        await addSet.mutateAsync({ loggedExerciseId: loggedExercise.id, input });
+        await addSet.mutateAsync({ logged_exercise_id: loggedExercise.id, input });
       }
     } else {
-      await addSet.mutateAsync({ loggedExerciseId: loggedExercise.id, input: {} });
+      await addSet.mutateAsync({ logged_exercise_id: loggedExercise.id, input: {} });
     }
   };
 
   const handleDone = async () => {
-    if (kind === 'session' && session && session.completedAt === null) {
+    if (kind === 'session' && session && session.completed_at === null) {
       await completeSession.mutateAsync(id);
     }
     onDone();

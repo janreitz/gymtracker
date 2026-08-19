@@ -7,8 +7,8 @@ export function TemplateContainerPanel({
   onEditTemplate,
   onSessionStarted,
 }: {
-  onEditTemplate: (templateId: Uuid) => void;
-  onSessionStarted: (sessionId: Uuid) => void;
+  onEditTemplate: (template_id: Uuid) => void;
+  onSessionStarted: (session_id: Uuid) => void;
 }) {
   const { data: templates } = useSessionTemplates();
   const { data: sessions } = useSessions();
@@ -18,7 +18,7 @@ export function TemplateContainerPanel({
 
   if (!templates) return null;
 
-  const templateIdsInUse = new Set((sessions ?? []).map((s) => s.templateId).filter((id): id is Uuid => id !== null));
+  const templateIdsInUse = new Set((sessions ?? []).map((s) => s.template_id).filter((id): id is Uuid => id !== null));
 
   return (
     <div className="container">
@@ -52,7 +52,7 @@ export function TemplateContainerPanel({
                   template={template}
                   isInUse={templateIdsInUse.has(template.id)}
                   onStart={async () => {
-                    const session = await createSession.mutateAsync({ templateId: template.id });
+                    const session = await createSession.mutateAsync({ template_id: template.id });
                     onSessionStarted(session.id);
                   }}
                   onEdit={() => onEditTemplate(template.id)}

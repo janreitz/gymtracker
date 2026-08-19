@@ -8,7 +8,7 @@ export function AuthScreen() {
   const [mode, setMode] = React.useState<'login' | 'register'>('login');
   const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
-  const [displayName, setDisplayName] = React.useState('');
+  const [display_name, setDisplayName] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
 
   const login = useLogin();
@@ -22,7 +22,7 @@ export function AuthScreen() {
       if (mode === 'login') {
         await login.mutateAsync({ email, password });
       } else {
-        await register.mutateAsync({ email, password, displayName });
+        await register.mutateAsync({ email, password, display_name });
       }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
@@ -46,7 +46,7 @@ export function AuthScreen() {
                 <input
                   type="text"
                   placeholder="Alice"
-                  value={displayName}
+                  value={display_name}
                   onChange={(e) => setDisplayName(e.target.value)}
                   disabled={isLoading}
                   required

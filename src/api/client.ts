@@ -20,7 +20,7 @@ import {
 export interface RegisterInput {
   email: string;
   password: string;
-  displayName: string;
+  display_name: string;
 }
 
 export interface LoginInput {
@@ -36,21 +36,21 @@ export interface ExerciseInput {
 }
 
 export interface CreateSessionInput {
-  templateId?: Uuid | null;
+  template_id?: Uuid | null;
 }
 
 export interface UpdateSessionInput {
-  startedAt?: string;
+  started_at?: string;
 }
 
 export interface CreateSetInput {
-  loggedAt?: string;
-  performedBy?: Uuid;
-  weightKg?: number;
-  weightDisplayUnit?: string;
+  logged_at?: string;
+  performed_by?: Uuid;
+  weight_kg?: number;
+  weight_display_unit?: string;
   reps?: number;
-  durationSeconds?: number;
-  durationDisplayUnit?: string;
+  duration_seconds?: number;
+  duration_display_unit?: string;
   notes?: string;
 }
 
@@ -90,19 +90,20 @@ export interface ApiClient {
   deleteSession(id: Uuid): Promise<void>;
 
   // exercises logged within a session/template
-  addLoggedExercise(parent: CollaboratorResource, exerciseId: Uuid): Promise<LoggedExercise>;
-  removeLoggedExercise(loggedExerciseId: Uuid): Promise<void>;
+  addLoggedExercise(parent: CollaboratorResource, exercise_id: Uuid): Promise<LoggedExercise>;
+  removeLoggedExercise(parent: CollaboratorResource, logged_exercise_id: Uuid): Promise<void>;
 
-  // sets
-  addSet(loggedExerciseId: Uuid, input: CreateSetInput): Promise<ExerciseSet>;
-  updateSet(setId: Uuid, patch: UpdateSetInput): Promise<ExerciseSet>;
-  deleteSet(setId: Uuid): Promise<void>;
+  // sets - path-scoped under their logged exercise (and its session/template)
+  // on the real backend, not just a flat id, so both ids travel together.
+  addSet(parent: CollaboratorResource, logged_exercise_id: Uuid, input: CreateSetInput): Promise<ExerciseSet>;
+  updateSet(parent: CollaboratorResource, logged_exercise_id: Uuid, set_id: Uuid, patch: UpdateSetInput): Promise<ExerciseSet>;
+  deleteSet(parent: CollaboratorResource, logged_exercise_id: Uuid, set_id: Uuid): Promise<void>;
 
   // collaborators (resource is a session or a template)
   listCollaborators(resource: CollaboratorResource): Promise<Collaborator[]>;
   addCollaborator(resource: CollaboratorResource, input: AddCollaboratorInput): Promise<Collaborator>;
-  updateCollaboratorRole(resource: CollaboratorResource, userId: Uuid, role: CollaboratorRole): Promise<Collaborator>;
-  removeCollaborator(resource: CollaboratorResource, userId: Uuid): Promise<void>;
+  updateCollaboratorRole(resource: CollaboratorResource, user_id: Uuid, role: CollaboratorRole): Promise<Collaborator>;
+  removeCollaborator(resource: CollaboratorResource, user_id: Uuid): Promise<void>;
 }
 
 export class ApiError extends Error {

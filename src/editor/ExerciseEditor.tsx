@@ -20,7 +20,7 @@ export function ExerciseEditor({
   const addSet = useAddSet(parent);
   const removeLoggedExercise = useRemoveLoggedExercise();
 
-  const name = exercises?.find((e) => e.id === loggedExercise.exerciseId)?.name ?? '...';
+  const name = exercises?.find((e) => e.id === loggedExercise.exercise_id)?.name ?? '...';
 
   return (
     <div className="template-exercise">
@@ -30,7 +30,7 @@ export function ExerciseEditor({
           <button
             title="Remove Exercise"
             className="compact-btn close-btn"
-            onClick={() => removeLoggedExercise.mutate({ loggedExerciseId: loggedExercise.id, parent })}
+            onClick={() => removeLoggedExercise.mutate({ logged_exercise_id: loggedExercise.id, parent })}
           >
             ✘
           </button>
@@ -45,7 +45,7 @@ export function ExerciseEditor({
           ))}
         </div>
 
-        <button style={{ marginTop: '5px' }} onClick={() => addSet.mutate({ loggedExerciseId: loggedExercise.id, input: {} })}>
+        <button style={{ marginTop: '5px' }} onClick={() => addSet.mutate({ logged_exercise_id: loggedExercise.id, input: {} })}>
           Add Set
         </button>
       </details>
