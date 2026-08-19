@@ -960,6 +960,12 @@ struct PatchSessionRequest {
     kind: Option<String>,
     #[serde(default, with = "time::serde::rfc3339::option")]
     started_at: Option<time::OffsetDateTime>,
+    // Settable directly (rather than only via POST /complete, which always
+    // uses now()) so historical data - e.g. the legacy-backup importer - can
+    // backdate a session's completion instead of every import landing on
+    // the import timestamp.
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    completed_at: Option<time::OffsetDateTime>,
 }
 
 async fn patch_session(
@@ -975,6 +981,7 @@ async fn patch_session(
         "UPDATE workout_sessions
          SET kind = COALESCE($3, kind),
              started_at = COALESCE($4, started_at),
+             completed_at = COALESCE($5, completed_at),
              last_edited_at = now(),
              last_edited_by = $2
          WHERE id = $1
@@ -983,6 +990,7 @@ async fn patch_session(
         user.id,
         body.kind,
         body.started_at,
+        body.completed_at,
     )
     .fetch_optional(&pool)
     .await
@@ -1353,6 +1361,11 @@ async fn list_logged_sets(
 #[derive(serde::Deserialize)]
 struct CreateLoggedSetRequest {
     performed_by: Option<uuid::Uuid>,
+    // Defaults to now() (via COALESCE, same as the column default) - settable
+    // so historical data - e.g. the legacy-backup importer - can backdate a
+    // set instead of every import landing on the import timestamp.
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    logged_at: Option<time::OffsetDateTime>,
     weight_kg: Option<f64>,
     weight_display_unit: Option<String>,
     reps: Option<i32>,
@@ -1384,14 +1397,15 @@ async fn create_logged_set(
     let set = sqlx::query_as!(
         LoggedSetResponse,
         "INSERT INTO logged_sets (
-            logged_exercise_id, position, logged_by, performed_by,
+            logged_exercise_id, position, logged_at, logged_by, performed_by,
             weight_kg, weight_display_unit, reps, duration_seconds, duration_display_unit, notes
          )
-         SELECT $1, COALESCE(MAX(position) + 1, 0), $2, $3, $4, $5, $6, $7, $8, $9
+         SELECT $1, COALESCE(MAX(position) + 1, 0), COALESCE($2, now()), $3, $4, $5, $6, $7, $8, $9, $10
          FROM logged_sets WHERE logged_exercise_id = $1
          RETURNING id, position, logged_at, logged_by, performed_by, weight_kg,
                    weight_display_unit, reps, duration_seconds, duration_display_unit, notes",
         logged_exercise_id,
+        body.logged_at,
         user.id,
         performed_by,
         body.weight_kg,
@@ -1421,6 +1435,8 @@ async fn create_logged_set(
 struct PatchLoggedSetRequest {
     position: Option<i32>,
     performed_by: Option<uuid::Uuid>,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    logged_at: Option<time::OffsetDateTime>,
     weight_kg: Option<f64>,
     weight_display_unit: Option<String>,
     reps: Option<i32>,
@@ -1453,12 +1469,13 @@ async fn patch_logged_set(
         "UPDATE logged_sets
          SET position = COALESCE($3, position),
              performed_by = COALESCE($4, performed_by),
-             weight_kg = COALESCE($5, weight_kg),
-             weight_display_unit = COALESCE($6, weight_display_unit),
-             reps = COALESCE($7, reps),
-             duration_seconds = COALESCE($8, duration_seconds),
-             duration_display_unit = COALESCE($9, duration_display_unit),
-             notes = COALESCE($10, notes)
+             logged_at = COALESCE($5, logged_at),
+             weight_kg = COALESCE($6, weight_kg),
+             weight_display_unit = COALESCE($7, weight_display_unit),
+             reps = COALESCE($8, reps),
+             duration_seconds = COALESCE($9, duration_seconds),
+             duration_display_unit = COALESCE($10, duration_display_unit),
+             notes = COALESCE($11, notes)
          WHERE id = $1 AND logged_exercise_id = $2
          RETURNING id, position, logged_at, logged_by, performed_by, weight_kg,
                    weight_display_unit, reps, duration_seconds, duration_display_unit, notes",
@@ -1466,6 +1483,7 @@ async fn patch_logged_set(
         logged_exercise_id,
         body.position,
         body.performed_by,
+        body.logged_at,
         body.weight_kg,
         body.weight_display_unit,
         body.reps,
