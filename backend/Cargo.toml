@@ -1,0 +1,15 @@
+[package]
+name = "backend"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+argon2 = "0.5.3"
+axum = "0.8.9"
+password-hash = { version = "0.5", features = ["getrandom"] }
+serde = { version = "1.0.229", features = ["derive"] }
+sha2 = "0.11"
+sqlx = { version = "0.9.0", features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "uuid", "time", "migrate"] }
+time = { version = "0.3.55", features = ["serde-human-readable"] }
+tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros"] }
+uuid = { version = "1.24.1", features = ["serde"] }
