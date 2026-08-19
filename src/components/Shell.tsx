@@ -17,11 +17,18 @@ export function Shell({ view, setView }: { view: AppView; setView: (view: AppVie
     <div className="container user-info">
       <nav className="nav-bar">
         <button
-          className={`btn-subtle ${view === 'main' ? 'nav-btn--active' : 'btn-colors-subtle'}`}
-          onClick={() => setView('main')}
-          disabled={view === 'main'}
+          className={`btn-subtle ${view === 'dashboard' ? 'nav-btn--active' : 'btn-colors-subtle'}`}
+          onClick={() => setView('dashboard')}
+          disabled={view === 'dashboard'}
         >
-          📓 Tracker
+          📓 Dashboard
+        </button>
+        <button
+          className={`btn-subtle ${view === 'live' ? 'nav-btn--active' : 'btn-colors-subtle'}`}
+          onClick={() => setView('live')}
+          disabled={view === 'live'}
+        >
+          🏃 Live
         </button>
         <button
           className={`btn-subtle ${view === 'analysis' ? 'nav-btn--active' : 'btn-colors-subtle'}`}
@@ -29,6 +36,13 @@ export function Shell({ view, setView }: { view: AppView; setView: (view: AppVie
           disabled={view === 'analysis'}
         >
           📊 Analysis
+        </button>
+        <button
+          className={`btn-subtle ${view === 'more' ? 'nav-btn--active' : 'btn-colors-subtle'}`}
+          onClick={() => setView('more')}
+          disabled={view === 'more'}
+        >
+          ☰ More
         </button>
       </nav>
 

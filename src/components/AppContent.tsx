@@ -1,36 +1,16 @@
 import * as React from 'react';
 import { MainRoute } from '../route';
-import { useSessions } from '../api/hooks';
+import { Uuid } from '../types';
 import { Dashboard } from './Dashboard';
 import { MainEditor } from '../editor/MainEditor';
-import { ActiveSessionHeader } from '../editor/ActiveSessionHeader';
 import { ExerciseDocumentEditor } from './exercise-library/ExerciseDocumentEditor';
 
-// Replaces the old AppContent's routing through GymLog.activeSessionUrl /
-// editingDocUrl / editingExerciseName - that was CRDT state living in a
-// synced document; it's local UI state now (see route.ts).
-export function AppContent() {
-  const { data: sessions } = useSessions();
+// The 'dashboard' AppView's own sub-routing (template/exercise drill-downs).
+// Session editing used to live here too, but that's now the 'live' AppView's
+// job (see LiveView.tsx) - this component no longer needs to know about
+// active sessions at all.
+export function AppContent({ onGoLive }: { onGoLive: (session_id: Uuid) => void }) {
   const [route, setRoute] = React.useState<MainRoute>({ type: 'dashboard' });
-
-  const activeSession = sessions?.find((s) => s.completed_at === null);
-
-  // Mirror the old app's behavior of dropping straight into the in-progress
-  // session instead of the dashboard.
-  React.useEffect(() => {
-    if (route.type === 'dashboard' && activeSession) {
-      setRoute({ type: 'session-editor', session_id: activeSession.id });
-    }
-  }, [route.type, activeSession?.id]);
-
-  if (route.type === 'session-editor') {
-    return (
-      <div className="container">
-        {activeSession && activeSession.id === route.session_id && <ActiveSessionHeader session_id={route.session_id} />}
-        <MainEditor kind="session" id={route.session_id} onDone={() => setRoute({ type: 'dashboard' })} />
-      </div>
-    );
-  }
 
   if (route.type === 'template-editor') {
     return (
@@ -50,9 +30,9 @@ export function AppContent() {
 
   return (
     <Dashboard
-      onEditSession={(session_id) => setRoute({ type: 'session-editor', session_id })}
       onEditTemplate={(template_id) => setRoute({ type: 'template-editor', template_id })}
       onEditExercise={(exercise_id) => setRoute({ type: 'exercise-editor', exercise_id })}
+      onGoLive={onGoLive}
     />
   );
 }

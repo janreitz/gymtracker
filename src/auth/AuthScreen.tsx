@@ -33,10 +33,20 @@ export function AuthScreen() {
     <div id="user-setup">
       <div className="add-form">
         {error && (
-          <div style={{ color: 'red', marginBottom: '15px', padding: '10px', background: '#fee' }}>{error}</div>
+          <div
+            style={{
+              color: 'var(--danger)',
+              marginBottom: '15px',
+              padding: '10px',
+              background: 'color-mix(in srgb, var(--danger) 14%, transparent)',
+              borderRadius: '6px',
+            }}
+          >
+            {error}
+          </div>
         )}
 
-        <div style={{ maxWidth: '360px', border: '2px solid #ddd', borderRadius: '8px', padding: '20px' }}>
+        <div style={{ maxWidth: '360px', border: '2px solid var(--line-strong)', borderRadius: '8px', padding: '20px' }}>
           <h3 className="container-header">{mode === 'login' ? 'Log In' : 'Create Account'}</h3>
 
           <form onSubmit={handleSubmit}>
