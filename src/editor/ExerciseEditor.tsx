@@ -23,32 +23,31 @@ export function ExerciseEditor({
   const name = exercises?.find((e) => e.id === loggedExercise.exercise_id)?.name ?? '...';
 
   return (
-    <div className="template-exercise">
-      <div className="form-row">
-        <label>{name}</label>
-        <div className="compact-button-row">
-          <button
-            title="Remove Exercise"
-            className="compact-btn close-btn"
-            onClick={() => removeLoggedExercise.mutate({ logged_exercise_id: loggedExercise.id, parent })}
-          >
-            ✘
-          </button>
-        </div>
+    <div className="panel live-exercise">
+      <div className="live-exercise-head">
+        <span className="live-exercise-name">{name}</span>
+        <span className="ch">{loggedExercise.sets.length}</span>
+        <button
+          title="Remove Exercise"
+          className="icon-btn icon-btn--danger"
+          onClick={() => removeLoggedExercise.mutate({ logged_exercise_id: loggedExercise.id, parent })}
+        >
+          ✘
+        </button>
       </div>
 
-      <details className="content-details" open={true}>
-        <summary>{`${loggedExercise.sets.length} Sets`}</summary>
-        <div className="content-list">
-          {loggedExercise.sets.map((set) => (
-            <SetItem key={set.id} parent={parent} session={session} set={set} />
-          ))}
-        </div>
+      <div className="live-set-list">
+        {loggedExercise.sets.map((set) => (
+          <SetItem key={set.id} parent={parent} session={session} set={set} />
+        ))}
+      </div>
 
-        <button style={{ marginTop: '5px' }} onClick={() => addSet.mutate({ logged_exercise_id: loggedExercise.id, input: {} })}>
-          Add Set
-        </button>
-      </details>
+      <button
+        className="add-set-btn"
+        onClick={() => addSet.mutate({ logged_exercise_id: loggedExercise.id, input: {} })}
+      >
+        + Add set
+      </button>
     </div>
   );
 }

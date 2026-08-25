@@ -1711,3 +1711,215 @@ button:focus-visible {
     border-color: var(--amber);
     background: var(--bg1);
 }
+
+/* ============================================================
+   Live editor (Telemetry) - exercise/set editing panels shared by
+   the Live tab and the template builder in More.
+   ============================================================ */
+.live-header-meta {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ink-dim);
+    margin: 2px 0 0;
+}
+
+.live-header .content-details {
+    margin-top: 10px;
+}
+
+.live-editor {
+    gap: 14px;
+}
+
+.live-editor-title-input {
+    width: 100%;
+    box-sizing: border-box;
+    background: var(--bg2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    font-weight: 800;
+}
+
+.live-exercise-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.live-exercise-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.live-exercise-name {
+    flex: 1;
+    font-weight: 800;
+    font-size: 0.92rem;
+}
+
+.live-set-list {
+    display: flex;
+    flex-direction: column;
+}
+
+/* ---- set row (completed) ---- */
+.set-row {
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+}
+
+.set-row:first-child {
+    border-top: none;
+}
+
+.set-row-main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.set-row-text {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.set-row-actions {
+    display: flex;
+    gap: 4px;
+    flex: none;
+}
+
+.set-row-meta {
+    margin-top: 3px;
+    font-size: 0.72rem;
+    color: var(--ink-dim);
+}
+
+.add-set-btn {
+    width: 100%;
+    margin: 8px 0 0;
+    background: transparent;
+    border: 1px dashed var(--line-strong);
+    color: var(--ink-dim);
+    font-size: 0.78rem;
+    font-weight: 700;
+    min-height: 2.1rem;
+    padding: 6px;
+}
+
+.add-set-btn:hover {
+    background: transparent;
+    border-color: var(--amber);
+    color: var(--amber);
+}
+
+/* ---- icon buttons ---- */
+.icon-btn {
+    width: 1.6rem;
+    height: 1.6rem;
+    min-width: unset;
+    min-height: unset;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    font-size: 0.75rem;
+    color: var(--ink-dim);
+}
+
+.icon-btn:hover {
+    background: var(--bg3);
+    color: var(--ink);
+}
+
+.icon-btn:active {
+    background: var(--bg3);
+}
+
+.icon-btn--danger {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 40%, var(--line-strong));
+}
+
+.icon-btn--danger:hover {
+    background: color-mix(in srgb, var(--danger) 15%, var(--bg2));
+}
+
+.icon-btn--ok {
+    color: var(--teal);
+    border-color: color-mix(in srgb, var(--teal) 40%, var(--line-strong));
+}
+
+.icon-btn--ok:hover {
+    background: color-mix(in srgb, var(--teal) 15%, var(--bg2));
+}
+
+/* ---- add exercise ---- */
+.add-exercise-fields {
+    display: flex;
+    gap: 8px;
+}
+
+.add-exercise-fields input {
+    flex: 1;
+    min-width: 0;
+}
+
+.add-exercise-fields button {
+    flex: none;
+    margin: 0;
+}
+
+/* ---- set editor (editing state) ---- */
+.set-edit {
+    margin: 6px 0;
+    padding: 10px;
+    background: var(--bg1);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+}
+
+.set-edit .set-input-row {
+    margin: 6px 0;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.set-edit .set-input-group {
+    gap: 4px;
+}
+
+.set-edit .set-input-label {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    white-space: nowrap;
+}
+
+.set-edit .set-input-field,
+.set-edit .set-input-select {
+    background: var(--bg3);
+}
+
+.set-edit-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 8px;
+}

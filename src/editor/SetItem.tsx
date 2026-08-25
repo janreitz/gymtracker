@@ -28,25 +28,26 @@ export function SetItem({
   }
 
   return (
-    <div className="set-summary set-summary--completed">
-      <div className="set-summary-text set-summary-text--completed">{formatExerciseSet(set) || 'Empty set'}</div>
+    <div className="set-row">
+      <div className="set-row-main">
+        <span className="set-row-text">{formatExerciseSet(set) || 'Empty set'}</span>
+        <div className="set-row-actions">
+          <button className="icon-btn" title="Edit set" onClick={() => setIsEditing(true)}>
+            ✏️
+          </button>
+          <button className="icon-btn icon-btn--danger" title="Remove set" onClick={() => deleteSet.mutate(set)}>
+            ✘
+          </button>
+        </div>
+      </div>
 
       {editorMode === 'session' && session && (
-        <div className="set-meta-info">
+        <div className="set-row-meta">
           {participantName(session, set.performed_by, user)} @ {set.logged_at ? new Date(set.logged_at).toLocaleTimeString() : ''}
         </div>
       )}
 
-      {set.notes && set.notes.trim() && <div className="set-meta-info">📝 {set.notes}</div>}
-
-      <div className="compact-button-row">
-        <button className="compact-btn btn-colors-subtle" title="Edit set" onClick={() => setIsEditing(true)}>
-          ✏️
-        </button>
-        <button className="compact-btn close-btn" title="Remove set" onClick={() => deleteSet.mutate(set)}>
-          ✘
-        </button>
-      </div>
+      {set.notes && set.notes.trim() && <div className="set-row-meta">📝 {set.notes}</div>}
     </div>
   );
 }

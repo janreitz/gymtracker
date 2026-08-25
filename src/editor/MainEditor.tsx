@@ -68,31 +68,33 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
 
   return (
     <EditorModeProvider value={kind}>
-      <div>
-        <div className="form-row">
-          {template && (
-            <input
-              type="text"
-              id="template-name-input"
-              defaultValue={template.name}
-              placeholder="Push Day"
-              onBlur={(e) => updateTemplate.mutate({ id, patch: { name: e.target.value } })}
-            />
-          )}
-        </div>
+      <div className="live-editor column-layout">
+        {template && (
+          <input
+            className="live-editor-title-input"
+            type="text"
+            id="template-name-input"
+            defaultValue={template.name}
+            placeholder="Push Day"
+            onBlur={(e) => updateTemplate.mutate({ id, patch: { name: e.target.value } })}
+          />
+        )}
 
-        <div id="template-exercises-builder">
+        <div id="template-exercises-builder" className="live-exercise-list">
           {doc.exercises.map((le) => (
             <ExerciseEditor key={le.id} parent={parent} loggedExercise={le} session={session} />
           ))}
         </div>
 
-        <div className="form-row">
-          <ExerciseNameInput ref={exerciseNameRef} />
-          <button onClick={handleAddExercise}>Add Exercise</button>
+        <div className="panel add-exercise-row">
+          <p className="start-cta-label">Add exercise</p>
+          <div className="add-exercise-fields">
+            <ExerciseNameInput ref={exerciseNameRef} />
+            <button onClick={handleAddExercise}>Add</button>
+          </div>
         </div>
 
-        <button className="ok-btn" onClick={handleDone}>
+        <button className="btn-block ok-btn" onClick={handleDone}>
           Done
         </button>
       </div>

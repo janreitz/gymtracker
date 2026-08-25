@@ -68,9 +68,9 @@ export function SetEditor({
   const performers = session ? [{ id: session.owner_id, name: 'Owner' }, ...session.collaborators.map((c) => ({ id: c.user_id, name: c.display_name }))] : [];
 
   return (
-    <div className="container">
+    <div className="set-edit">
       <div className="set-input-row">
-        <InputGroup label="🏋️">
+        <InputGroup label="Weight">
           <input
             type="number"
             step="0.5"
@@ -84,7 +84,7 @@ export function SetEditor({
           </select>
         </InputGroup>
 
-        <InputGroup label=" x ">
+        <InputGroup label="Reps">
           <input
             type="number"
             className="set-input-field set-input-field--reps"
@@ -93,7 +93,7 @@ export function SetEditor({
           />
         </InputGroup>
 
-        <InputGroup label="⏱️">
+        <InputGroup label="Time">
           <input
             type="number"
             className="set-input-field set-input-field--duration"
@@ -109,7 +109,7 @@ export function SetEditor({
       </div>
 
       <div className="set-input-row">
-        <InputGroup label="📝">
+        <InputGroup label="Note">
           <input
             type="text"
             className="set-input-field set-input-field--notes"
@@ -121,7 +121,7 @@ export function SetEditor({
       </div>
 
       {editorMode === 'session' && performers.length > 1 && (
-        <InputGroup label="Performed by:">
+        <InputGroup label="By">
           <select className="set-input-select" value={performed_by} onChange={(e) => setPerformedBy(e.target.value)}>
             {performers.map((p) => (
               <option key={p.id} value={p.id}>
@@ -132,11 +132,11 @@ export function SetEditor({
         </InputGroup>
       )}
 
-      <div className="compact-button-row">
-        <button className="compact-btn ok-btn" onClick={handleSave}>
+      <div className="set-edit-actions">
+        <button className="icon-btn icon-btn--ok" title="Save set" onClick={handleSave}>
           ✓
         </button>
-        <button className="compact-btn close-btn" title="Remove set" onClick={() => deleteSet.mutate(set)}>
+        <button className="icon-btn icon-btn--danger" title="Remove set" onClick={() => deleteSet.mutate(set)}>
           ✘
         </button>
       </div>
