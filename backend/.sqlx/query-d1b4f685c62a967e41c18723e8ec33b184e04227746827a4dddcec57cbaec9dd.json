@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT session_id, distance_meters, avg_heart_rate_bpm, max_heart_rate_bpm,\n                calories, gps_enabled\n         FROM cardio_sessions WHERE session_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "session_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cardio_sessions",
+            "name": "session_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "distance_meters",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "cardio_sessions",
+            "name": "distance_meters"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "avg_heart_rate_bpm",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "cardio_sessions",
+            "name": "avg_heart_rate_bpm"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "max_heart_rate_bpm",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "cardio_sessions",
+            "name": "max_heart_rate_bpm"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "calories",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "cardio_sessions",
+            "name": "calories"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "gps_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "cardio_sessions",
+            "name": "gps_enabled"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "d1b4f685c62a967e41c18723e8ec33b184e04227746827a4dddcec57cbaec9dd"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM logged_sets WHERE id = $1 AND logged_exercise_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e30a8c9068457255c6b0a10a4e9a49ba2207ec9f9ac1d4b1a92ab542dc39055a"
+}

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT CASE WHEN session_templates.owner_id = $2 THEN 'owner'\n                     ELSE template_collaborators.role END AS \"access!\"\n         FROM session_templates\n         LEFT JOIN template_collaborators\n             ON template_collaborators.template_id = session_templates.id\n             AND template_collaborators.user_id = $2\n         WHERE session_templates.id = $1\n           AND (session_templates.owner_id = $2 OR template_collaborators.user_id = $2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "access!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "36a13ae32cbd4a206781f0c051160af76e9223a06900336e291783056bba3329"
+}

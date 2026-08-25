@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO cardio_sessions (session_id) VALUES ($1) ON CONFLICT (session_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "52c8f40101644ae4fa856f1da0c1f6c3b75a4ed3cf123ca1e77f9a19864bfea7"
+}

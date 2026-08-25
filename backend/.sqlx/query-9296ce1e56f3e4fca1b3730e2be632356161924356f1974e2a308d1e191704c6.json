@@ -1,0 +1,158 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE logged_sets\n         SET position = COALESCE($3, position),\n             performed_by = COALESCE($4, performed_by),\n             logged_at = COALESCE($5, logged_at),\n             weight_kg = COALESCE($6, weight_kg),\n             weight_display_unit = COALESCE($7, weight_display_unit),\n             reps = COALESCE($8, reps),\n             duration_seconds = COALESCE($9, duration_seconds),\n             duration_display_unit = COALESCE($10, duration_display_unit),\n             notes = COALESCE($11, notes)\n         WHERE id = $1 AND logged_exercise_id = $2\n         RETURNING id, position, logged_at, logged_by, performed_by, weight_kg,\n                   weight_display_unit, reps, duration_seconds, duration_display_unit, notes",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "logged_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "logged_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "logged_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "logged_by"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "performed_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "performed_by"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "weight_kg",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "weight_kg"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "weight_display_unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "weight_display_unit"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "reps",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "reps"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "duration_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "duration_seconds"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "duration_display_unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "duration_display_unit"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "notes",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "notes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Timestamptz",
+        "Float8",
+        "Text",
+        "Int4",
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "9296ce1e56f3e4fca1b3730e2be632356161924356f1974e2a308d1e191704c6"
+}

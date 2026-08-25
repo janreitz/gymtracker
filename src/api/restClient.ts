@@ -66,7 +66,10 @@ import {
   HeartRateSampleInput,
 } from './client';
 
-const BASE = '/api';
+// import.meta.env.BASE_URL mirrors vite.config.js's `base` (trailing slash
+// included), so this stays in sync with wherever the app is mounted instead
+// of assuming it owns the site root - see vite.config.js.
+const BASE = `${import.meta.env.BASE_URL}api`;
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(BASE + path, {

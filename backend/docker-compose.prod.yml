@@ -1,0 +1,42 @@
+# VPS deploy compose, separate from docker-compose.yml (local dev, which
+# runs the backend directly via `cargo run` against a bare postgres
+# container). On the VPS: `docker compose -f docker-compose.prod.yml up
+# -d --build`, then point nginx's /gymtrackerv2/api/ location at
+# 127.0.0.1:3001 (see deploy/nginx-gymtrackerv2.conf).
+#
+# `name` gives this its own project namespace - both compose files live in
+# this directory, and without it Compose derives the same project name
+# ("backend") for both, which recreates the local-dev postgres container
+# out from under docker-compose.yml (lost its port publish this way once
+# already; data survived only because the volume name happened to match).
+name: gymtrackerv2
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: gymtracker
+      POSTGRES_PASSWORD: gymtracker
+      POSTGRES_DB: gymtracker
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gymtracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  backend:
+    build: .
+    environment:
+      DATABASE_URL: postgres://gymtracker:gymtracker@postgres:5432/gymtracker
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    # Bound to loopback only - nginx on the host reverse-proxies to this,
+    # the container is never reachable directly from outside the VPS.
+    ports:
+      - "127.0.0.1:3001:3000"
+
+volumes:
+  postgres-data:

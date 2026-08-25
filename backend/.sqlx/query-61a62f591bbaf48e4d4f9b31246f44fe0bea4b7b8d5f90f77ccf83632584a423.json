@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE cardio_sessions SET gps_enabled = true WHERE session_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "61a62f591bbaf48e4d4f9b31246f44fe0bea4b7b8d5f90f77ccf83632584a423"
+}

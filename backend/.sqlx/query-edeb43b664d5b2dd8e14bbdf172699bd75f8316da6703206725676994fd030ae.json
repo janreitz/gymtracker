@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH inserted AS (\n            INSERT INTO heart_rate_samples (session_id, recorded_at, bpm)\n            SELECT $1, t.recorded_at, t.bpm\n            FROM UNNEST($2::timestamptz[], $3::int4[]) AS t(recorded_at, bpm)\n            RETURNING id, recorded_at, bpm\n         )\n         SELECT id, recorded_at, bpm FROM inserted ORDER BY recorded_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "heart_rate_samples",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "recorded_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "heart_rate_samples",
+            "name": "recorded_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "bpm",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "heart_rate_samples",
+            "name": "bpm"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TimestamptzArray",
+        "Int4Array"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "edeb43b664d5b2dd8e14bbdf172699bd75f8316da6703206725676994fd030ae"
+}

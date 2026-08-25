@@ -1,0 +1,93 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH inserted AS (\n            INSERT INTO gps_points (session_id, recorded_at, latitude, longitude, elevation_meters, accuracy_meters)\n            SELECT $1, t.recorded_at, t.latitude, t.longitude, t.elevation_meters, t.accuracy_meters\n            FROM UNNEST($2::timestamptz[], $3::float8[], $4::float8[], $5::float8[], $6::float8[])\n                AS t(recorded_at, latitude, longitude, elevation_meters, accuracy_meters)\n            RETURNING id, recorded_at, latitude, longitude, elevation_meters, accuracy_meters\n         )\n         SELECT id, recorded_at, latitude, longitude, elevation_meters, accuracy_meters\n         FROM inserted ORDER BY recorded_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "gps_points",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "recorded_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "gps_points",
+            "name": "recorded_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "latitude",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "gps_points",
+            "name": "latitude"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "longitude",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "gps_points",
+            "name": "longitude"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "elevation_meters",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "gps_points",
+            "name": "elevation_meters"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "accuracy_meters",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "gps_points",
+            "name": "accuracy_meters"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TimestamptzArray",
+        "Float8Array",
+        "Float8Array",
+        "Float8Array",
+        "Float8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "55dff7bd6976f4156801046f8184020cc3dd4a248c91ae1e9a7532773d913d97"
+}
