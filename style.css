@@ -1930,37 +1930,88 @@ button:focus-visible {
     margin-top: 8px;
 }
 
-/* ---- heart rate monitor ---- */
+/* ---- heart rate monitor: connect prompt (not yet paired) ---- */
 .hr-panel {
     padding: 12px 16px;
 }
 
-.hr-row {
+/* ---- heart rate monitor: live strip (paired) - flush, no card, per
+   the Telemetry Mobile mockup's "HR lives in the header, not the
+   content" decision. Dot beats in time with the actual reading via
+   --hr-bpm; the sparkline gets the width a "bpm" label would take. ---- */
+.hr-strip {
     display: flex;
     align-items: center;
     gap: 10px;
+    padding: 9px 16px;
+    background: var(--bg1);
+    border: 1px solid var(--line);
+    border-radius: 10px;
 }
 
-.hr-bpm {
+.hr-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--coral);
+    flex: none;
+    animation: hr-beat calc(60s / var(--hr-bpm, 60)) ease-in-out infinite;
+}
+
+@keyframes hr-beat {
+    0% {
+        transform: scale(1);
+        opacity: 0.9;
+    }
+
+    12% {
+        transform: scale(1.45);
+        opacity: 1;
+    }
+
+    24% {
+        transform: scale(1);
+        opacity: 0.9;
+    }
+
+    36% {
+        transform: scale(1.2);
+        opacity: 1;
+    }
+
+    50%,
+    100% {
+        transform: scale(1);
+        opacity: 0.55;
+    }
+}
+
+.hr-value {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-weight: 800;
-    font-size: 1.25rem;
+    font-size: 1.05rem;
     color: var(--coral);
+    flex: none;
 }
 
-.hr-bpm small {
-    font-size: 0.55em;
+.hr-value small {
+    font-size: 0.6em;
     font-weight: 700;
     color: var(--ink-dim);
     margin-left: 2px;
 }
 
-.hr-device {
+.hr-wave-mini {
+    color: var(--coral);
+    opacity: 0.8;
     flex: 1;
-    font-family: var(--font-mono);
-    font-size: 0.76rem;
-    color: var(--ink-dim);
+    min-width: 40px;
+    height: 24px;
+}
+
+.hr-disconnect {
+    flex: none;
 }
 
 .hr-connect-btn {
