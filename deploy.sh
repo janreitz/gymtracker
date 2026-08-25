@@ -7,8 +7,8 @@ set -euo pipefail
 
 : "${VPS_HOST:?Set VPS_HOST, e.g. VPS_HOST=jan@your-vps ./deploy.sh}"
 
-BACKEND_DIR="/home/jan/docker/services/gymtrackerv2"
-WWW_DIR="/home/jan/docker/data/gymtrackerv2/www"
+BACKEND_DIR="/home/jan/docker/services/gymtracker_v2"
+WWW_DIR="/home/jan/docker/data/gymtracker_v2"
 
 cd "$(dirname "$0")"
 

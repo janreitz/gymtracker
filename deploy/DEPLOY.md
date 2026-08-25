@@ -1,7 +1,7 @@
-# Deploying gymtrackerv2 to the VPS
+# Deploying gymtracker_v2 to the VPS
 
 One-time, on the VPS:
-1. Copy `deploy/nginx-gymtrackerv2.conf`'s two `location` blocks into the
+1. Copy `deploy/nginx-gymtracker_v2.conf`'s two `location` blocks into the
    server block that already serves your domain (TLS already terminated
    there, which is what makes Web Bluetooth work on your phone).
 2. `nginx -t && systemctl reload nginx`.
@@ -13,8 +13,8 @@ VPS_HOST=jan@your-vps ./deploy.sh
 ```
 
 This builds the frontend, rsyncs `dist/` to
-`/home/jan/docker/data/gymtrackerv2/www/`, rsyncs `backend/` to
-`/home/jan/docker/services/gymtrackerv2/`, and runs
+`/home/jan/docker/data/gymtracker_v2/`, rsyncs `backend/` to
+`/home/jan/docker/services/gymtracker_v2/`, and runs
 `docker compose -f docker-compose.prod.yml up -d --build` there
 (migrations run automatically on backend startup).
 

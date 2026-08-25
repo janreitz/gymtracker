@@ -1,8 +1,8 @@
 # VPS deploy compose, separate from docker-compose.yml (local dev, which
 # runs the backend directly via `cargo run` against a bare postgres
 # container). On the VPS: `docker compose -f docker-compose.prod.yml up
-# -d --build`, then point nginx's /gymtrackerv2/api/ location at
-# 127.0.0.1:3001 (see deploy/nginx-gymtrackerv2.conf).
+# -d --build`, then point nginx's /gymtracker_v2/api/ location at
+# 127.0.0.1:3001 (see deploy/nginx-gymtracker_v2.conf).
 #
 # `name` gives this its own project namespace - both compose files live in
 # this directory, and without it Compose derives the same project name
@@ -33,8 +33,10 @@ services:
       postgres:
         condition: service_healthy
     restart: unless-stopped
-    # Bound to loopback only - nginx on the host reverse-proxies to this,
-    # the container is never reachable directly from outside the VPS.
+    # Bound to loopback only - the container is never reachable directly
+    # from outside the VPS. If nginx itself runs in a container rather than
+    # on the host, this loopback binding is invisible to it and
+    # proxy_pass needs a different target - see deploy/DEPLOY.md.
     ports:
       - "127.0.0.1:3001:3000"
 

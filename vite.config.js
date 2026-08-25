@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 // Deploy path - keep in sync with the nginx location block and
 // src/api/restClient.ts's BASE (which reads this back via
 // import.meta.env.BASE_URL so it doesn't need its own copy).
-const base = '/gymtrackerv2/'
+const base = '/gymtracker_v2/'
 
 export default defineConfig({
   plugins: [react()],
