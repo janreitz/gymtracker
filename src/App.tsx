@@ -3,7 +3,6 @@ import { AppView } from './route';
 import { Uuid } from './types';
 import { useAuth } from './auth/AuthContext';
 import { AuthScreen } from './auth/AuthScreen';
-import { Shell } from './components/Shell';
 import { Dashboard } from './components/Dashboard';
 import { LiveView } from './components/LiveView';
 import { MoreView } from './components/MoreView';
@@ -30,7 +29,6 @@ export function App() {
 
   return (
     <div id="main-menu-div" className="column-layout" style={{ display: 'flex' }}>
-      <Shell view={view} setView={setView} />
       {view === 'dashboard' && <Dashboard onGoLive={goLive} onGoToAnalysis={() => setView('analysis')} />}
       {view === 'live' && <LiveView session_id={liveSessionId} onSessionChange={setLiveSessionId} />}
       {view === 'analysis' && <AnalysisView />}

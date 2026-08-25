@@ -8,9 +8,9 @@ const TABS: { view: AppView; label: string; icon: string }[] = [
   { view: 'more', label: 'More', icon: '☰' },
 ];
 
-// Mobile-only nav (hidden on wider viewports via CSS - see .bottom-tabbar in
-// style.css). Desktop keeps using Shell's top nav; this is additive, not a
-// replacement, since most logging happens on a phone.
+// The only nav now - Shell's separate desktop top bar was removed since it
+// had nothing left in it but a username dropdown once account info moved
+// to More's Account panel.
 export function BottomTabBar({ view, setView }: { view: AppView; setView: (view: AppView) => void }) {
   const { data: sessions } = useSessions();
   const hasActiveSession = sessions?.some((s) => s.completed_at === null) ?? false;

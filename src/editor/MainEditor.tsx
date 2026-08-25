@@ -3,7 +3,6 @@ import { CollaboratorResource, SessionTemplate, Uuid, WorkoutSession } from '../
 import {
   useAddLoggedExercise,
   useAddSet,
-  useCompleteSession,
   useCreateExercise,
   useExercises,
   useSession,
@@ -27,7 +26,6 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
   const parent: CollaboratorResource = { type: kind, id };
   const addSet = useAddSet(parent);
   const updateTemplate = useUpdateSessionTemplate();
-  const completeSession = useCompleteSession();
   const exerciseNameRef = React.useRef<HTMLInputElement>(null);
 
   const doc = kind === 'session' ? sessionQuery.data : templateQuery.data;
@@ -59,13 +57,6 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
     }
   };
 
-  const handleDone = async () => {
-    if (kind === 'session' && session && session.completed_at === null) {
-      await completeSession.mutateAsync(id);
-    }
-    onDone();
-  };
-
   return (
     <EditorModeProvider value={kind}>
       <div className="live-editor column-layout">
@@ -94,9 +85,11 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
           </div>
         </div>
 
-        <button className="btn-block ok-btn" onClick={handleDone}>
-          Done
-        </button>
+        {kind === 'template' && (
+          <button className="btn-block ok-btn" onClick={onDone}>
+            Done
+          </button>
+        )}
       </div>
     </EditorModeProvider>
   );

@@ -242,13 +242,6 @@ input[type="text"]:read-only {
 }
 
 
-.container.user-info {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 12px 20px;
-}
-
 .user-info-text {
     font-size: 1rem;
     color: var(--ink-dim);
@@ -258,11 +251,6 @@ input[type="text"]:read-only {
 .user-name {
     color: var(--ink);
     font-weight: 600;
-}
-
-.user-actions {
-    display: flex;
-    gap: 8px;
 }
 
 .tags-container {
@@ -1119,110 +1107,10 @@ button:focus-visible {
 }
 
 /* User Menu Dropdown Styles */
-.user-menu {
-    position: relative;
-}
-
-.user-menu-toggle {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    background: var(--bg2);
-    border: 2px solid var(--line-strong);
-    border-radius: 1rem;
-    cursor: pointer;
-    transition: all 0.2s;
-    color: var(--ink);
-    min-height: unset;
-    margin: 0;
-}
-
-.user-menu-toggle:hover {
-    border-color: var(--amber);
-    background: var(--bg3);
-}
-
-.user-avatar {
-    height: 28px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 600;
-    font-size: 1rem;
-    padding-left: 0.5rem;
-}
-
-.menu-arrow {
-    font-size: 12px;
-    color: var(--ink-dim);
-    transition: transform 0.2s;
-}
-
-.user-menu-dropdown {
-    position: absolute;
-    top: 100%;
-    right: 0;
-    margin-top: 4px;
-    background: var(--bg2);
-    border: 1px solid var(--line-strong);
-    border-radius: 12px;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
-    min-width: 160px;
-    overflow: hidden;
-    z-index: 1000;
-}
-
-.user-menu-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    padding: 12px 16px;
-    background: none;
-    border: none;
-    text-align: left;
-    font-size: 14px;
-    color: var(--ink);
-    cursor: pointer;
-    transition: background-color 0.2s;
-    min-height: unset;
-    margin: 0;
-    border-radius: 0;
-}
-
-.user-menu-item:hover {
-    background: var(--bg3);
-}
-
-.user-menu-item--danger {
-    color: var(--danger);
-}
-
-.user-menu-item--danger:hover {
-    background: color-mix(in srgb, var(--danger) 14%, transparent);
-}
-
-/* Top nav (desktop + fallback) */
-.nav-bar {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-
-.nav-btn--active {
-    background: var(--amber);
-    color: var(--ink-on-accent);
-    border-color: var(--amber);
-}
-
-.nav-btn--active:hover {
-    background: var(--amber);
-}
-
-/* Bottom tab bar - mobile only (see media query below) */
+/* Bottom tab bar - the only nav now that Shell's top bar is gone (its one
+   other job, "signed in as / logout", lives in More's Account panel). */
 .bottom-tabbar {
-    display: none;
+    display: flex;
     position: fixed;
     left: 0;
     right: 0;
@@ -1231,6 +1119,11 @@ button:focus-visible {
     background: var(--bg1);
     border-top: 1px solid var(--line);
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 6px));
+}
+
+body {
+    /* keep content clear of the fixed tab bar */
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 .bottom-tab-btn {
@@ -1276,21 +1169,6 @@ button:focus-visible {
     background: var(--coral);
 }
 
-@media (max-width: 768px) {
-    .bottom-tabbar {
-        display: flex;
-    }
-
-    body {
-        /* keep content clear of the fixed tab bar */
-        padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
-    }
-
-    .nav-bar {
-        display: none;
-    }
-}
-
 /* Mobile responsive for analysis view */
 @media (max-width: 768px) {
     .exercise-stats-row {
@@ -1312,23 +1190,6 @@ button:focus-visible {
     .history-row span:nth-child(3),
     .history-row span:nth-child(4) {
         display: none;
-    }
-
-    /* User menu mobile adjustments */
-    .user-menu-toggle {
-        padding: 6px 10px;
-    }
-
-    .user-avatar {
-        width: 24px;
-        height: 24px;
-        font-size: 1rem;
-        padding-left: 0.5rem;
-    }
-
-    .user-menu-dropdown {
-        right: 0;
-        left: auto;
     }
 }
 
@@ -1780,6 +1641,27 @@ button:focus-visible {
     border-radius: 10px;
     padding: 10px;
     box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
+}
+
+.session-strip-done {
+    flex: none;
+    min-height: unset;
+    margin: 0;
+    padding: 5px 10px;
+    border: none;
+    border-radius: 6px;
+    background: var(--teal);
+    color: var(--ink-on-accent);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.session-strip-done:hover {
+    background: color-mix(in srgb, var(--teal) 88%, black);
+}
+
+.session-strip-done:active {
+    background: color-mix(in srgb, var(--teal) 76%, black);
 }
 
 .live-editor {
