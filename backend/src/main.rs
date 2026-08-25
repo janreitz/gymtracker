@@ -2135,7 +2135,11 @@ async fn list_heart_rate_samples(
     user: CurrentUser,
     axum::extract::Path(session_id): axum::extract::Path<uuid::Uuid>,
 ) -> Result<Json<Vec<HeartRateSampleResponse>>, (StatusCode, String)> {
-    require_cardio_session_access(&pool, session_id, user.id, AccessLevel::Viewer).await?;
+    // Heart rate capture isn't cardio-specific - a strength session can be
+    // worn through a BLE HRM too, so this only needs plain session access,
+    // not require_cardio_session_access (heart_rate_samples FKs straight to
+    // workout_sessions, not cardio_sessions).
+    require_session_access(&pool, session_id, user.id, AccessLevel::Viewer).await?;
 
     let samples = sqlx::query_as!(
         HeartRateSampleResponse,
@@ -2159,7 +2163,7 @@ async fn create_heart_rate_samples(
     axum::extract::Path(session_id): axum::extract::Path<uuid::Uuid>,
     Json(body): Json<CreateHeartRateSamplesRequest>,
 ) -> Result<(StatusCode, Json<Vec<HeartRateSampleResponse>>), (StatusCode, String)> {
-    require_cardio_session_access(&pool, session_id, user.id, AccessLevel::Editor).await?;
+    require_session_access(&pool, session_id, user.id, AccessLevel::Editor).await?;
 
     if body.samples.is_empty() {
         return Err((StatusCode::BAD_REQUEST, "samples must not be empty".to_string()));

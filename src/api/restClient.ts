@@ -50,6 +50,7 @@ import {
   Collaborator,
   CollaboratorRole,
   CollaboratorResource,
+  HeartRateSample,
 } from '../types';
 import {
   ApiClient,
@@ -62,6 +63,7 @@ import {
   CreateSetInput,
   UpdateSetInput,
   AddCollaboratorInput,
+  HeartRateSampleInput,
 } from './client';
 
 const BASE = '/api';
@@ -157,6 +159,12 @@ interface CollaboratorRow {
   invited_at: string;
 }
 
+interface HeartRateSampleRow {
+  id: string;
+  recorded_at: string;
+  bpm: number;
+}
+
 function mapUser(row: UserRow): User {
   return { id: row.id, email: row.email, display_name: row.display_name, created_at: '' };
 }
@@ -178,6 +186,10 @@ function mapExercise(row: ExerciseRow, user_id: Uuid): Exercise {
 
 function mapCollaborator(row: CollaboratorRow): Collaborator {
   return { user_id: row.user_id, display_name: row.display_name, role: row.role, invited_at: row.invited_at };
+}
+
+function mapHeartRateSample(row: HeartRateSampleRow, session_id: Uuid): HeartRateSample {
+  return { id: row.id, session_id, recorded_at: row.recorded_at, bpm: row.bpm };
 }
 
 function mapSet(row: LoggedSetRow, logged_exercise_id: Uuid): ExerciseSet {
@@ -464,5 +476,17 @@ export class RestApiClient implements ApiClient {
 
   async removeCollaborator(resource: CollaboratorResource, user_id: Uuid): Promise<void> {
     await del(`${this.collaboratorsPath(resource)}/${user_id}`);
+  }
+
+  // --- heart rate samples ---
+
+  async listHeartRateSamples(session_id: Uuid): Promise<HeartRateSample[]> {
+    const rows = await get<HeartRateSampleRow[]>(`/sessions/${session_id}/heart-rate-samples`);
+    return rows.map((r) => mapHeartRateSample(r, session_id));
+  }
+
+  async addHeartRateSamples(session_id: Uuid, samples: HeartRateSampleInput[]): Promise<HeartRateSample[]> {
+    const rows = await post<HeartRateSampleRow[]>(`/sessions/${session_id}/heart-rate-samples`, { samples });
+    return rows.map((r) => mapHeartRateSample(r, session_id));
   }
 }

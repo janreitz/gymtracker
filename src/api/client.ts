@@ -15,6 +15,7 @@ import {
   Collaborator,
   CollaboratorRole,
   CollaboratorResource,
+  HeartRateSample,
 } from '../types';
 
 export interface RegisterInput {
@@ -61,6 +62,11 @@ export interface AddCollaboratorInput {
   role: CollaboratorRole;
 }
 
+export interface HeartRateSampleInput {
+  recorded_at: string;
+  bpm: number;
+}
+
 export interface ApiClient {
   // auth
   register(input: RegisterInput): Promise<User>;
@@ -104,6 +110,10 @@ export interface ApiClient {
   addCollaborator(resource: CollaboratorResource, input: AddCollaboratorInput): Promise<Collaborator>;
   updateCollaboratorRole(resource: CollaboratorResource, user_id: Uuid, role: CollaboratorRole): Promise<Collaborator>;
   removeCollaborator(resource: CollaboratorResource, user_id: Uuid): Promise<void>;
+
+  // heart rate samples captured via BLE during a session (any session kind)
+  listHeartRateSamples(session_id: Uuid): Promise<HeartRateSample[]>;
+  addHeartRateSamples(session_id: Uuid, samples: HeartRateSampleInput[]): Promise<HeartRateSample[]>;
 }
 
 export class ApiError extends Error {

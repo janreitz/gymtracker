@@ -15,6 +15,7 @@ import {
   CreateSetInput,
   UpdateSetInput,
   AddCollaboratorInput,
+  HeartRateSampleInput,
 } from './client';
 import {
   Uuid,
@@ -34,6 +35,7 @@ export const queryKeys = {
   sessions: ['sessions'] as const,
   session: (id: Uuid) => ['sessions', id] as const,
   collaborators: (resource: CollaboratorResource) => ['collaborators', resource.type, resource.id] as const,
+  heartRateSamples: (session_id: Uuid) => ['heartRateSamples', session_id] as const,
 };
 
 // --- auth ---
@@ -334,5 +336,15 @@ export function useRemoveCollaborator(resource: CollaboratorResource) {
   return useMutation({
     mutationFn: (user_id: Uuid) => apiClient.removeCollaborator(resource, user_id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.collaborators(resource) }),
+  });
+}
+
+// --- heart rate samples ---
+
+export function useAddHeartRateSamples(session_id: Uuid) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (samples: HeartRateSampleInput[]) => apiClient.addHeartRateSamples(session_id, samples),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.heartRateSamples(session_id) }),
   });
 }

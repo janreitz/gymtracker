@@ -2,6 +2,7 @@ import { Uuid } from '../types';
 import { useSessions } from '../api/hooks';
 import { MainEditor } from '../editor/MainEditor';
 import { ActiveSessionHeader } from '../editor/ActiveSessionHeader';
+import { HeartRateMonitor } from './session/HeartRateMonitor';
 
 // The Live tab: shows whichever session App.tsx points it at (explicitly
 // picked from Dashboard's session list, or from starting a new one), falling
@@ -34,7 +35,12 @@ export function LiveView({
 
   return (
     <div className="container">
-      {session && session.completed_at === null && <ActiveSessionHeader session_id={session_id} />}
+      {session && session.completed_at === null && (
+        <>
+          <ActiveSessionHeader session_id={session_id} />
+          <HeartRateMonitor session_id={session_id} />
+        </>
+      )}
       <MainEditor kind="session" id={session_id} onDone={() => onSessionChange(null)} />
     </div>
   );

@@ -18,6 +18,7 @@ import {
   Collaborator,
   CollaboratorRole,
   CollaboratorResource,
+  HeartRateSample,
 } from '../types';
 import {
   ApiClient,
@@ -30,9 +31,10 @@ import {
   CreateSetInput,
   UpdateSetInput,
   AddCollaboratorInput,
+  HeartRateSampleInput,
 } from './client';
 
-const MOCK_STORE_VERSION = 2;
+const MOCK_STORE_VERSION = 3;
 const STORAGE_KEY = 'gymtracker-mock-store-v' + MOCK_STORE_VERSION;
 const AUTH_KEY = 'gymtracker-mock-auth-user-id';
 const LATENCY_MS = 120;
@@ -88,6 +90,7 @@ interface Store {
   loggedExerciseRows: LoggedExerciseRow[];
   setRows: ExerciseSet[];
   collaboratorRows: CollaboratorRow[];
+  heartRateSampleRows: HeartRateSample[];
 }
 
 function uuid(): Uuid {
@@ -196,6 +199,7 @@ function seedStore(): Store {
     loggedExerciseRows,
     setRows,
     collaboratorRows: [],
+    heartRateSampleRows: [],
   };
 }
 
@@ -664,5 +668,24 @@ export class MockApiClient implements ApiClient {
     );
     this.persist();
     return delay(undefined);
+  }
+
+  // --- heart rate samples ---
+
+  async listHeartRateSamples(session_id: Uuid): Promise<HeartRateSample[]> {
+    this.requireUser();
+    return delay(
+      this.store.heartRateSampleRows
+        .filter((r) => r.session_id === session_id)
+        .sort((a, b) => a.recorded_at.localeCompare(b.recorded_at))
+    );
+  }
+
+  async addHeartRateSamples(session_id: Uuid, samples: HeartRateSampleInput[]): Promise<HeartRateSample[]> {
+    this.requireUser();
+    const rows: HeartRateSample[] = samples.map((s) => ({ id: uuid(), session_id, recorded_at: s.recorded_at, bpm: s.bpm }));
+    this.store.heartRateSampleRows.push(...rows);
+    this.persist();
+    return delay(rows);
   }
 }

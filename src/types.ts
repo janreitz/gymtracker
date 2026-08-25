@@ -90,6 +90,15 @@ export interface SessionTemplate {
   collaborators: Collaborator[];
 }
 
+// A single BLE heart rate reading captured during a session. Not tied to
+// cardio-kind sessions - the backend accepts these for any session.
+export interface HeartRateSample {
+  id: Uuid;
+  session_id: Uuid;
+  recorded_at: string;
+  bpm: number;
+}
+
 export type CollaboratorResourceType = 'session' | 'template';
 
 export interface CollaboratorResource {

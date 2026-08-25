@@ -69,6 +69,24 @@ h4 {
     padding-left: 0.5rem
 }
 
+.heart-rate-monitor {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.625rem;
+    padding: 0.5rem;
+}
+
+.heart-rate-bpm {
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.heart-rate-error {
+    color: var(--danger);
+    font-size: 0.75rem;
+}
+
 .exercise {
     padding: 0.5rem;
     border-radius: 0.3125rem;
