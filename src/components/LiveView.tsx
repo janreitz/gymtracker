@@ -24,9 +24,9 @@ export function LiveView({
 
   if (!session_id) {
     return (
-      <div className="container empty-state">
-        <p>No session in progress.</p>
-        <p>Start one from the Dashboard tab.</p>
+      <div className="live-view column-layout empty-state">
+        <p className="empty-state-text">No session in progress.</p>
+        <p className="empty-state-text">Start one from the Dashboard tab.</p>
       </div>
     );
   }
@@ -34,7 +34,7 @@ export function LiveView({
   const session = sessions.find((s) => s.id === session_id);
 
   return (
-    <div className="container">
+    <div className="live-view column-layout">
       {session && session.completed_at === null && (
         <>
           <ActiveSessionHeader session_id={session_id} />

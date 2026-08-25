@@ -37,20 +37,24 @@ export function HeartRateMonitor({ session_id }: { session_id: Uuid }) {
   if (!isSupported) return null;
 
   return (
-    <div className="heart-rate-monitor">
+    <div className="panel hr-panel">
       {connected ? (
-        <>
-          <span className="heart-rate-bpm">{bpm !== null ? `❤️ ${bpm} bpm` : `❤️ ${deviceName}…`}</span>
-          <button type="button" className="btn-subtle" onClick={disconnect}>
-            Disconnect
+        <div className="hr-row">
+          <span className="hr-bpm">
+            {bpm !== null ? bpm : '--'}
+            <small> bpm</small>
+          </span>
+          <span className="hr-device">{deviceName}</span>
+          <button type="button" className="icon-btn" title="Disconnect" onClick={disconnect}>
+            ✕
           </button>
-        </>
+        </div>
       ) : (
-        <button type="button" className="btn-subtle" onClick={connect}>
-          ❤️ Connect heart rate monitor
+        <button type="button" className="btn-block hr-connect-btn" onClick={connect}>
+          Connect heart rate monitor
         </button>
       )}
-      {error && <span className="heart-rate-error">{error}</span>}
+      {error && <p className="hr-error">{error}</p>}
     </div>
   );
 }

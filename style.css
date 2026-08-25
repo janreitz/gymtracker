@@ -69,24 +69,6 @@ h4 {
     padding-left: 0.5rem
 }
 
-.heart-rate-monitor {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.625rem;
-    padding: 0.5rem;
-}
-
-.heart-rate-bpm {
-    font-weight: 600;
-    color: var(--ink);
-}
-
-.heart-rate-error {
-    color: var(--danger);
-    font-size: 0.75rem;
-}
-
 .exercise {
     padding: 0.5rem;
     border-radius: 0.3125rem;
@@ -1734,6 +1716,12 @@ button:focus-visible {
    Live editor (Telemetry) - exercise/set editing panels shared by
    the Live tab and the template builder in More.
    ============================================================ */
+.live-view {
+    max-width: 640px;
+    margin: 0 auto;
+    gap: 14px;
+}
+
 .live-header-meta {
     font-family: var(--font-mono);
     font-size: 0.72rem;
@@ -1940,4 +1928,54 @@ button:focus-visible {
     justify-content: flex-end;
     gap: 6px;
     margin-top: 8px;
+}
+
+/* ---- heart rate monitor ---- */
+.hr-panel {
+    padding: 12px 16px;
+}
+
+.hr-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.hr-bpm {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    font-size: 1.25rem;
+    color: var(--coral);
+}
+
+.hr-bpm small {
+    font-size: 0.55em;
+    font-weight: 700;
+    color: var(--ink-dim);
+    margin-left: 2px;
+}
+
+.hr-device {
+    flex: 1;
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--ink-dim);
+}
+
+.hr-connect-btn {
+    background: color-mix(in srgb, var(--coral) 14%, var(--bg2));
+    border: 1px solid color-mix(in srgb, var(--coral) 40%, var(--line));
+    color: var(--coral);
+    font-weight: 700;
+}
+
+.hr-connect-btn:hover {
+    background: color-mix(in srgb, var(--coral) 22%, var(--bg2));
+}
+
+.hr-error {
+    margin: 8px 0 0;
+    font-size: 0.72rem;
+    color: var(--danger);
 }
