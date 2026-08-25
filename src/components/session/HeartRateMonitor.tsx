@@ -48,7 +48,7 @@ export function HeartRateMonitor({ session_id }: { session_id: Uuid }) {
 
   if (!connected) {
     return (
-      <div className="panel hr-panel">
+      <div className="hr-panel">
         <button type="button" className="btn-block hr-connect-btn" onClick={connect}>
           Connect heart rate monitor
         </button>
@@ -72,23 +72,28 @@ export function HeartRateMonitor({ session_id }: { session_id: Uuid }) {
   );
 }
 
-function HrSparkline({ values }: { values: number[] }) {
-  if (values.length < 2) {
-    return <span className="hr-wave-mini" />;
-  }
+const SPARKLINE_WIDTH = 140;
+const SPARKLINE_HEIGHT = 40;
+const GRID_LINES = [0.25, 0.5, 0.75];
 
+function HrSparkline({ values }: { values: number[] }) {
   // Baseline pinned at 0 rather than the window's min - an auto-fit min-max
   // range makes small noise (88-91bpm) look as dramatic as a real swing.
   // Headroom above the peak keeps it off the top edge.
-  const max = Math.max(...values) * 1.1;
-  const width = 140;
-  const height = 22;
-  const step = width / (values.length - 1);
-  const points = values.map((v, i) => `${(i * step).toFixed(1)},${(height - (v / max) * height).toFixed(1)}`).join(' ');
+  const max = values.length > 0 ? Math.max(...values) * 1.1 : 1;
+  const step = SPARKLINE_WIDTH / Math.max(values.length - 1, 1);
+  const points = values
+    .map((v, i) => `${(i * step).toFixed(1)},${(SPARKLINE_HEIGHT - (v / max) * SPARKLINE_HEIGHT).toFixed(1)}`)
+    .join(' ');
 
   return (
-    <svg className="hr-wave-mini" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
-      <polyline fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" points={points} />
+    <svg className="hr-wave-mini" viewBox={`0 0 ${SPARKLINE_WIDTH} ${SPARKLINE_HEIGHT}`} preserveAspectRatio="none">
+      {GRID_LINES.map((f) => (
+        <line key={f} x1="0" y1={SPARKLINE_HEIGHT * f} x2={SPARKLINE_WIDTH} y2={SPARKLINE_HEIGHT * f} stroke="var(--line)" strokeWidth="1" />
+      ))}
+      {values.length >= 2 && (
+        <polyline fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" points={points} />
+      )}
     </svg>
   );
 }

@@ -36,10 +36,10 @@ export function LiveView({
   return (
     <div className="live-view column-layout">
       {session && session.completed_at === null && (
-        <>
+        <div className="live-sticky-top">
           <ActiveSessionHeader session_id={session_id} onDone={() => onSessionChange(null)} />
           <HeartRateMonitor session_id={session_id} />
-        </>
+        </div>
       )}
       <MainEditor kind="session" id={session_id} onDone={() => onSessionChange(null)} />
     </div>

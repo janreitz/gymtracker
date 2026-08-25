@@ -1583,12 +1583,23 @@ body {
     gap: 14px;
 }
 
-/* ---- session strip: compact "in progress" row above the HR strip ---- */
+/* ---- live-sticky-top: session status + HR share one surface, pinned to
+   the viewport top so only the exercise list scrolls underneath. ---- */
+.live-sticky-top {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--bg1);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 6px 10px -6px rgba(0, 0, 0, 0.5);
+}
+
 .session-strip {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 2px 2px 0;
+    padding: 9px 16px 6px;
 }
 
 .session-strip-template {
@@ -1861,27 +1872,26 @@ body {
     margin-top: 8px;
 }
 
-/* ---- heart rate monitor: connect prompt (not yet paired) ---- */
+/* ---- heart rate monitor: connect prompt (not yet paired) - second row
+   inside .live-sticky-top, so it shares that surface rather than being
+   its own card. ---- */
 .hr-panel {
-    padding: 12px 16px;
+    padding: 6px 16px 9px;
+    border-top: 1px solid var(--line);
 }
 
-/* ---- heart rate monitor: live strip (paired) - flush, no card, per
-   the Telemetry Mobile mockup's "HR lives in the header, not the
-   content" decision. Dot beats in time with the actual reading via
-   --hr-bpm; the sparkline gets the width a "bpm" label would take. ---- */
+/* ---- heart rate monitor: live strip (paired) - also just a row inside
+   .live-sticky-top now, per the Telemetry Mobile mockup's "HR lives in
+   the header, not the content" decision taken further: the whole top
+   section is one surface, not stacked cards. Dot beats in time with the
+   actual reading via --hr-bpm; the sparkline gets the width a "bpm"
+   label would take. ---- */
 .hr-strip {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 9px 16px;
-    background: var(--bg1);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    box-shadow: 0 6px 10px -6px rgba(0, 0, 0, 0.5);
+    padding: 6px 16px 9px;
+    border-top: 1px solid var(--line);
 }
 
 .hr-dot {
@@ -1942,7 +1952,7 @@ body {
     opacity: 0.8;
     flex: 1;
     min-width: 40px;
-    height: 24px;
+    height: 40px;
 }
 
 .hr-disconnect {
