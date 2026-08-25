@@ -1,15 +1,16 @@
 # VPS deploy compose, separate from docker-compose.yml (local dev, which
 # runs the backend directly via `cargo run` against a bare postgres
 # container). On the VPS: `docker compose -f docker-compose.prod.yml up
-# -d --build`, then point nginx's /gymtracker_v2/api/ location at
-# 127.0.0.1:3001 (see deploy/nginx-gymtracker_v2.conf).
+# -d --build`, then nginx (itself containerized) reaches this over the
+# shared `web` network by container name - see deploy/nginx-gymtracker_v2.conf
+# and deploy/DEPLOY.md for the one-time network setup.
 #
 # `name` gives this its own project namespace - both compose files live in
 # this directory, and without it Compose derives the same project name
 # ("backend") for both, which recreates the local-dev postgres container
 # out from under docker-compose.yml (lost its port publish this way once
 # already; data survived only because the volume name happened to match).
-name: gymtrackerv2
+name: gymtracker_v2
 services:
   postgres:
     image: postgres:17-alpine
@@ -27,18 +28,24 @@ services:
 
   backend:
     build: .
+    container_name: gymtracker_v2_backend
     environment:
       DATABASE_URL: postgres://gymtracker:gymtracker@postgres:5432/gymtracker
     depends_on:
       postgres:
         condition: service_healthy
     restart: unless-stopped
-    # Bound to loopback only - the container is never reachable directly
-    # from outside the VPS. If nginx itself runs in a container rather than
-    # on the host, this loopback binding is invisible to it and
-    # proxy_pass needs a different target - see deploy/DEPLOY.md.
-    ports:
-      - "127.0.0.1:3001:3000"
+    # No published port - nginx reaches this container-to-container over
+    # the `web` network (external, shared with the nginx compose stack),
+    # by the fixed container_name above. Not exposed to the host or
+    # outside the VPS at all.
+    networks:
+      - default
+      - web
+
+networks:
+  web:
+    external: true
 
 volumes:
   postgres-data:
