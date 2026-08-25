@@ -77,15 +77,14 @@ function HrSparkline({ values }: { values: number[] }) {
     return <span className="hr-wave-mini" />;
   }
 
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const range = max - min || 1;
+  // Baseline pinned at 0 rather than the window's min - an auto-fit min-max
+  // range makes small noise (88-91bpm) look as dramatic as a real swing.
+  // Headroom above the peak keeps it off the top edge.
+  const max = Math.max(...values) * 1.1;
   const width = 140;
   const height = 22;
   const step = width / (values.length - 1);
-  const points = values
-    .map((v, i) => `${(i * step).toFixed(1)},${(height - ((v - min) / range) * height).toFixed(1)}`)
-    .join(' ');
+  const points = values.map((v, i) => `${(i * step).toFixed(1)},${(height - (v / max) * height).toFixed(1)}`).join(' ');
 
   return (
     <svg className="hr-wave-mini" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">

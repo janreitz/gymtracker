@@ -4,8 +4,12 @@ import { Uuid } from '../types';
 import { CollaboratorsPanel } from '../components/collaborators/CollaboratorsPanel';
 import { formatDuration } from '../format';
 
-// Mirrors the "in progress" panel shown on Dashboard (ActiveSessionCard) so
-// the session reads the same whether you're glancing at it or inside it.
+// One dense row instead of a full panel - status, elapsed time, template
+// name, and sharing all fit on one line so the exercise list starts higher
+// on screen. CollaboratorsPanel's own summary/details already collapses to
+// a compact trigger; .session-strip-share in style.css just shrinks it
+// further and pops its content as a dropdown instead of pushing the row
+// taller.
 export function ActiveSessionHeader({ session_id }: { session_id: Uuid }) {
   const { data: session } = useSession(session_id);
   const { data: template } = useSessionTemplate(session?.template_id ?? undefined);
@@ -21,17 +25,13 @@ export function ActiveSessionHeader({ session_id }: { session_id: Uuid }) {
   const elapsedSeconds = Math.floor((now - new Date(session.started_at).getTime()) / 1000);
 
   return (
-    <div className="panel live-header">
-      <div className="status-pill-row">
-        <span className="status-pill">In progress</span>
-        <span className="elapsed-time">{formatDuration(elapsedSeconds)}</span>
+    <div className="session-strip">
+      <span className="status-pill">In progress</span>
+      <span className="elapsed-time">{formatDuration(elapsedSeconds)}</span>
+      {template && <span className="session-strip-template">{template.name}</span>}
+      <div className="session-strip-share">
+        <CollaboratorsPanel resource={{ type: 'session', id: session_id }} />
       </div>
-      {template && <p className="panel-subtitle">{template.name}</p>}
-      <p className="live-header-meta">Started {new Date(session.started_at).toLocaleTimeString()}</p>
-      {session.collaborators.length > 0 && (
-        <p className="live-header-meta">{session.collaborators.map((c) => c.display_name).join(', ')}</p>
-      )}
-      <CollaboratorsPanel resource={{ type: 'session', id: session_id }} />
     </div>
   );
 }
