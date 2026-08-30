@@ -52,6 +52,7 @@ import {
   CollaboratorRole,
   CollaboratorResource,
   HeartRateSample,
+  GpsPoint,
 } from '../types';
 import {
   ApiClient,
@@ -65,6 +66,7 @@ import {
   UpdateSetInput,
   AddCollaboratorInput,
   HeartRateSampleInput,
+  GpsPointInput,
 } from './client';
 
 // import.meta.env.BASE_URL mirrors vite.config.js's `base` (trailing slash
@@ -171,6 +173,15 @@ interface HeartRateSampleRow {
   bpm: number;
 }
 
+interface GpsPointRow {
+  id: string;
+  recorded_at: string;
+  latitude: number;
+  longitude: number;
+  elevation_meters: number | null;
+  accuracy_meters: number | null;
+}
+
 function mapUser(row: UserRow): User {
   return { id: row.id, email: row.email, display_name: row.display_name, created_at: '' };
 }
@@ -196,6 +207,18 @@ function mapCollaborator(row: CollaboratorRow): Collaborator {
 
 function mapHeartRateSample(row: HeartRateSampleRow, session_id: Uuid): HeartRateSample {
   return { id: row.id, session_id, recorded_at: row.recorded_at, bpm: row.bpm };
+}
+
+function mapGpsPoint(row: GpsPointRow, session_id: Uuid): GpsPoint {
+  return {
+    id: row.id,
+    session_id,
+    recorded_at: row.recorded_at,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    elevation_meters: row.elevation_meters ?? undefined,
+    accuracy_meters: row.accuracy_meters ?? undefined,
+  };
 }
 
 function mapSet(row: LoggedSetRow, logged_exercise_id: Uuid): ExerciseSet {
@@ -498,5 +521,17 @@ export class RestApiClient implements ApiClient {
   async addHeartRateSamples(session_id: Uuid, samples: HeartRateSampleInput[]): Promise<HeartRateSample[]> {
     const rows = await post<HeartRateSampleRow[]>(`/sessions/${session_id}/heart-rate-samples`, { samples });
     return rows.map((r) => mapHeartRateSample(r, session_id));
+  }
+
+  // --- GPS points ---
+
+  async listGpsPoints(session_id: Uuid): Promise<GpsPoint[]> {
+    const rows = await get<GpsPointRow[]>(`/sessions/${session_id}/gps-points`);
+    return rows.map((r) => mapGpsPoint(r, session_id));
+  }
+
+  async addGpsPoints(session_id: Uuid, points: GpsPointInput[]): Promise<GpsPoint[]> {
+    const rows = await post<GpsPointRow[]>(`/sessions/${session_id}/gps-points`, { points });
+    return rows.map((r) => mapGpsPoint(r, session_id));
   }
 }

@@ -18,6 +18,7 @@ import {
   CollaboratorRole,
   CollaboratorResource,
   HeartRateSample,
+  GpsPoint,
 } from '../types';
 
 export interface RegisterInput {
@@ -77,6 +78,14 @@ export interface HeartRateSampleInput {
   bpm: number;
 }
 
+export interface GpsPointInput {
+  recorded_at: string;
+  latitude: number;
+  longitude: number;
+  elevation_meters?: number;
+  accuracy_meters?: number;
+}
+
 export interface ApiClient {
   // auth
   register(input: RegisterInput): Promise<User>;
@@ -124,6 +133,10 @@ export interface ApiClient {
   // heart rate samples captured via BLE during a session (any session kind)
   listHeartRateSamples(session_id: Uuid): Promise<HeartRateSample[]>;
   addHeartRateSamples(session_id: Uuid, samples: HeartRateSampleInput[]): Promise<HeartRateSample[]>;
+
+  // GPS points captured during a cardio session
+  listGpsPoints(session_id: Uuid): Promise<GpsPoint[]>;
+  addGpsPoints(session_id: Uuid, points: GpsPointInput[]): Promise<GpsPoint[]>;
 }
 
 export class ApiError extends Error {

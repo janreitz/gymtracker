@@ -105,6 +105,22 @@ export interface HeartRateSample {
   bpm: number;
 }
 
+// A single GPS fix captured during a cardio session - live (a future
+// on-device tracker) or, currently, imported wholesale from an activity
+// file (see ImportCardioActivityControl.tsx). Cardio-only, unlike heart
+// rate samples: gps_points FKs to workout_sessions but the backend's
+// require_cardio_session_access gate on it treats non-cardio sessions as
+// not found.
+export interface GpsPoint {
+  id: Uuid;
+  session_id: Uuid;
+  recorded_at: string;
+  latitude: number;
+  longitude: number;
+  elevation_meters?: number;
+  accuracy_meters?: number;
+}
+
 export type CollaboratorResourceType = 'session' | 'template';
 
 export interface CollaboratorResource {
