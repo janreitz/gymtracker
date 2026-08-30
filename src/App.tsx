@@ -28,12 +28,14 @@ export function App() {
   };
 
   return (
-    <div id="main-menu-div" className="column-layout" style={{ display: 'flex' }}>
-      {view === 'dashboard' && <Dashboard onGoLive={goLive} onGoToAnalysis={() => setView('analysis')} />}
-      {view === 'live' && <LiveView session_id={liveSessionId} onSessionChange={setLiveSessionId} />}
-      {view === 'analysis' && <AnalysisView />}
-      {view === 'more' && <MoreView onGoLive={goLive} />}
+    <div className="app-shell">
       <BottomTabBar view={view} setView={setView} />
+      <div className="app-content">
+        {view === 'dashboard' && <Dashboard onGoLive={goLive} onGoToAnalysis={() => setView('analysis')} />}
+        {view === 'live' && <LiveView session_id={liveSessionId} onSessionChange={setLiveSessionId} />}
+        {view === 'analysis' && <AnalysisView />}
+        {view === 'more' && <MoreView onGoLive={goLive} />}
+      </div>
     </div>
   );
 }
