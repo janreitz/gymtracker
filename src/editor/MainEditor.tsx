@@ -4,6 +4,7 @@ import {
   useAddLoggedExercise,
   useAddSet,
   useCreateExercise,
+  useDeleteSession,
   useExercises,
   useSession,
   useSessionTemplate,
@@ -26,6 +27,7 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
   const parent: CollaboratorResource = { type: kind, id };
   const addSet = useAddSet(parent);
   const updateTemplate = useUpdateSessionTemplate();
+  const deleteSession = useDeleteSession();
   const exerciseNameRef = React.useRef<HTMLInputElement>(null);
 
   const doc = kind === 'session' ? sessionQuery.data : templateQuery.data;
@@ -56,6 +58,13 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
     } else {
       await addSet.mutateAsync({ logged_exercise_id: loggedExercise.id, input: {} });
     }
+  };
+
+  const handleDeleteSession = async () => {
+    if (!session) return;
+    if (!window.confirm('Delete this session? This cannot be undone.')) return;
+    await deleteSession.mutateAsync(session.id);
+    onDone();
   };
 
   return (
@@ -90,6 +99,23 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
           <button className="btn-block ok-btn" onClick={onDone}>
             Done
           </button>
+        )}
+
+        {/* An in-progress session already has its own Done (finishes the
+            workout) in ActiveSessionHeader, above this in LiveView - this is
+            only for a completed one, opened from Recent Sessions, which has
+            no header at all and was otherwise a dead end (see the More-nav
+            fix: LiveView is the only view AppNav doesn't render during, so
+            there was no way back and no way to remove a stray session). */}
+        {kind === 'session' && session && session.completed_at !== null && (
+          <>
+            <button className="btn-block ok-btn" onClick={onDone}>
+              Done
+            </button>
+            <button className="btn-block close-btn" onClick={handleDeleteSession} disabled={deleteSession.isPending}>
+              Delete session
+            </button>
+          </>
         )}
       </div>
     </EditorModeProvider>
