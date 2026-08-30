@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT session_id, calories, gps_enabled\n         FROM cardio_sessions WHERE session_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "session_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cardio_sessions",
+            "name": "session_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "calories",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "cardio_sessions",
+            "name": "calories"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "gps_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "cardio_sessions",
+            "name": "gps_enabled"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "82bf71af927bb731c74a4359dd462bc0d002b0df98cef0c4e82cf808861e41e7"
+}

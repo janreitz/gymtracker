@@ -347,11 +347,11 @@ export function useRemoveCollaborator(resource: CollaboratorResource) {
 // the chart's trend/history view, where a few seconds of lag behind the
 // last flush (see FLUSH_INTERVAL_MS in HeartRateMonitor.tsx) is fine and a
 // live socket would be a lot of machinery for no real benefit.
-export function useHeartRateSamples(session_id: Uuid) {
+export function useHeartRateSamples(session_id: Uuid, live: boolean = true) {
   return useQuery({
     queryKey: queryKeys.heartRateSamples(session_id),
     queryFn: () => apiClient.listHeartRateSamples(session_id),
-    refetchInterval: 10_000,
+    refetchInterval: live ? 10_000 : false,
   });
 }
 

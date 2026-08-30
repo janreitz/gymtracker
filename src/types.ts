@@ -76,6 +76,11 @@ export interface WorkoutSession {
   kind: SessionKind;
   started_at: string;
   completed_at: string | null;
+  // Rolled up from heart_rate_samples when the session completes (any
+  // kind - not cardio-specific, see DESIGN.md "Cardio sessions"). Absent
+  // for an in-progress session, or a completed one with no HR data at all.
+  avg_heart_rate_bpm?: number;
+  max_heart_rate_bpm?: number;
   created_by: Uuid;
   last_edited_at: string;
   last_edited_by: Uuid;

@@ -134,6 +134,8 @@ interface SessionRow {
   kind: string;
   started_at: string;
   completed_at: string | null;
+  avg_heart_rate_bpm: number | null;
+  max_heart_rate_bpm: number | null;
 }
 
 interface LoggedExerciseRow {
@@ -400,6 +402,8 @@ export class RestApiClient implements ApiClient {
       kind: row.kind as SessionKind,
       started_at: row.started_at,
       completed_at: row.completed_at,
+      avg_heart_rate_bpm: row.avg_heart_rate_bpm ?? undefined,
+      max_heart_rate_bpm: row.max_heart_rate_bpm ?? undefined,
       created_by: user_id,
       last_edited_at: row.started_at,
       last_edited_by: user_id,

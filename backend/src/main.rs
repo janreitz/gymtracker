@@ -836,6 +836,8 @@ struct SessionResponse {
     started_at: time::OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
     completed_at: Option<time::OffsetDateTime>,
+    avg_heart_rate_bpm: Option<i32>,
+    max_heart_rate_bpm: Option<i32>,
 }
 
 async fn list_sessions(
@@ -845,7 +847,8 @@ async fn list_sessions(
     let sessions = sqlx::query_as!(
         SessionResponse,
         "SELECT workout_sessions.id, workout_sessions.template_id, workout_sessions.kind,
-                workout_sessions.started_at, workout_sessions.completed_at
+                workout_sessions.started_at, workout_sessions.completed_at,
+                workout_sessions.avg_heart_rate_bpm, workout_sessions.max_heart_rate_bpm
          FROM workout_sessions
          LEFT JOIN session_collaborators
              ON session_collaborators.session_id = workout_sessions.id
@@ -908,7 +911,8 @@ async fn create_session(
         SessionResponse,
         "INSERT INTO workout_sessions (owner_id, template_id, kind, created_by, last_edited_by)
          VALUES ($1, $2, $3, $1, $1)
-         RETURNING id, template_id, kind, started_at, completed_at",
+         RETURNING id, template_id, kind, started_at, completed_at,
+                   avg_heart_rate_bpm, max_heart_rate_bpm",
         user.id,
         body.template_id,
         kind,
@@ -958,7 +962,8 @@ async fn get_session(
 
     let session = sqlx::query_as!(
         SessionResponse,
-        "SELECT id, template_id, kind, started_at, completed_at
+        "SELECT id, template_id, kind, started_at, completed_at,
+                avg_heart_rate_bpm, max_heart_rate_bpm
          FROM workout_sessions WHERE id = $1",
         id,
     )
@@ -1003,7 +1008,8 @@ async fn patch_session(
              last_edited_at = now(),
              last_edited_by = $2
          WHERE id = $1
-         RETURNING id, template_id, kind, started_at, completed_at",
+         RETURNING id, template_id, kind, started_at, completed_at,
+                   avg_heart_rate_bpm, max_heart_rate_bpm",
         id,
         user.id,
         body.kind,
@@ -1069,14 +1075,28 @@ async fn complete_session(
 ) -> Result<Json<SessionResponse>, (StatusCode, String)> {
     require_session_access(&pool, id, user.id, AccessLevel::Editor).await?;
 
+    // Heart rate rollup is unconditional on kind now - whichever session
+    // actually has heart_rate_samples gets an avg/max, strength included
+    // (the only kind that ever collects them live - see the migration
+    // note). The subquery always returns exactly one row (a bare aggregate
+    // with no GROUP BY does, even over zero matching samples), so the FROM
+    // join here always finds a row to update from - a session with no HR
+    // data just gets NULL avg/max, not a skipped update.
     let session = sqlx::query_as!(
         SessionResponse,
         "UPDATE workout_sessions
          SET completed_at = now(),
              last_edited_at = now(),
-             last_edited_by = $2
-         WHERE id = $1
-         RETURNING id, template_id, kind, started_at, completed_at",
+             last_edited_by = $2,
+             avg_heart_rate_bpm = sub.avg_bpm,
+             max_heart_rate_bpm = sub.max_bpm
+         FROM (
+            SELECT ROUND(AVG(bpm))::int4 AS avg_bpm, MAX(bpm) AS max_bpm
+            FROM heart_rate_samples WHERE session_id = $1
+         ) sub
+         WHERE workout_sessions.id = $1
+         RETURNING id, template_id, kind, started_at, completed_at,
+                   avg_heart_rate_bpm, max_heart_rate_bpm",
         id,
         user.id,
     )
@@ -1087,28 +1107,6 @@ async fn complete_session(
         (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
     })?
     .ok_or((StatusCode::NOT_FOUND, "session not found".to_string()))?;
-
-    if session.kind == "cardio" {
-        sqlx::query!(
-            "UPDATE cardio_sessions
-             SET avg_heart_rate_bpm = sub.avg_bpm, max_heart_rate_bpm = sub.max_bpm
-             FROM (
-                SELECT ROUND(AVG(bpm))::int4 AS avg_bpm, MAX(bpm) AS max_bpm
-                FROM heart_rate_samples WHERE session_id = $1
-             ) sub
-             WHERE cardio_sessions.session_id = $1",
-            id
-        )
-        .execute(&pool)
-        .await
-        .map_err(|e| {
-            println!(
-                "DB error computing heart rate summary on POST /sessions/:id/complete: {}",
-                e
-            );
-            (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
-        })?;
-    }
 
     Ok(Json(session))
 }
@@ -1960,8 +1958,6 @@ async fn require_cardio_session_access(
 #[derive(serde::Serialize)]
 struct CardioDetailResponse {
     session_id: uuid::Uuid,
-    avg_heart_rate_bpm: Option<i32>,
-    max_heart_rate_bpm: Option<i32>,
     calories: Option<i32>,
     gps_enabled: bool,
 }
@@ -1975,8 +1971,7 @@ async fn get_cardio_detail(
 
     let detail = sqlx::query_as!(
         CardioDetailResponse,
-        "SELECT session_id, avg_heart_rate_bpm, max_heart_rate_bpm,
-                calories, gps_enabled
+        "SELECT session_id, calories, gps_enabled
          FROM cardio_sessions WHERE session_id = $1",
         session_id
     )
@@ -2008,8 +2003,7 @@ async fn patch_cardio_detail(
         "UPDATE cardio_sessions
          SET calories = COALESCE($2, calories)
          WHERE session_id = $1
-         RETURNING session_id, avg_heart_rate_bpm, max_heart_rate_bpm,
-                   calories, gps_enabled",
+         RETURNING session_id, calories, gps_enabled",
         session_id,
         body.calories,
     )

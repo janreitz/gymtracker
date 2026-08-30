@@ -16,6 +16,7 @@ import { ExerciseEditor } from './ExerciseEditor';
 import { ExerciseNameInput } from '../components/exercise-library/ExerciseNameInput';
 import { getOrCreateExerciseId } from '../components/exercise-library/exerciseHelpers';
 import { findMostRecentSets } from './prefill';
+import { HrChart } from '../components/session/HrChart';
 
 export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template'; id: Uuid; onDone: () => void }) {
   const sessionQuery = useSession(kind === 'session' ? id : undefined);
@@ -79,6 +80,27 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
             placeholder="Push Day"
             onBlur={(e) => updateTemplate.mutate({ id, patch: { name: e.target.value } })}
           />
+        )}
+
+        {/* Only for a completed session that actually has HR data - an
+            in-progress one gets the live version in ActiveSessionHeader's
+            panel instead (see LiveView.tsx), and avg/max stay unset for a
+            session nothing was ever paired during. */}
+        {session && session.completed_at !== null && session.avg_heart_rate_bpm !== undefined && (
+          <div className="panel hr-review-panel">
+            <p className="panel-title">
+              <span className="ch">HR</span>Heart rate
+            </p>
+            <div className="hr-review-summary">
+              <span>
+                Avg <strong>{session.avg_heart_rate_bpm}</strong> bpm
+              </span>
+              <span>
+                Max <strong>{session.max_heart_rate_bpm}</strong> bpm
+              </span>
+            </div>
+            <HrChart session={session} />
+          </div>
         )}
 
         <div id="template-exercises-builder" className="live-exercise-list">

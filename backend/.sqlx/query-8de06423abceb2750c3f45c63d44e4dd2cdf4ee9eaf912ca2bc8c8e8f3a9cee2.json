@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE workout_sessions\n         SET kind = COALESCE($3, kind),\n             started_at = COALESCE($4, started_at),\n             completed_at = COALESCE($5, completed_at),\n             last_edited_at = now(),\n             last_edited_by = $2\n         WHERE id = $1\n         RETURNING id, template_id, kind, started_at, completed_at",
+  "query": "UPDATE workout_sessions\n         SET completed_at = now(),\n             last_edited_at = now(),\n             last_edited_by = $2,\n             avg_heart_rate_bpm = sub.avg_bpm,\n             max_heart_rate_bpm = sub.max_bpm\n         FROM (\n            SELECT ROUND(AVG(bpm))::int4 AS avg_bpm, MAX(bpm) AS max_bpm\n            FROM heart_rate_samples WHERE session_id = $1\n         ) sub\n         WHERE workout_sessions.id = $1\n         RETURNING id, template_id, kind, started_at, completed_at,\n                   avg_heart_rate_bpm, max_heart_rate_bpm",
   "describe": {
     "columns": [
       {
@@ -57,15 +57,34 @@
             "name": "completed_at"
           }
         }
+      },
+      {
+        "ordinal": 5,
+        "name": "avg_heart_rate_bpm",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workout_sessions",
+            "name": "avg_heart_rate_bpm"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "max_heart_rate_bpm",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workout_sessions",
+            "name": "max_heart_rate_bpm"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid",
-        "Text",
-        "Timestamptz",
-        "Timestamptz"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -73,8 +92,10 @@
       true,
       false,
       false,
+      true,
+      true,
       true
     ]
   },
-  "hash": "8b19b6b1151b60f43af6c8cc51d13a85c71813cd9d361f20d7cfdb25e3eec76c"
+  "hash": "8de06423abceb2750c3f45c63d44e4dd2cdf4ee9eaf912ca2bc8c8e8f3a9cee2"
 }

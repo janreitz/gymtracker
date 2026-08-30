@@ -76,30 +76,39 @@ function splitIntoSegments(points: Point[]): Point[][] {
 
 export function HrChart({ session }: { session: WorkoutSession }) {
   const [range, setRange] = React.useState<HrRange>('session');
+  const isLive = session.completed_at === null;
   const [now, setNow] = React.useState(Date.now());
 
+  // A completed session anchors to when it actually ended, not the current
+  // moment - reviewing a session from last week with "5 Min" meaning "5
+  // minutes before right now" would just show nothing (all its samples are
+  // days away from "now"). Ticking `now` at all is pointless for the same
+  // reason once the session is over: nowOrEnd is a fixed timestamp either
+  // way.
   React.useEffect(() => {
+    if (!isLive) return;
     const interval = setInterval(() => setNow(Date.now()), 10_000);
     return () => clearInterval(interval);
-  }, []);
+  }, [isLive]);
 
-  const { data: samples } = useHeartRateSamples(session.id);
+  const { data: samples } = useHeartRateSamples(session.id, isLive);
 
   const sessionStartMs = new Date(session.started_at).getTime();
+  const nowOrEnd = isLive ? now : new Date(session.completed_at as string).getTime();
   const exerciseStartedAt = currentExerciseStartedAt(session);
 
   const rangeStartMs = React.useMemo(() => {
     switch (range) {
       case '5m':
-        return now - 5 * 60_000;
+        return nowOrEnd - 5 * 60_000;
       case '15m':
-        return now - 15 * 60_000;
+        return nowOrEnd - 15 * 60_000;
       case 'exercise':
         return new Date(exerciseStartedAt ?? session.started_at).getTime();
       case 'session':
         return sessionStartMs;
     }
-  }, [range, now, exerciseStartedAt, session.started_at, sessionStartMs]);
+  }, [range, nowOrEnd, exerciseStartedAt, session.started_at, sessionStartMs]);
 
   const points = React.useMemo(() => {
     return (samples ?? [])
@@ -108,7 +117,7 @@ export function HrChart({ session }: { session: WorkoutSession }) {
       .sort((a, b) => a.t - b.t);
   }, [samples, rangeStartMs]);
 
-  const rangeEndMs = Math.max(now, points[points.length - 1]?.t ?? now, rangeStartMs + 1);
+  const rangeEndMs = Math.max(nowOrEnd, points[points.length - 1]?.t ?? nowOrEnd, rangeStartMs + 1);
   const spanMs = rangeEndMs - rangeStartMs;
 
   const xScale = (t: number) => ((t - rangeStartMs) / spanMs) * CHART_WIDTH;

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT workout_sessions.id, workout_sessions.template_id, workout_sessions.kind,\n                workout_sessions.started_at, workout_sessions.completed_at\n         FROM workout_sessions\n         LEFT JOIN session_collaborators\n             ON session_collaborators.session_id = workout_sessions.id\n             AND session_collaborators.user_id = $1\n         WHERE workout_sessions.owner_id = $1 OR session_collaborators.user_id = $1\n         ORDER BY workout_sessions.started_at DESC",
+  "query": "SELECT id, template_id, kind, started_at, completed_at,\n                avg_heart_rate_bpm, max_heart_rate_bpm\n         FROM workout_sessions WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -57,6 +57,28 @@
             "name": "completed_at"
           }
         }
+      },
+      {
+        "ordinal": 5,
+        "name": "avg_heart_rate_bpm",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workout_sessions",
+            "name": "avg_heart_rate_bpm"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "max_heart_rate_bpm",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workout_sessions",
+            "name": "max_heart_rate_bpm"
+          }
+        }
       }
     ],
     "parameters": {
@@ -69,8 +91,10 @@
       true,
       false,
       false,
+      true,
+      true,
       true
     ]
   },
-  "hash": "feca941ac74e9e8af5103a169e1d3c1b732bdaca5555e96ac1ad5ba19e36a27d"
+  "hash": "369baedac1ae30266ae95879405e33b4d65cfaf98cc6979e795f9aa77fc378e2"
 }
