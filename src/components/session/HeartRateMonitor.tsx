@@ -10,10 +10,6 @@ import { HrChart } from './HrChart';
 // per second) - keeps this from hammering the API during a long session.
 const FLUSH_INTERVAL_MS = 10_000;
 
-// How many recent readings the sparkline plots - independent of the flush
-// batch above, this is purely local display state.
-const SPARKLINE_WINDOW = 40;
-
 // Max HR is per-viewer, not per-account: nothing on the backend models it,
 // and unlike weight/reps it's not really "workout data" so much as a
 // personal constant used only to color zones client-side. localStorage
@@ -45,10 +41,20 @@ function useMaxHeartRate(): [number, (bpm: number) => void] {
   return [maxHr, setMaxHr];
 }
 
+// The panel below used to only show for cardio sessions, with strength
+// getting a compact single-row strip instead - but live cardio tracking
+// never actually worked (a phone in a running shorts pocket locks, and a
+// locked screen stops BLE notifications from being processed at all - see
+// useWakeLock.ts) so cardio activities are now recorded on a watch and
+// imported after the fact (ImportCardioActivityControl.tsx), never live.
+// 'cardio' is still a real session kind, just never live - LiveView only
+// renders this component for an in-progress session, and an imported
+// activity is already complete by the time it exists, so this never
+// actually runs for one in practice. Strength is the only live session
+// kind left, so it gets the panel that used to be cardio-only.
 export function HeartRateMonitor({ session }: { session: WorkoutSession }) {
   const addSamples = useAddHeartRateSamples(session.id);
   const bufferRef = React.useRef<HeartRateReading[]>([]);
-  const [recentBpm, setRecentBpm] = React.useState<number[]>([]);
 
   const flush = React.useCallback(() => {
     if (bufferRef.current.length === 0) return;
@@ -59,7 +65,6 @@ export function HeartRateMonitor({ session }: { session: WorkoutSession }) {
 
   const handleReading = React.useCallback((reading: HeartRateReading) => {
     bufferRef.current.push(reading);
-    setRecentBpm((prev) => [...prev.slice(-(SPARKLINE_WINDOW - 1)), reading.bpm]);
   }, []);
 
   const { isSupported, connected, connect, disconnect, deviceName, bpm, error } = useHeartRateMonitor(handleReading);
@@ -78,10 +83,6 @@ export function HeartRateMonitor({ session }: { session: WorkoutSession }) {
     };
   }, [connected, flush]);
 
-  React.useEffect(() => {
-    if (!connected) setRecentBpm([]);
-  }, [connected]);
-
   if (!isSupported) return null;
 
   if (!connected) {
@@ -96,23 +97,7 @@ export function HeartRateMonitor({ session }: { session: WorkoutSession }) {
     );
   }
 
-  if (session.kind === 'cardio') {
-    return <CardioHrPanel session={session} bpm={bpm} deviceName={deviceName} onDisconnect={disconnect} />;
-  }
-
-  return (
-    <div className="hr-strip" style={{ '--hr-bpm': bpm ?? 60 } as React.CSSProperties}>
-      <span className="hr-dot" />
-      <span className="hr-value">
-        {bpm !== null ? bpm : '--'}
-        <small> bpm</small>
-      </span>
-      <HrSparkline values={recentBpm} />
-      <button type="button" className="icon-btn hr-disconnect" title={`Disconnect${deviceName ? ` ${deviceName}` : ''}`} onClick={disconnect}>
-        ✕
-      </button>
-    </div>
-  );
+  return <ExpandedHrPanel session={session} bpm={bpm} deviceName={deviceName} onDisconnect={disconnect} />;
 }
 
 // 5-zone model as a fraction of max HR - the standard scheme (Z1 recovery
@@ -134,7 +119,7 @@ function zoneForPct(pct: number) {
   return HR_ZONES[0];
 }
 
-function CardioHrPanel({
+function ExpandedHrPanel({
   session,
   bpm,
   deviceName,
@@ -152,10 +137,10 @@ function CardioHrPanel({
   const zone = pctOfMax !== null ? zoneForPct(pctOfMax) : null;
 
   return (
-    <div className="hr-panel-cardio" style={{ '--hr-bpm': bpm ?? 60, '--hr-zone-color': zone?.color ?? 'var(--coral)' } as React.CSSProperties}>
-      <div className="hr-panel-cardio-top">
-        <span className="hr-dot hr-dot--lg" />
-        <span className="hr-value hr-value--lg">
+    <div className="hr-panel-live" style={{ '--hr-bpm': bpm ?? 60, '--hr-zone-color': zone?.color ?? 'var(--coral)' } as React.CSSProperties}>
+      <div className="hr-panel-live-top">
+        <span className="hr-dot" />
+        <span className="hr-value">
           {bpm !== null ? bpm : '--'}
           <small> bpm</small>
         </span>
@@ -203,36 +188,5 @@ function CardioHrPanel({
         )}
       </div>
     </div>
-  );
-}
-
-// Compact, live-only, no time axis - just "is it moving" for the
-// single-row strength strip. HrChart (below the fold in the cardio panel)
-// is the real trend view; this one intentionally stays tiny since a
-// strength session's HR strip shares a row with the exercise log, not a
-// dedicated panel.
-const SPARKLINE_WIDTH = 140;
-const SPARKLINE_HEIGHT = 40;
-const GRID_LINES = [0.25, 0.5, 0.75];
-
-function HrSparkline({ values }: { values: number[] }) {
-  // Baseline pinned at 0 rather than the window's min - an auto-fit min-max
-  // range makes small noise (88-91bpm) look as dramatic as a real swing.
-  // Headroom above the peak keeps it off the top edge.
-  const max = values.length > 0 ? Math.max(...values) * 1.1 : 1;
-  const step = SPARKLINE_WIDTH / Math.max(values.length - 1, 1);
-  const points = values
-    .map((v, i) => `${(i * step).toFixed(1)},${(SPARKLINE_HEIGHT - (v / max) * SPARKLINE_HEIGHT).toFixed(1)}`)
-    .join(' ');
-
-  return (
-    <svg className="hr-wave-mini" viewBox={`0 0 ${SPARKLINE_WIDTH} ${SPARKLINE_HEIGHT}`} preserveAspectRatio="none">
-      {GRID_LINES.map((f) => (
-        <line key={f} x1="0" y1={SPARKLINE_HEIGHT * f} x2={SPARKLINE_WIDTH} y2={SPARKLINE_HEIGHT * f} stroke="var(--line)" strokeWidth="1" />
-      ))}
-      {values.length >= 2 && (
-        <polyline fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" points={points} />
-      )}
-    </svg>
   );
 }

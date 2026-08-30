@@ -1491,50 +1491,6 @@ body {
     font-size: 0.85rem;
 }
 
-/* ---- strength/cardio kind toggle (start control + template editor) ---- */
-.kind-toggle {
-    display: flex;
-    gap: 6px;
-    margin-bottom: 10px;
-}
-
-.kind-toggle-btn {
-    flex: 1;
-    margin: 0;
-    padding: 8px;
-    min-height: 2.25rem;
-    font-size: 0.8rem;
-    font-weight: 500;
-    background: var(--bg1);
-    color: var(--ink-dim);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-}
-
-.kind-toggle-btn:hover {
-    background: var(--bg2);
-}
-
-.kind-toggle-btn--strength.kind-toggle-btn--active {
-    background: color-mix(in srgb, var(--teal) 16%, var(--bg1));
-    border-color: color-mix(in srgb, var(--teal) 45%, var(--line));
-    color: var(--teal);
-}
-
-.kind-toggle-btn--strength.kind-toggle-btn--active:hover {
-    background: color-mix(in srgb, var(--teal) 22%, var(--bg1));
-}
-
-.kind-toggle-btn--cardio.kind-toggle-btn--active {
-    background: color-mix(in srgb, var(--coral) 16%, var(--bg1));
-    border-color: color-mix(in srgb, var(--coral) 45%, var(--line));
-    color: var(--coral);
-}
-
-.kind-toggle-btn--cardio.kind-toggle-btn--active:hover {
-    background: color-mix(in srgb, var(--coral) 22%, var(--bg1));
-}
-
 /* ---- start session control ---- */
 .start-cta-label {
     font-family: var(--font-mono);
@@ -1573,15 +1529,6 @@ body {
     flex-direction: column;
     gap: 6px;
     margin-top: 8px;
-}
-
-.start-template-kind-badge {
-    float: right;
-    font-family: var(--font-mono);
-    font-size: 0.6rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--coral);
 }
 
 .start-template-row {
@@ -1910,26 +1857,13 @@ body {
     border-top: 1px solid var(--line);
 }
 
-/* ---- heart rate monitor: live strip (paired) - also just a row inside
-   .live-sticky-top now, per the Telemetry Mobile mockup's "HR lives in
-   the header, not the content" decision taken further: the whole top
-   section is one surface, not stacked cards. Dot beats in time with the
-   actual reading via --hr-bpm; the sparkline gets the width a "bpm"
-   label would take. ---- */
-.hr-strip {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 16px 9px;
-    border-top: 1px solid var(--line);
-}
-
 .hr-dot {
-    width: 7px;
-    height: 7px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
-    background: var(--coral);
+    background: var(--hr-zone-color, var(--coral));
     flex: none;
+    align-self: center;
     animation: hr-beat calc(60s / var(--hr-bpm, 60)) ease-in-out infinite;
 }
 
@@ -1965,7 +1899,7 @@ body {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-weight: 800;
-    font-size: 1.05rem;
+    font-size: 1.9rem;
     color: var(--coral);
     flex: none;
 }
@@ -1975,14 +1909,6 @@ body {
     font-weight: 700;
     color: var(--ink-dim);
     margin-left: 2px;
-}
-
-.hr-wave-mini {
-    color: var(--coral);
-    opacity: 0.8;
-    flex: 1;
-    min-width: 40px;
-    height: 40px;
 }
 
 .hr-disconnect {
@@ -2013,11 +1939,15 @@ body {
     color: var(--danger);
 }
 
-/* ---- heart rate monitor: cardio-session variant - HR is the primary
-   thing being watched during a cardio session (vs. a secondary strip
-   during strength), so it gets its own larger block with zone context
-   instead of the compact single-row strip. ---- */
-.hr-panel-cardio {
+/* ---- heart rate monitor: live panel (paired) - a row inside
+   .live-sticky-top, per the Telemetry Mobile mockup's "HR lives in the
+   header, not the content" decision taken further: the whole top section
+   is one surface, not stacked cards. Used only for strength sessions now -
+   live cardio tracking never worked (see HeartRateMonitor.tsx) - but keeps
+   the "live" name rather than "strength" since nothing about zones/chart
+   is strength-specific, it's just the only kind that reaches this live.
+   Dot beats in time with the actual reading via --hr-bpm. ---- */
+.hr-panel-live {
     padding: 10px 16px 12px;
     border-top: 1px solid var(--line);
     display: flex;
@@ -2025,21 +1955,10 @@ body {
     gap: 8px;
 }
 
-.hr-panel-cardio-top {
+.hr-panel-live-top {
     display: flex;
     align-items: baseline;
     gap: 10px;
-}
-
-.hr-dot--lg {
-    width: 10px;
-    height: 10px;
-    align-self: center;
-    background: var(--hr-zone-color, var(--coral));
-}
-
-.hr-value--lg {
-    font-size: 1.9rem;
 }
 
 .hr-zone-label {
@@ -2098,10 +2017,8 @@ body {
     background: var(--bg3);
 }
 
-/* ---- HR trend chart (cardio panel) - real time axis + range selector,
-   replacing the old fixed-window sparkline there. The compact strength-mode
-   .hr-wave-mini strip above is untouched - this is only in the larger
-   cardio panel. ---- */
+/* ---- HR trend chart (live panel) - real time axis + range selector,
+   replacing the old fixed-window sparkline. ---- */
 .hr-chart {
     display: flex;
     flex-direction: column;
