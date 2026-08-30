@@ -7,6 +7,7 @@ import { MainEditor } from '../editor/MainEditor';
 import { ExerciseDocumentEditor } from './exercise-library/ExerciseDocumentEditor';
 import { TemplateContainerPanel } from './session/TemplateContainerPanel';
 import { ExerciseLibraryPanel } from './exercise-library/ExerciseLibraryPanel';
+import { ImportBackupControl } from './more/ImportBackupControl';
 
 // Session history, templates, and the exercise library live here now that
 // Dashboard is trimmed to a high-level summary (see route.ts's MoreRoute
@@ -50,6 +51,8 @@ export function MoreView({ onGoLive }: { onGoLive: (session_id: Uuid) => void })
           Logout
         </button>
       </div>
+
+      <ImportBackupControl />
     </div>
   );
 }
