@@ -1,8 +1,9 @@
 import * as React from 'react';
-import { SessionKind, Uuid } from '../../types';
+import { WorkoutSession } from '../../types';
 import { useAddHeartRateSamples } from '../../api/hooks';
 import { useHeartRateMonitor, HeartRateReading } from '../../bluetooth/useHeartRateMonitor';
 import { useWakeLock } from '../../bluetooth/useWakeLock';
+import { HrChart } from './HrChart';
 
 // Buffers BLE readings locally and flushes them to the backend in batches
 // rather than posting on every notification (a HRM notifies roughly once
@@ -44,8 +45,8 @@ function useMaxHeartRate(): [number, (bpm: number) => void] {
   return [maxHr, setMaxHr];
 }
 
-export function HeartRateMonitor({ session_id, sessionKind }: { session_id: Uuid; sessionKind: SessionKind }) {
-  const addSamples = useAddHeartRateSamples(session_id);
+export function HeartRateMonitor({ session }: { session: WorkoutSession }) {
+  const addSamples = useAddHeartRateSamples(session.id);
   const bufferRef = React.useRef<HeartRateReading[]>([]);
   const [recentBpm, setRecentBpm] = React.useState<number[]>([]);
 
@@ -95,8 +96,8 @@ export function HeartRateMonitor({ session_id, sessionKind }: { session_id: Uuid
     );
   }
 
-  if (sessionKind === 'cardio') {
-    return <CardioHrPanel bpm={bpm} recentBpm={recentBpm} deviceName={deviceName} onDisconnect={disconnect} />;
+  if (session.kind === 'cardio') {
+    return <CardioHrPanel session={session} bpm={bpm} deviceName={deviceName} onDisconnect={disconnect} />;
   }
 
   return (
@@ -134,13 +135,13 @@ function zoneForPct(pct: number) {
 }
 
 function CardioHrPanel({
+  session,
   bpm,
-  recentBpm,
   deviceName,
   onDisconnect,
 }: {
+  session: WorkoutSession;
   bpm: number | null;
-  recentBpm: number[];
   deviceName: string | null;
   onDisconnect: () => void;
 }) {
@@ -168,7 +169,7 @@ function CardioHrPanel({
         </button>
       </div>
 
-      <HrSparkline values={recentBpm} height={64} className="hr-wave-mini--lg" />
+      <HrChart session={session} />
 
       <div className="hr-zone-bar">
         {HR_ZONES.map((z) => (
@@ -205,23 +206,29 @@ function CardioHrPanel({
   );
 }
 
+// Compact, live-only, no time axis - just "is it moving" for the
+// single-row strength strip. HrChart (below the fold in the cardio panel)
+// is the real trend view; this one intentionally stays tiny since a
+// strength session's HR strip shares a row with the exercise log, not a
+// dedicated panel.
 const SPARKLINE_WIDTH = 140;
+const SPARKLINE_HEIGHT = 40;
 const GRID_LINES = [0.25, 0.5, 0.75];
 
-function HrSparkline({ values, height = 40, className }: { values: number[]; height?: number; className?: string }) {
+function HrSparkline({ values }: { values: number[] }) {
   // Baseline pinned at 0 rather than the window's min - an auto-fit min-max
   // range makes small noise (88-91bpm) look as dramatic as a real swing.
   // Headroom above the peak keeps it off the top edge.
   const max = values.length > 0 ? Math.max(...values) * 1.1 : 1;
   const step = SPARKLINE_WIDTH / Math.max(values.length - 1, 1);
   const points = values
-    .map((v, i) => `${(i * step).toFixed(1)},${(height - (v / max) * height).toFixed(1)}`)
+    .map((v, i) => `${(i * step).toFixed(1)},${(SPARKLINE_HEIGHT - (v / max) * SPARKLINE_HEIGHT).toFixed(1)}`)
     .join(' ');
 
   return (
-    <svg className={`hr-wave-mini${className ? ` ${className}` : ''}`} viewBox={`0 0 ${SPARKLINE_WIDTH} ${height}`} preserveAspectRatio="none">
+    <svg className="hr-wave-mini" viewBox={`0 0 ${SPARKLINE_WIDTH} ${SPARKLINE_HEIGHT}`} preserveAspectRatio="none">
       {GRID_LINES.map((f) => (
-        <line key={f} x1="0" y1={height * f} x2={SPARKLINE_WIDTH} y2={height * f} stroke="var(--line)" strokeWidth="1" />
+        <line key={f} x1="0" y1={SPARKLINE_HEIGHT * f} x2={SPARKLINE_WIDTH} y2={SPARKLINE_HEIGHT * f} stroke="var(--line)" strokeWidth="1" />
       ))}
       {values.length >= 2 && (
         <polyline fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" points={points} />

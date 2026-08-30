@@ -342,6 +342,19 @@ export function useRemoveCollaborator(resource: CollaboratorResource) {
 
 // --- heart rate samples ---
 
+// Polls rather than pushing - the live BLE readout (HeartRateMonitor's own
+// `bpm` state) already covers "what's my heart rate right now"; this is for
+// the chart's trend/history view, where a few seconds of lag behind the
+// last flush (see FLUSH_INTERVAL_MS in HeartRateMonitor.tsx) is fine and a
+// live socket would be a lot of machinery for no real benefit.
+export function useHeartRateSamples(session_id: Uuid) {
+  return useQuery({
+    queryKey: queryKeys.heartRateSamples(session_id),
+    queryFn: () => apiClient.listHeartRateSamples(session_id),
+    refetchInterval: 10_000,
+  });
+}
+
 export function useAddHeartRateSamples(session_id: Uuid) {
   const queryClient = useQueryClient();
   return useMutation({

@@ -2098,9 +2098,80 @@ body {
     background: var(--bg3);
 }
 
-.hr-wave-mini--lg {
+/* ---- HR trend chart (cardio panel) - real time axis + range selector,
+   replacing the old fixed-window sparkline there. The compact strength-mode
+   .hr-wave-mini strip above is untouched - this is only in the larger
+   cardio panel. ---- */
+.hr-chart {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.hr-range-row {
+    display: flex;
+    gap: 4px;
+}
+
+.hr-range-btn {
+    flex: 1;
+    margin: 0;
+    padding: 5px 4px;
+    min-height: unset;
+    background: var(--bg3);
+    border: 1px solid var(--line-strong);
+    border-radius: 5px;
+    color: var(--ink-dim);
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.hr-range-btn:hover {
+    background: var(--bg2);
+    color: var(--ink);
+}
+
+.hr-range-btn.is-active {
+    background: color-mix(in srgb, var(--coral) 20%, var(--bg3));
+    border-color: color-mix(in srgb, var(--coral) 50%, var(--line-strong));
+    color: var(--coral);
+}
+
+.hr-chart-svg {
     width: 100%;
-    height: 64px;
+    height: auto;
+    color: var(--coral);
+    overflow: visible;
+}
+
+.hr-chart-line {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.hr-chart-area {
+    fill: currentColor;
+    fill-opacity: 0.1;
+    stroke: none;
+}
+
+.hr-chart-tick-label {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 6px;
+    fill: var(--ink-faint);
+}
+
+.hr-chart-empty {
+    margin: 4px 0 0;
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    text-align: center;
 }
 
 /* ---- import backup control (More tab) ---- */
