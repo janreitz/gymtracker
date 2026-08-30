@@ -27,14 +27,16 @@ const RANGE_OPTIONS: { value: HrRange; label: string }[] = [
 // out of range), not just infrequent sampling.
 const GAP_MS = 30_000;
 
-const CHART_WIDTH = 300;
+const PLOT_WIDTH = 300;
+const Y_AXIS_WIDTH = 24;
+const CHART_WIDTH = Y_AXIS_WIDTH + PLOT_WIDTH;
 const PLOT_HEIGHT = 70;
 const AXIS_BAND = 16;
 const CHART_HEIGHT = PLOT_HEIGHT + AXIS_BAND;
-const Y_GRID_LINES = [0.25, 0.5, 0.75];
 const NICE_TICK_STEPS_MS = [
   30_000, 60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000, 15 * 60_000, 30 * 60_000, 60 * 60_000, 2 * 3_600_000, 3 * 3_600_000, 6 * 3_600_000,
 ];
+const NICE_BPM_STEPS = [10, 20, 25, 50, 100];
 
 // The most recently added exercise's earliest logged set - "current
 // exercise" for both session kinds alike, not just cardio's usual single
@@ -50,6 +52,11 @@ function currentExerciseStartedAt(session: WorkoutSession): string | undefined {
 function chooseTickStepMs(spanMs: number): number {
   const target = spanMs / 5; // aim for ~5 ticks across the plot
   return NICE_TICK_STEPS_MS.find((step) => step >= target) ?? NICE_TICK_STEPS_MS[NICE_TICK_STEPS_MS.length - 1];
+}
+
+function chooseBpmTickStep(maxValue: number): number {
+  const target = maxValue / 4; // aim for ~3 ticks over the plot height
+  return NICE_BPM_STEPS.find((step) => step >= target) ?? NICE_BPM_STEPS[NICE_BPM_STEPS.length - 1];
 }
 
 interface Point {
@@ -120,7 +127,7 @@ export function HrChart({ session }: { session: WorkoutSession }) {
   const rangeEndMs = Math.max(nowOrEnd, points[points.length - 1]?.t ?? nowOrEnd, rangeStartMs + 1);
   const spanMs = rangeEndMs - rangeStartMs;
 
-  const xScale = (t: number) => ((t - rangeStartMs) / spanMs) * CHART_WIDTH;
+  const xScale = (t: number) => Y_AXIS_WIDTH + ((t - rangeStartMs) / spanMs) * PLOT_WIDTH;
   const maxBpm = points.length > 0 ? Math.max(...points.map((p) => p.bpm)) * 1.1 : 1;
   const yScale = (bpm: number) => PLOT_HEIGHT - (bpm / maxBpm) * PLOT_HEIGHT;
 
@@ -130,6 +137,14 @@ export function HrChart({ session }: { session: WorkoutSession }) {
   const ticks: number[] = [];
   for (let t = Math.ceil(rangeStartMs / tickStepMs) * tickStepMs; t <= rangeEndMs; t += tickStepMs) {
     ticks.push(t);
+  }
+
+  // Stops short of maxBpm itself (which already has 10% headroom baked in)
+  // so the topmost label doesn't crowd the plot's top edge.
+  const bpmTickStep = chooseBpmTickStep(maxBpm);
+  const bpmTicks: number[] = [];
+  for (let bpm = bpmTickStep; bpm < maxBpm; bpm += bpmTickStep) {
+    bpmTicks.push(bpm);
   }
 
   return (
@@ -148,9 +163,17 @@ export function HrChart({ session }: { session: WorkoutSession }) {
       </div>
 
       <svg className="hr-chart-svg" viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}>
-        {Y_GRID_LINES.map((f) => (
-          <line key={f} x1="0" y1={PLOT_HEIGHT * f} x2={CHART_WIDTH} y2={PLOT_HEIGHT * f} stroke="var(--line)" strokeWidth="1" />
-        ))}
+        {bpmTicks.map((bpm) => {
+          const y = yScale(bpm);
+          return (
+            <g key={bpm}>
+              <line x1={Y_AXIS_WIDTH} y1={y} x2={CHART_WIDTH} y2={y} stroke="var(--line)" strokeWidth="1" />
+              <text x={Y_AXIS_WIDTH - 4} y={y + 3} textAnchor="end" className="hr-chart-tick-label">
+                {bpm}
+              </text>
+            </g>
+          );
+        })}
 
         {ticks.map((t) => {
           const x = xScale(t);
