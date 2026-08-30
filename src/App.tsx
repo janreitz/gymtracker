@@ -36,7 +36,12 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <AppNav view={view} setView={setView} />
+      {/* Hidden during a live session on purpose, not just unstyled: leaving
+          via More instead of Done unmounts HeartRateMonitor, which
+          disconnects the BLE monitor (see useHeartRateMonitor.ts's cleanup
+          effect) with no way back to the same connection - "Done" has to
+          stay the only exit. */}
+      {view !== 'live' && <AppNav view={view} setView={setView} />}
       <div className="app-content">
         {view === 'home' && <HomeView onGoLive={goLive} />}
         {view === 'live' && <LiveView session_id={liveSessionId} onSessionChange={exitLive} />}

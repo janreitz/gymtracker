@@ -83,6 +83,14 @@ export function HomeView({ onGoLive }: { onGoLive: (session_id: Uuid) => void })
             <ActivityHeatmap sessions={completedSessions} days={activityDays} />
             <div className="activity-recent-divider" />
             <RecentSessions sessions={completedSessions.slice(0, 3)} onSelect={onGoLive} />
+            {completedSessions.length > 3 && (
+              <details className="content-details activity-more-sessions">
+                <summary>{completedSessions.length - 3} more session{completedSessions.length - 3 === 1 ? '' : 's'}</summary>
+                <div className="content-list">
+                  <RecentSessions sessions={completedSessions.slice(3)} onSelect={onGoLive} />
+                </div>
+              </details>
+            )}
           </div>
 
           <div ref={exerciseAnalysisRef}>

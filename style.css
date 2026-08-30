@@ -1334,6 +1334,10 @@ button:focus-visible {
     margin: 14px 0 2px;
 }
 
+.activity-more-sessions {
+    margin-top: 8px;
+}
+
 .heatmap-wrap {
     display: flex;
     gap: 6px;
@@ -1525,6 +1529,16 @@ button:focus-visible {
     border: 1px solid var(--line);
     border-radius: 10px;
     box-shadow: 0 6px 10px -6px rgba(0, 0, 0, 0.5);
+}
+
+/* Unpinned (see the pin toggle in HeartRateMonitor.tsx's panel, and
+   LiveView.tsx which actually owns this class): scrolls away with the rest
+   of the page instead of staying glued to the top, so scrolling down into
+   the exercise list to edit a set gives that space back entirely rather
+   than just shrinking what's pinned. */
+.live-sticky-top--unpinned {
+    position: static;
+    box-shadow: none;
 }
 
 .session-strip {
@@ -1745,6 +1759,20 @@ button:focus-visible {
 
 .icon-btn--ok:hover {
     background: color-mix(in srgb, var(--teal) 15%, var(--bg2));
+}
+
+.hr-pin-btn {
+    opacity: 0.5;
+}
+
+.hr-pin-btn.is-active {
+    opacity: 1;
+    color: var(--amber);
+    border-color: color-mix(in srgb, var(--amber) 40%, var(--line-strong));
+}
+
+.hr-collapse-btn {
+    font-size: 0.9rem;
 }
 
 /* ---- add exercise ---- */

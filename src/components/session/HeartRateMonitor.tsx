@@ -52,7 +52,15 @@ function useMaxHeartRate(): [number, (bpm: number) => void] {
 // activity is already complete by the time it exists, so this never
 // actually runs for one in practice. Strength is the only live session
 // kind left, so it gets the panel that used to be cardio-only.
-export function HeartRateMonitor({ session }: { session: WorkoutSession }) {
+export function HeartRateMonitor({
+  session,
+  pinned,
+  onTogglePinned,
+}: {
+  session: WorkoutSession;
+  pinned: boolean;
+  onTogglePinned: () => void;
+}) {
   const addSamples = useAddHeartRateSamples(session.id);
   const bufferRef = React.useRef<HeartRateReading[]>([]);
 
@@ -97,7 +105,16 @@ export function HeartRateMonitor({ session }: { session: WorkoutSession }) {
     );
   }
 
-  return <ExpandedHrPanel session={session} bpm={bpm} deviceName={deviceName} onDisconnect={disconnect} />;
+  return (
+    <ExpandedHrPanel
+      session={session}
+      bpm={bpm}
+      deviceName={deviceName}
+      onDisconnect={disconnect}
+      pinned={pinned}
+      onTogglePinned={onTogglePinned}
+    />
+  );
 }
 
 // 5-zone model as a fraction of max HR - the standard scheme (Z1 recovery
@@ -124,20 +141,67 @@ function ExpandedHrPanel({
   bpm,
   deviceName,
   onDisconnect,
+  pinned,
+  onTogglePinned,
 }: {
   session: WorkoutSession;
   bpm: number | null;
   deviceName: string | null;
   onDisconnect: () => void;
+  pinned: boolean;
+  onTogglePinned: () => void;
 }) {
   const [maxHr, setMaxHr] = useMaxHeartRate();
   const [editingMaxHr, setEditingMaxHr] = React.useState(false);
+  // Collapsed by default once a set's actually being edited - the chart/
+  // zone bar/max row are the first thing worth giving back to the keyboard,
+  // and there's no reason to guess this per session when the DOM already
+  // knows: an editable field taking focus anywhere on the page is as good a
+  // signal as any that a set editor just opened. Manual toggle (below)
+  // always wins over this guess, in either direction.
+  const [collapsed, setCollapsed] = React.useState(false);
+  const manuallySet = React.useRef(false);
+  const panelRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    // Only counts as "editing" outside this panel - the max-HR field below
+    // is itself inside the collapsible region, so focusing it would
+    // otherwise collapse the very input being edited out from under itself.
+    const isEditable = (el: EventTarget | null) =>
+      el instanceof HTMLElement &&
+      (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') &&
+      !panelRef.current?.contains(el);
+    const onFocusIn = (e: FocusEvent) => {
+      if (isEditable(e.target)) {
+        manuallySet.current = false;
+        setCollapsed(true);
+      }
+    };
+    const onFocusOut = (e: FocusEvent) => {
+      if (isEditable(e.target) && !manuallySet.current) setCollapsed(false);
+    };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
+  }, []);
+
+  const toggleCollapsed = () => {
+    manuallySet.current = true;
+    setCollapsed((prev) => !prev);
+  };
 
   const pctOfMax = bpm !== null ? bpm / maxHr : null;
   const zone = pctOfMax !== null ? zoneForPct(pctOfMax) : null;
 
   return (
-    <div className="hr-panel-live" style={{ '--hr-bpm': bpm ?? 60, '--hr-zone-color': zone?.color ?? 'var(--coral)' } as React.CSSProperties}>
+    <div
+      ref={panelRef}
+      className="hr-panel-live"
+      style={{ '--hr-bpm': bpm ?? 60, '--hr-zone-color': zone?.color ?? 'var(--coral)' } as React.CSSProperties}
+    >
       <div className="hr-panel-live-top">
         <span className="hr-dot" />
         <span className="hr-value">
@@ -149,44 +213,64 @@ function ExpandedHrPanel({
             Zone {zone.zone} · {zone.label}
           </span>
         )}
+        <button
+          type="button"
+          className={`icon-btn hr-pin-btn${pinned ? ' is-active' : ''}`}
+          title={pinned ? 'Unpin (let this section scroll away)' : 'Pin to top'}
+          onClick={onTogglePinned}
+        >
+          📌
+        </button>
+        <button
+          type="button"
+          className="icon-btn hr-collapse-btn"
+          title={collapsed ? 'Expand' : 'Collapse'}
+          onClick={toggleCollapsed}
+        >
+          {collapsed ? '▸' : '▾'}
+        </button>
         <button type="button" className="icon-btn hr-disconnect" title={`Disconnect${deviceName ? ` ${deviceName}` : ''}`} onClick={onDisconnect}>
           ✕
         </button>
       </div>
 
-      <HrChart session={session} />
+      {!collapsed && (
+        <>
+          <HrChart session={session} />
 
-      <div className="hr-zone-bar">
-        {HR_ZONES.map((z) => (
-          <div
-            key={z.zone}
-            className={`hr-zone-segment${zone?.zone === z.zone ? ' hr-zone-segment--active' : ''}`}
-            style={{ background: z.color }}
-            title={`Zone ${z.zone} · ${z.label} (${Math.round(z.from * 100)}%+ of max)`}
-          />
-        ))}
-      </div>
+          <div className="hr-zone-bar">
+            {HR_ZONES.map((z) => (
+              <div
+                key={z.zone}
+                className={`hr-zone-segment${zone?.zone === z.zone ? ' hr-zone-segment--active' : ''}`}
+                style={{ background: z.color }}
+                title={`Zone ${z.zone} · ${z.label} (${Math.round(z.from * 100)}%+ of max)`}
+              />
+            ))}
+          </div>
 
-      <div className="hr-max-row">
-        {editingMaxHr ? (
-          <input
-            type="number"
-            className="hr-max-input"
-            autoFocus
-            defaultValue={maxHr}
-            onBlur={(e) => {
-              const value = parseInt(e.target.value, 10);
-              if (Number.isFinite(value) && value > 0) setMaxHr(value);
-              setEditingMaxHr(false);
-            }}
-            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          />
-        ) : (
-          <button type="button" className="hr-max-btn" onClick={() => setEditingMaxHr(true)}>
-            Max {maxHr} bpm{pctOfMax !== null ? ` · ${Math.round(pctOfMax * 100)}%` : ''}
-          </button>
-        )}
-      </div>
+          <div className="hr-max-row">
+            {editingMaxHr ? (
+              <input
+                type="number"
+                className="hr-max-input"
+                autoFocus
+                defaultValue={maxHr}
+                onBlur={(e) => {
+                  const value = parseInt(e.target.value, 10);
+                  if (Number.isFinite(value) && value > 0) setMaxHr(value);
+                  setEditingMaxHr(false);
+                }}
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              />
+            ) : (
+              <button type="button" className="hr-max-btn" onClick={() => setEditingMaxHr(true)}>
+                Max {maxHr} bpm{pctOfMax !== null ? ` · ${Math.round(pctOfMax * 100)}%` : ''}
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
