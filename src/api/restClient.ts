@@ -45,6 +45,7 @@ import {
   Exercise,
   WorkoutSession,
   SessionTemplate,
+  SessionKind,
   ExerciseSet,
   LoggedExercise,
   Collaborator,
@@ -151,6 +152,8 @@ interface LoggedSetRow {
   reps: number | null;
   duration_seconds: number | null;
   duration_display_unit: string | null;
+  distance_meters: number | null;
+  distance_display_unit: string | null;
   notes: string | null;
 }
 
@@ -208,6 +211,8 @@ function mapSet(row: LoggedSetRow, logged_exercise_id: Uuid): ExerciseSet {
     reps: row.reps ?? undefined,
     duration_seconds: row.duration_seconds ?? undefined,
     duration_display_unit: row.duration_display_unit ?? undefined,
+    distance_meters: row.distance_meters ?? undefined,
+    distance_display_unit: row.distance_display_unit ?? undefined,
     notes: row.notes ?? undefined,
   };
 }
@@ -287,6 +292,7 @@ export class RestApiClient implements ApiClient {
       id: row.id,
       owner_id: user_id,
       name: row.name,
+      kind: row.kind as SessionKind,
       created_at: row.created_at,
       created_by: user_id,
       last_edited_at: row.last_edited_at,
@@ -308,13 +314,13 @@ export class RestApiClient implements ApiClient {
     return this.assembleTemplate(row, user_id);
   }
 
-  async createSessionTemplate(input: { name: string }): Promise<SessionTemplate> {
+  async createSessionTemplate(input: { name: string; kind?: SessionKind }): Promise<SessionTemplate> {
     const user_id = await this.getUserId();
     const row = await post<SessionTemplateRow>('/session-templates', input);
     return this.assembleTemplate(row, user_id);
   }
 
-  async updateSessionTemplate(id: Uuid, patch: Partial<{ name: string }>): Promise<SessionTemplate> {
+  async updateSessionTemplate(id: Uuid, patch: Partial<{ name: string; kind: SessionKind }>): Promise<SessionTemplate> {
     const user_id = await this.getUserId();
     const row = await patchReq<SessionTemplateRow>(`/session-templates/${id}`, patch);
     return this.assembleTemplate(row, user_id);
@@ -368,6 +374,7 @@ export class RestApiClient implements ApiClient {
       id: row.id,
       owner_id: user_id,
       template_id: row.template_id,
+      kind: row.kind as SessionKind,
       started_at: row.started_at,
       completed_at: row.completed_at,
       created_by: user_id,
@@ -392,13 +399,13 @@ export class RestApiClient implements ApiClient {
 
   async createSession(input: CreateSessionInput): Promise<WorkoutSession> {
     const user_id = await this.getUserId();
-    const row = await post<SessionRow>('/sessions', { template_id: input.template_id ?? null });
+    const row = await post<SessionRow>('/sessions', { template_id: input.template_id ?? null, kind: input.kind });
     return this.assembleSession(row, user_id);
   }
 
   async updateSession(id: Uuid, patch: UpdateSessionInput): Promise<WorkoutSession> {
     const user_id = await this.getUserId();
-    const row = await patchReq<SessionRow>(`/sessions/${id}`, { started_at: patch.started_at });
+    const row = await patchReq<SessionRow>(`/sessions/${id}`, { started_at: patch.started_at, completed_at: patch.completed_at });
     return this.assembleSession(row, user_id);
   }
 

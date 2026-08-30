@@ -10,6 +10,7 @@ import {
   Exercise,
   WorkoutSession,
   SessionTemplate,
+  SessionKind,
   ExerciseSet,
   LoggedExercise,
   Collaborator,
@@ -38,10 +39,16 @@ export interface ExerciseInput {
 
 export interface CreateSessionInput {
   template_id?: Uuid | null;
+  kind?: SessionKind;
 }
 
 export interface UpdateSessionInput {
   started_at?: string;
+  // Settable directly (rather than only via completeSession, which always
+  // uses now()) so backdated data - e.g. the legacy-backup importer - can
+  // set a session's completion time instead of every import landing on the
+  // import timestamp.
+  completed_at?: string;
 }
 
 export interface CreateSetInput {
@@ -52,6 +59,8 @@ export interface CreateSetInput {
   reps?: number;
   duration_seconds?: number;
   duration_display_unit?: string;
+  distance_meters?: number;
+  distance_display_unit?: string;
   notes?: string;
 }
 
@@ -83,8 +92,8 @@ export interface ApiClient {
   // session templates
   listSessionTemplates(): Promise<SessionTemplate[]>;
   getSessionTemplate(id: Uuid): Promise<SessionTemplate>;
-  createSessionTemplate(input: { name: string }): Promise<SessionTemplate>;
-  updateSessionTemplate(id: Uuid, patch: Partial<{ name: string }>): Promise<SessionTemplate>;
+  createSessionTemplate(input: { name: string; kind?: SessionKind }): Promise<SessionTemplate>;
+  updateSessionTemplate(id: Uuid, patch: Partial<{ name: string; kind: SessionKind }>): Promise<SessionTemplate>;
   deleteSessionTemplate(id: Uuid): Promise<void>;
 
   // sessions

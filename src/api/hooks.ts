@@ -23,6 +23,7 @@ import {
   ExerciseSet,
   WorkoutSession,
   SessionTemplate,
+  SessionKind,
   CollaboratorRole,
   CollaboratorResource,
 } from '../types';
@@ -126,7 +127,7 @@ export function useSessionTemplate(id: Uuid | undefined) {
 export function useCreateSessionTemplate() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string }) => apiClient.createSessionTemplate(input),
+    mutationFn: (input: { name: string; kind?: SessionKind }) => apiClient.createSessionTemplate(input),
     onSuccess: (template) => {
       queryClient.setQueryData(queryKeys.sessionTemplate(template.id), template);
       queryClient.invalidateQueries({ queryKey: queryKeys.sessionTemplates });
@@ -137,7 +138,7 @@ export function useCreateSessionTemplate() {
 export function useUpdateSessionTemplate() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, patch }: { id: Uuid; patch: Partial<{ name: string }> }) =>
+    mutationFn: ({ id, patch }: { id: Uuid; patch: Partial<{ name: string; kind: SessionKind }> }) =>
       apiClient.updateSessionTemplate(id, patch),
     onSuccess: (template) => {
       queryClient.setQueryData(queryKeys.sessionTemplate(template.id), template);

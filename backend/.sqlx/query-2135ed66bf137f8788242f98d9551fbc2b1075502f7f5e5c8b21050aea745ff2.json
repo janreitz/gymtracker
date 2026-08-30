@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO logged_sets (\n            logged_exercise_id, position, logged_at, logged_by, performed_by,\n            weight_kg, weight_display_unit, reps, duration_seconds, duration_display_unit, notes\n         )\n         SELECT $1, COALESCE(MAX(position) + 1, 0), COALESCE($2, now()), $3, $4, $5, $6, $7, $8, $9, $10\n         FROM logged_sets WHERE logged_exercise_id = $1\n         RETURNING id, position, logged_at, logged_by, performed_by, weight_kg,\n                   weight_display_unit, reps, duration_seconds, duration_display_unit, notes",
+  "query": "UPDATE logged_sets\n         SET position = COALESCE($3, position),\n             performed_by = COALESCE($4, performed_by),\n             logged_at = COALESCE($5, logged_at),\n             weight_kg = COALESCE($6, weight_kg),\n             weight_display_unit = COALESCE($7, weight_display_unit),\n             reps = COALESCE($8, reps),\n             duration_seconds = COALESCE($9, duration_seconds),\n             duration_display_unit = COALESCE($10, duration_display_unit),\n             distance_meters = COALESCE($11, distance_meters),\n             distance_display_unit = COALESCE($12, distance_display_unit),\n             notes = COALESCE($13, notes)\n         WHERE id = $1 AND logged_exercise_id = $2\n         RETURNING id, position, logged_at, logged_by, performed_by, weight_kg,\n                   weight_display_unit, reps, duration_seconds, duration_display_unit,\n                   distance_meters, distance_display_unit, notes",
   "describe": {
     "columns": [
       {
@@ -115,6 +115,28 @@
       },
       {
         "ordinal": 10,
+        "name": "distance_meters",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "distance_meters"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "distance_display_unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "distance_display_unit"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
         "name": "notes",
         "type_info": "Text",
         "origin": {
@@ -128,13 +150,16 @@
     "parameters": {
       "Left": [
         "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid",
         "Timestamptz",
-        "Uuid",
-        "Uuid",
         "Float8",
         "Text",
         "Int4",
         "Int4",
+        "Text",
+        "Float8",
         "Text",
         "Text"
       ]
@@ -150,8 +175,10 @@
       true,
       true,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "1647e7e8e71e89c04337f67f9bdbbaf151cb1a06fb69b994ac55eed2728d9b5f"
+  "hash": "2135ed66bf137f8788242f98d9551fbc2b1075502f7f5e5c8b21050aea745ff2"
 }

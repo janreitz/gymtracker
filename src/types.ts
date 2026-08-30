@@ -48,6 +48,8 @@ export interface ExerciseSet {
   reps?: number;
   duration_seconds?: number;
   duration_display_unit?: string; // 's', 'm', or 'h'
+  distance_meters?: number;
+  distance_display_unit?: string; // 'm', 'km', or 'mi'
   notes?: string;
 }
 
@@ -65,10 +67,13 @@ export interface LoggedExercise {
   sets: ExerciseSet[];
 }
 
+export type SessionKind = 'strength' | 'cardio';
+
 export interface WorkoutSession {
   id: Uuid;
   owner_id: Uuid;
   template_id: Uuid | null;
+  kind: SessionKind;
   started_at: string;
   completed_at: string | null;
   created_by: Uuid;
@@ -82,6 +87,7 @@ export interface SessionTemplate {
   id: Uuid;
   owner_id: Uuid;
   name: string;
+  kind: SessionKind;
   created_at: string;
   created_by: Uuid;
   last_edited_at: string;

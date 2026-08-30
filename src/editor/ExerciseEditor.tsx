@@ -1,4 +1,4 @@
-import { CollaboratorResource, LoggedExercise, WorkoutSession } from '../types';
+import { CollaboratorResource, LoggedExercise, SessionKind, WorkoutSession } from '../types';
 import { useAddSet, useExercises, useRemoveLoggedExercise } from '../api/hooks';
 import { SetItem } from './SetItem';
 
@@ -11,10 +11,12 @@ export function ExerciseEditor({
   parent,
   loggedExercise,
   session,
+  sessionKind,
 }: {
   parent: CollaboratorResource;
   loggedExercise: LoggedExercise;
   session: WorkoutSession | null;
+  sessionKind: SessionKind;
 }) {
   const { data: exercises } = useExercises();
   const addSet = useAddSet(parent);
@@ -38,7 +40,7 @@ export function ExerciseEditor({
 
       <div className="live-set-list">
         {loggedExercise.sets.map((set) => (
-          <SetItem key={set.id} parent={parent} session={session} set={set} />
+          <SetItem key={set.id} parent={parent} session={session} set={set} sessionKind={sessionKind} />
         ))}
       </div>
 

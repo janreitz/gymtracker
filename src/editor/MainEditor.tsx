@@ -33,6 +33,7 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
 
   const session: WorkoutSession | null = kind === 'session' ? (doc as WorkoutSession) : null;
   const template: SessionTemplate | null = kind === 'template' ? (doc as SessionTemplate) : null;
+  const sessionKind = doc.kind;
 
   const handleAddExercise = async () => {
     const name = exerciseNameRef.current?.value.trim();
@@ -61,19 +62,37 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
     <EditorModeProvider value={kind}>
       <div className="live-editor column-layout">
         {template && (
-          <input
-            className="live-editor-title-input"
-            type="text"
-            id="template-name-input"
-            defaultValue={template.name}
-            placeholder="Push Day"
-            onBlur={(e) => updateTemplate.mutate({ id, patch: { name: e.target.value } })}
-          />
+          <>
+            <input
+              className="live-editor-title-input"
+              type="text"
+              id="template-name-input"
+              defaultValue={template.name}
+              placeholder="Push Day"
+              onBlur={(e) => updateTemplate.mutate({ id, patch: { name: e.target.value } })}
+            />
+            <div className="kind-toggle">
+              <button
+                type="button"
+                className={`kind-toggle-btn kind-toggle-btn--strength${sessionKind === 'strength' ? ' kind-toggle-btn--active' : ''}`}
+                onClick={() => updateTemplate.mutate({ id, patch: { kind: 'strength' } })}
+              >
+                Strength
+              </button>
+              <button
+                type="button"
+                className={`kind-toggle-btn kind-toggle-btn--cardio${sessionKind === 'cardio' ? ' kind-toggle-btn--active' : ''}`}
+                onClick={() => updateTemplate.mutate({ id, patch: { kind: 'cardio' } })}
+              >
+                Cardio
+              </button>
+            </div>
+          </>
         )}
 
         <div id="template-exercises-builder" className="live-exercise-list">
           {doc.exercises.map((le) => (
-            <ExerciseEditor key={le.id} parent={parent} loggedExercise={le} session={session} />
+            <ExerciseEditor key={le.id} parent={parent} loggedExercise={le} session={session} sessionKind={sessionKind} />
           ))}
         </div>
 

@@ -879,7 +879,25 @@ async fn create_session(
         require_template_access(&pool, template_id, user.id, AccessLevel::Viewer).await?;
     }
 
-    let kind = body.kind.unwrap_or_else(|| "strength".to_string());
+    // An explicit body.kind always wins; otherwise a session started from a
+    // template inherits that template's kind (a cardio template shouldn't
+    // require the caller to separately remember to pass kind=cardio).
+    let kind = match body.kind {
+        Some(kind) => kind,
+        None => match body.template_id {
+            Some(template_id) => sqlx::query_scalar!(
+                "SELECT kind FROM session_templates WHERE id = $1",
+                template_id
+            )
+            .fetch_one(&pool)
+            .await
+            .map_err(|e| {
+                println!("DB error looking up template kind: {}", e);
+                (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+            })?,
+            None => "strength".to_string(),
+        },
+    };
 
     let mut tx = pool.begin().await.map_err(|e| {
         println!("DB error starting transaction on POST /sessions: {}", e);
@@ -1321,6 +1339,8 @@ struct LoggedSetResponse {
     reps: Option<i32>,
     duration_seconds: Option<i32>,
     duration_display_unit: Option<String>,
+    distance_meters: Option<f64>,
+    distance_display_unit: Option<String>,
     notes: Option<String>,
 }
 
@@ -1344,7 +1364,8 @@ async fn list_logged_sets(
     let sets = sqlx::query_as!(
         LoggedSetResponse,
         "SELECT id, position, logged_at, logged_by, performed_by, weight_kg,
-                weight_display_unit, reps, duration_seconds, duration_display_unit, notes
+                weight_display_unit, reps, duration_seconds, duration_display_unit,
+                distance_meters, distance_display_unit, notes
          FROM logged_sets WHERE logged_exercise_id = $1 ORDER BY position, id",
         logged_exercise_id
     )
@@ -1371,6 +1392,8 @@ struct CreateLoggedSetRequest {
     reps: Option<i32>,
     duration_seconds: Option<i32>,
     duration_display_unit: Option<String>,
+    distance_meters: Option<f64>,
+    distance_display_unit: Option<String>,
     notes: Option<String>,
 }
 
@@ -1398,12 +1421,14 @@ async fn create_logged_set(
         LoggedSetResponse,
         "INSERT INTO logged_sets (
             logged_exercise_id, position, logged_at, logged_by, performed_by,
-            weight_kg, weight_display_unit, reps, duration_seconds, duration_display_unit, notes
+            weight_kg, weight_display_unit, reps, duration_seconds, duration_display_unit,
+            distance_meters, distance_display_unit, notes
          )
-         SELECT $1, COALESCE(MAX(position) + 1, 0), COALESCE($2, now()), $3, $4, $5, $6, $7, $8, $9, $10
+         SELECT $1, COALESCE(MAX(position) + 1, 0), COALESCE($2, now()), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
          FROM logged_sets WHERE logged_exercise_id = $1
          RETURNING id, position, logged_at, logged_by, performed_by, weight_kg,
-                   weight_display_unit, reps, duration_seconds, duration_display_unit, notes",
+                   weight_display_unit, reps, duration_seconds, duration_display_unit,
+                   distance_meters, distance_display_unit, notes",
         logged_exercise_id,
         body.logged_at,
         user.id,
@@ -1413,6 +1438,8 @@ async fn create_logged_set(
         body.reps,
         body.duration_seconds,
         body.duration_display_unit,
+        body.distance_meters,
+        body.distance_display_unit,
         body.notes,
     )
     .fetch_one(&pool)
@@ -1442,6 +1469,8 @@ struct PatchLoggedSetRequest {
     reps: Option<i32>,
     duration_seconds: Option<i32>,
     duration_display_unit: Option<String>,
+    distance_meters: Option<f64>,
+    distance_display_unit: Option<String>,
     notes: Option<String>,
 }
 
@@ -1475,10 +1504,13 @@ async fn patch_logged_set(
              reps = COALESCE($8, reps),
              duration_seconds = COALESCE($9, duration_seconds),
              duration_display_unit = COALESCE($10, duration_display_unit),
-             notes = COALESCE($11, notes)
+             distance_meters = COALESCE($11, distance_meters),
+             distance_display_unit = COALESCE($12, distance_display_unit),
+             notes = COALESCE($13, notes)
          WHERE id = $1 AND logged_exercise_id = $2
          RETURNING id, position, logged_at, logged_by, performed_by, weight_kg,
-                   weight_display_unit, reps, duration_seconds, duration_display_unit, notes",
+                   weight_display_unit, reps, duration_seconds, duration_display_unit,
+                   distance_meters, distance_display_unit, notes",
         set_id,
         logged_exercise_id,
         body.position,
@@ -1489,6 +1521,8 @@ async fn patch_logged_set(
         body.reps,
         body.duration_seconds,
         body.duration_display_unit,
+        body.distance_meters,
+        body.distance_display_unit,
         body.notes,
     )
     .fetch_optional(&pool)
@@ -1926,7 +1960,6 @@ async fn require_cardio_session_access(
 #[derive(serde::Serialize)]
 struct CardioDetailResponse {
     session_id: uuid::Uuid,
-    distance_meters: Option<f64>,
     avg_heart_rate_bpm: Option<i32>,
     max_heart_rate_bpm: Option<i32>,
     calories: Option<i32>,
@@ -1942,7 +1975,7 @@ async fn get_cardio_detail(
 
     let detail = sqlx::query_as!(
         CardioDetailResponse,
-        "SELECT session_id, distance_meters, avg_heart_rate_bpm, max_heart_rate_bpm,
+        "SELECT session_id, avg_heart_rate_bpm, max_heart_rate_bpm,
                 calories, gps_enabled
          FROM cardio_sessions WHERE session_id = $1",
         session_id
@@ -1959,7 +1992,6 @@ async fn get_cardio_detail(
 
 #[derive(serde::Deserialize)]
 struct PatchCardioRequest {
-    distance_meters: Option<f64>,
     calories: Option<i32>,
 }
 
@@ -1974,13 +2006,11 @@ async fn patch_cardio_detail(
     let detail = sqlx::query_as!(
         CardioDetailResponse,
         "UPDATE cardio_sessions
-         SET distance_meters = COALESCE($2, distance_meters),
-             calories = COALESCE($3, calories)
+         SET calories = COALESCE($2, calories)
          WHERE session_id = $1
-         RETURNING session_id, distance_meters, avg_heart_rate_bpm, max_heart_rate_bpm,
+         RETURNING session_id, avg_heart_rate_bpm, max_heart_rate_bpm,
                    calories, gps_enabled",
         session_id,
-        body.distance_meters,
         body.calories,
     )
     .fetch_one(&pool)

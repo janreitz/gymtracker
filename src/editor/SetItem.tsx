@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { CollaboratorResource, ExerciseSet, WorkoutSession } from '../types';
+import { CollaboratorResource, ExerciseSet, SessionKind, WorkoutSession } from '../types';
 import { useDeleteSet } from '../api/hooks';
 import { useEditorMode } from './EditorModeContext';
 import { SetEditor } from './SetEditor';
@@ -11,20 +11,22 @@ export function SetItem({
   parent,
   session,
   set,
+  sessionKind,
 }: {
   parent: CollaboratorResource;
   session: WorkoutSession | null;
   set: ExerciseSet;
+  sessionKind: SessionKind;
 }) {
   const editorMode = useEditorMode();
   const { user } = useAuth();
   const [isEditing, setIsEditing] = React.useState(false);
   const deleteSet = useDeleteSet(parent);
 
-  const setIsEmpty = !set.weight_kg && !set.reps && !set.duration_seconds;
+  const setIsEmpty = !set.weight_kg && !set.reps && !set.duration_seconds && !set.distance_meters;
 
   if (isEditing || setIsEmpty || (editorMode === 'session' && set.logged_by === undefined)) {
-    return <SetEditor parent={parent} session={session} set={set} onDone={() => setIsEditing(false)} />;
+    return <SetEditor parent={parent} session={session} set={set} sessionKind={sessionKind} onDone={() => setIsEditing(false)} />;
   }
 
   return (

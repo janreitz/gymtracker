@@ -44,6 +44,30 @@ export function convertSecondsToDisplayUnit(seconds: number, unit: string): numb
   }
 }
 
+export function convertDistanceToMeters(value: number, unit: string): number {
+  switch (unit) {
+    case 'km':
+      return value * 1000;
+    case 'mi':
+      return value * 1609.344;
+    case 'm':
+    default:
+      return value;
+  }
+}
+
+export function convertMetersToDisplayUnit(meters: number, unit: string): number {
+  switch (unit) {
+    case 'km':
+      return meters / 1000;
+    case 'mi':
+      return meters / 1609.344;
+    case 'm':
+    default:
+      return meters;
+  }
+}
+
 export function formatExerciseSet(set: ExerciseSet): string {
   const parts: string[] = [];
 
@@ -58,6 +82,11 @@ export function formatExerciseSet(set: ExerciseSet): string {
 
   if (set.duration_seconds) {
     parts.push(formatDuration(set.duration_seconds, set.duration_display_unit));
+  }
+
+  if (set.distance_meters && set.distance_display_unit) {
+    const displayDistance = convertMetersToDisplayUnit(set.distance_meters, set.distance_display_unit);
+    parts.push(`${displayDistance.toFixed(2)}${set.distance_display_unit}`);
   }
 
   return parts.join(' × ');
@@ -80,6 +109,10 @@ export function formatPlannedSet(set: ExerciseSet): string {
     } else {
       parts.push(`${seconds}s`);
     }
+  }
+  if (set.distance_meters !== undefined) {
+    const unit = set.distance_display_unit || 'm';
+    parts.push(`${convertMetersToDisplayUnit(set.distance_meters, unit).toFixed(2)}${unit}`);
   }
   return parts.length > 0 ? parts.join(' × ') : 'No target specified';
 }

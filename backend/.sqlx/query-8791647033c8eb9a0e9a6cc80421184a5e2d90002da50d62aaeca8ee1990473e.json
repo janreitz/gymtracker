@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE logged_sets\n         SET position = COALESCE($3, position),\n             performed_by = COALESCE($4, performed_by),\n             logged_at = COALESCE($5, logged_at),\n             weight_kg = COALESCE($6, weight_kg),\n             weight_display_unit = COALESCE($7, weight_display_unit),\n             reps = COALESCE($8, reps),\n             duration_seconds = COALESCE($9, duration_seconds),\n             duration_display_unit = COALESCE($10, duration_display_unit),\n             notes = COALESCE($11, notes)\n         WHERE id = $1 AND logged_exercise_id = $2\n         RETURNING id, position, logged_at, logged_by, performed_by, weight_kg,\n                   weight_display_unit, reps, duration_seconds, duration_display_unit, notes",
+  "query": "SELECT id, position, logged_at, logged_by, performed_by, weight_kg,\n                weight_display_unit, reps, duration_seconds, duration_display_unit,\n                distance_meters, distance_display_unit, notes\n         FROM logged_sets WHERE logged_exercise_id = $1 ORDER BY position, id",
   "describe": {
     "columns": [
       {
@@ -115,6 +115,28 @@
       },
       {
         "ordinal": 10,
+        "name": "distance_meters",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "distance_meters"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "distance_display_unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "distance_display_unit"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
         "name": "notes",
         "type_info": "Text",
         "origin": {
@@ -127,17 +149,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid",
-        "Int4",
-        "Uuid",
-        "Timestamptz",
-        "Float8",
-        "Text",
-        "Int4",
-        "Int4",
-        "Text",
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -151,8 +163,10 @@
       true,
       true,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "9296ce1e56f3e4fca1b3730e2be632356161924356f1974e2a308d1e191704c6"
+  "hash": "8791647033c8eb9a0e9a6cc80421184a5e2d90002da50d62aaeca8ee1990473e"
 }

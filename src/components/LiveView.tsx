@@ -38,7 +38,7 @@ export function LiveView({
       {session && session.completed_at === null && (
         <div className="live-sticky-top">
           <ActiveSessionHeader session_id={session_id} onDone={() => onSessionChange(null)} />
-          <HeartRateMonitor session_id={session_id} />
+          <HeartRateMonitor session_id={session_id} sessionKind={session.kind} />
         </div>
       )}
       <MainEditor kind="session" id={session_id} onDone={() => onSessionChange(null)} />

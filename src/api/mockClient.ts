@@ -13,6 +13,7 @@ import {
   Exercise,
   WorkoutSession,
   SessionTemplate,
+  SessionKind,
   ExerciseSet,
   LoggedExercise,
   Collaborator,
@@ -34,7 +35,7 @@ import {
   HeartRateSampleInput,
 } from './client';
 
-const MOCK_STORE_VERSION = 3;
+const MOCK_STORE_VERSION = 4;
 const STORAGE_KEY = 'gymtracker-mock-store-v' + MOCK_STORE_VERSION;
 const AUTH_KEY = 'gymtracker-mock-auth-user-id';
 const LATENCY_MS = 120;
@@ -43,6 +44,7 @@ interface SessionRow {
   id: Uuid;
   owner_id: Uuid;
   template_id: Uuid | null;
+  kind: SessionKind;
   started_at: string;
   completed_at: string | null;
   created_by: Uuid;
@@ -54,6 +56,7 @@ interface TemplateRow {
   id: Uuid;
   owner_id: Uuid;
   name: string;
+  kind: SessionKind;
   created_at: string;
   created_by: Uuid;
   last_edited_at: string;
@@ -150,6 +153,7 @@ function seedStore(): Store {
       id: session_id,
       owner_id: user_id,
       template_id: null,
+      kind: 'strength',
       started_at,
       completed_at: started_at,
       created_by: user_id,
@@ -283,6 +287,7 @@ export class MockApiClient implements ApiClient {
       id: row.id,
       owner_id: row.owner_id,
       template_id: row.template_id,
+      kind: row.kind,
       started_at: row.started_at,
       completed_at: row.completed_at,
       created_by: row.created_by,
@@ -301,6 +306,7 @@ export class MockApiClient implements ApiClient {
       id: row.id,
       owner_id: row.owner_id,
       name: row.name,
+      kind: row.kind,
       created_at: row.created_at,
       created_by: row.created_by,
       last_edited_at: row.last_edited_at,
@@ -432,12 +438,13 @@ export class MockApiClient implements ApiClient {
     return delay(this.assembleTemplate(row));
   }
 
-  async createSessionTemplate(input: { name: string }): Promise<SessionTemplate> {
+  async createSessionTemplate(input: { name: string; kind?: SessionKind }): Promise<SessionTemplate> {
     const user = this.requireUser();
     const row: TemplateRow = {
       id: uuid(),
       owner_id: user.id,
       name: input.name,
+      kind: input.kind ?? 'strength',
       created_at: now(),
       created_by: user.id,
       last_edited_at: now(),
@@ -448,7 +455,7 @@ export class MockApiClient implements ApiClient {
     return delay(this.assembleTemplate(row));
   }
 
-  async updateSessionTemplate(id: Uuid, patch: Partial<{ name: string }>): Promise<SessionTemplate> {
+  async updateSessionTemplate(id: Uuid, patch: Partial<{ name: string; kind: SessionKind }>): Promise<SessionTemplate> {
     const user = this.requireUser();
     const row = this.findTemplateRowOrThrow(id);
     if (!this.canAccess(row.owner_id, 'template', id, true)) throw new ApiError('Forbidden', 403);
@@ -491,10 +498,12 @@ export class MockApiClient implements ApiClient {
 
   async createSession(input: CreateSessionInput): Promise<WorkoutSession> {
     const user = this.requireUser();
+    const template = input.template_id ? this.store.templateRows.find((t) => t.id === input.template_id) : undefined;
     const row: SessionRow = {
       id: uuid(),
       owner_id: user.id,
       template_id: input.template_id ?? null,
+      kind: input.kind ?? template?.kind ?? 'strength',
       started_at: now(),
       completed_at: null,
       created_by: user.id,
@@ -600,6 +609,8 @@ export class MockApiClient implements ApiClient {
       reps: input.reps,
       duration_seconds: input.duration_seconds,
       duration_display_unit: input.duration_display_unit,
+      distance_meters: input.distance_meters,
+      distance_display_unit: input.distance_display_unit,
       notes: input.notes,
     };
     this.store.setRows.push(set);

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE cardio_sessions\n         SET distance_meters = COALESCE($2, distance_meters),\n             calories = COALESCE($3, calories)\n         WHERE session_id = $1\n         RETURNING session_id, distance_meters, avg_heart_rate_bpm, max_heart_rate_bpm,\n                   calories, gps_enabled",
+  "query": "UPDATE cardio_sessions\n         SET calories = COALESCE($2, calories)\n         WHERE session_id = $1\n         RETURNING session_id, avg_heart_rate_bpm, max_heart_rate_bpm,\n                   calories, gps_enabled",
   "describe": {
     "columns": [
       {
@@ -16,17 +16,6 @@
       },
       {
         "ordinal": 1,
-        "name": "distance_meters",
-        "type_info": "Float8",
-        "origin": {
-          "Table": {
-            "table": "cardio_sessions",
-            "name": "distance_meters"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
         "name": "avg_heart_rate_bpm",
         "type_info": "Int4",
         "origin": {
@@ -37,7 +26,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 2,
         "name": "max_heart_rate_bpm",
         "type_info": "Int4",
         "origin": {
@@ -48,7 +37,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 3,
         "name": "calories",
         "type_info": "Int4",
         "origin": {
@@ -59,7 +48,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 4,
         "name": "gps_enabled",
         "type_info": "Bool",
         "origin": {
@@ -73,7 +62,6 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Float8",
         "Int4"
       ]
     },
@@ -82,9 +70,8 @@
       true,
       true,
       true,
-      true,
       false
     ]
   },
-  "hash": "5f1bdc84f4f53a6704e7f395194d149352ab8afba6b4ae33df9288d720e943ee"
+  "hash": "487bd23eaf35ceacd6ad1720ececc0e38da21ae3dc861f1a9fd1b1a79087a4e9"
 }
