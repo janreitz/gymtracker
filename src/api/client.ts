@@ -1,8 +1,10 @@
-// The seam between the frontend and the backend. `MockApiClient` (mockClient.ts)
-// implements this against an in-memory store so frontend work can proceed
-// before the axum/sqlx API exists (see DESIGN.md "Cross-session dependency").
-// Once the real API lands, a `RestApiClient` implementing the same interface
-// replaces the mock in `src/api/index.ts` - no call site elsewhere changes.
+// The seam between the frontend and the backend. `RestApiClient`
+// (restClient.ts) is the only implementation wired into `src/api/index.ts` -
+// the real axum/sqlx backend has existed since early in this project (see
+// DESIGN.md "Cross-session dependency"). `MockApiClient` (mockClient.ts)
+// was the pre-backend in-memory stand-in this interface was originally built
+// to bridge to/from; it's kept in sync type-wise but not otherwise
+// exercised - a candidate for deletion rather than something to extend.
 
 import {
   Uuid,

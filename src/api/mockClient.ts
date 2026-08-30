@@ -1,7 +1,11 @@
-// In-memory stand-in for the real axum/sqlx backend. Stores flat rows and
-// assembles nested responses the way the real backend's SQL joins will,
-// so the shape of what components receive doesn't change when the real
-// client (to be added once the backend exists) swaps in.
+// Pre-backend in-memory stand-in for the real axum/sqlx backend, used while
+// the frontend rewrite proceeded ahead of the API existing (see DESIGN.md
+// "Cross-session dependency"). The real backend has existed for a long time
+// now and RestApiClient (restClient.ts) is the only client actually wired
+// into src/api/index.ts - this file isn't imported anywhere at runtime.
+// Kept type-conformant with ApiClient rather than deleted outright since
+// removing it is a judgment call (see client.ts's header comment); update
+// it alongside interface changes if you keep it, or just delete it.
 //
 // State persists to localStorage so it survives page reloads during dev.
 // Resets if the shape changes - bump MOCK_STORE_VERSION when editing the

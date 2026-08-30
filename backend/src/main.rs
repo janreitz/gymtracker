@@ -204,7 +204,7 @@ async fn login(
         println!(
             "DB error on login attempt for user: {} '{}'",
             body.email,
-            e.to_string()
+            e
         );
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -220,7 +220,7 @@ async fn login(
         println!(
             "PasswordHash error for user {} {}",
             body.email,
-            e.to_string()
+            e
         );
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -235,7 +235,7 @@ async fn login(
             println!(
                 "Failed login attempt for user: {} {}",
                 body.email,
-                e.to_string()
+                e
             );
             (
                 StatusCode::UNAUTHORIZED,
@@ -264,7 +264,7 @@ async fn login(
     let cookie = format!(
         "token={}; HttpOnly; Path=/; Max-Age={}; SameSite=Lax",
         token,
-        max_age.as_secs().to_string()
+        max_age.as_secs()
     );
 
     let mut response = StatusCode::OK.into_response();
@@ -477,7 +477,7 @@ async fn logout(
         .execute(&pool)
         .await
         .map_err(|e| {
-            println!("DB Error on logout: {}", e.to_string());
+            println!("DB Error on logout: {}", e);
             (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
         })?;
     }
