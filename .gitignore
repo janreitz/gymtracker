@@ -1,7 +1,6 @@
 node_modules
 dist
 .vscode
-package-lock.json
 
 # Personal data exports/backups used for testing the importer - never meant
 # to be committed (see scripts/import-legacy-backup.mjs and
