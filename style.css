@@ -2000,6 +2000,13 @@ body {
     background: color-mix(in srgb, var(--coral) 22%, var(--bg2));
 }
 
+.hr-panel-note {
+    margin: 8px 0 0;
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    line-height: 1.4;
+}
+
 .hr-error {
     margin: 8px 0 0;
     font-size: 0.72rem;

@@ -2,6 +2,7 @@ import * as React from 'react';
 import { SessionKind, Uuid } from '../../types';
 import { useAddHeartRateSamples } from '../../api/hooks';
 import { useHeartRateMonitor, HeartRateReading } from '../../bluetooth/useHeartRateMonitor';
+import { useWakeLock } from '../../bluetooth/useWakeLock';
 
 // Buffers BLE readings locally and flushes them to the backend in batches
 // rather than posting on every notification (a HRM notifies roughly once
@@ -62,6 +63,11 @@ export function HeartRateMonitor({ session_id, sessionKind }: { session_id: Uuid
 
   const { isSupported, connected, connect, disconnect, deviceName, bpm, error } = useHeartRateMonitor(handleReading);
 
+  // Screen-locking is what stops BLE notifications from being processed in
+  // the first place (see useWakeLock.ts) - only worth holding while a
+  // monitor is actually connected and streaming.
+  useWakeLock(connected);
+
   React.useEffect(() => {
     if (!connected) return;
     const interval = setInterval(flush, FLUSH_INTERVAL_MS);
@@ -83,6 +89,7 @@ export function HeartRateMonitor({ session_id, sessionKind }: { session_id: Uuid
         <button type="button" className="btn-block hr-connect-btn" onClick={connect}>
           Connect heart rate monitor
         </button>
+        <p className="hr-panel-note">Keeps your screen on while connected, so readings don't stop when it would otherwise lock.</p>
         {error && <p className="hr-error">{error}</p>}
       </div>
     );
