@@ -1,7 +1,6 @@
 import { WorkoutSession } from '../../types';
 import { countBy } from '../../util';
 
-const DAYS = 56; // 8 weeks
 const DAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -12,13 +11,13 @@ interface Cell {
 
 // Weeks run Sun-Sat top to bottom, oldest week leftmost - same orientation
 // as the day-of-week and month markers rendered alongside it.
-function buildWeeks(sessions: WorkoutSession[]): Cell[][] {
+function buildWeeks(sessions: WorkoutSession[], days: number): Cell[][] {
   const counts = countBy(sessions, (s) => new Date(s.started_at).toISOString().split('T')[0]);
 
   const end = new Date();
   end.setUTCHours(0, 0, 0, 0);
   const start = new Date(end);
-  start.setUTCDate(start.getUTCDate() - (DAYS - 1));
+  start.setUTCDate(start.getUTCDate() - (days - 1));
   start.setUTCDate(start.getUTCDate() - start.getUTCDay()); // back up to the start of that week
 
   const weeks: Cell[][] = [];
@@ -37,12 +36,14 @@ function buildWeeks(sessions: WorkoutSession[]): Cell[][] {
   return weeks;
 }
 
-// Compact GitHub-style contribution grid for the dashboard - hand-rolled
-// rather than the Plotly heatmap Analysis uses (CalendarHeatmap.tsx), since
-// this is just colored divs on a fixed 8-week window and doesn't need a
-// charting library. Analysis keeps its own full-history version.
-export function ActivityHeatmap({ sessions }: { sessions: WorkoutSession[] }) {
-  const weeks = buildWeeks(sessions);
+// Compact GitHub-style contribution grid - hand-rolled rather than a
+// charting library, since this is just colored divs on a window of days.
+// Used to be dashboard-only, fixed at 8 weeks, with Analysis keeping a
+// separate Plotly version of the same idea; now the one calendar view for
+// the merged Home page, with `days` driven by a range selector there
+// (see HomeView.tsx) instead of a hardcoded constant.
+export function ActivityHeatmap({ sessions, days }: { sessions: WorkoutSession[]; days: number }) {
+  const weeks = buildWeeks(sessions, days);
 
   let lastMonth = -1;
   const monthLabels = weeks.map((week) => {

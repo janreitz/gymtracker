@@ -1,4 +1,4 @@
-import { Exercise, WorkoutSession } from '../../types';
+import { Exercise, Uuid, WorkoutSession } from '../../types';
 import { formatTimeAgo } from '../../format';
 import { getMostRecentPr } from './metrics';
 
@@ -9,7 +9,7 @@ export function PrCallout({
 }: {
   sessions: WorkoutSession[];
   exercises: Exercise[];
-  onClick?: () => void;
+  onClick?: (exerciseId: Uuid) => void;
 }) {
   const pr = getMostRecentPr(sessions, exercises);
   if (!pr) return null;
@@ -19,7 +19,7 @@ export function PrCallout({
   return (
     <div
       className="panel pr-card"
-      onClick={onClick}
+      onClick={onClick ? () => onClick(pr.exerciseId) : undefined}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
     >

@@ -3,15 +3,14 @@ import { AppView } from './route';
 import { Uuid } from './types';
 import { useAuth } from './auth/AuthContext';
 import { AuthScreen } from './auth/AuthScreen';
-import { Dashboard } from './components/Dashboard';
+import { HomeView } from './components/HomeView';
 import { LiveView } from './components/LiveView';
 import { MoreView } from './components/MoreView';
-import { BottomTabBar } from './components/BottomTabBar';
-import { AnalysisView } from './analysis/AnalysisView';
+import { AppNav } from './components/AppNav';
 
 export function App() {
   const { user, isLoading } = useAuth();
-  const [view, setView] = React.useState<AppView>('dashboard');
+  const [view, setView] = React.useState<AppView>('home');
   const [liveSessionId, setLiveSessionId] = React.useState<Uuid | null>(null);
 
   if (isLoading) {
@@ -27,13 +26,20 @@ export function App() {
     setView('live');
   };
 
+  // Done (or any other path back to null) lands on Home, not a dangling
+  // "no session" empty state on a view nothing navigates to anymore - see
+  // route.ts.
+  const exitLive = (session_id: Uuid | null) => {
+    setLiveSessionId(session_id);
+    if (session_id === null) setView('home');
+  };
+
   return (
     <div className="app-shell">
-      <BottomTabBar view={view} setView={setView} />
+      <AppNav view={view} setView={setView} />
       <div className="app-content">
-        {view === 'dashboard' && <Dashboard onGoLive={goLive} onGoToAnalysis={() => setView('analysis')} />}
-        {view === 'live' && <LiveView session_id={liveSessionId} onSessionChange={setLiveSessionId} />}
-        {view === 'analysis' && <AnalysisView />}
+        {view === 'home' && <HomeView onGoLive={goLive} />}
+        {view === 'live' && <LiveView session_id={liveSessionId} onSessionChange={exitLive} />}
         {view === 'more' && <MoreView onGoLive={goLive} />}
       </div>
     </div>

@@ -831,6 +831,12 @@ button:focus-visible {
     box-shadow: none;
 }
 
+/* A handful of short labels (8W/6M/1Y) shouldn't stretch to fill a full
+   content-width row the way a row of longer tab labels naturally does. */
+.tab-container--compact {
+    width: fit-content;
+}
+
 .chart-container {
     background: var(--bg2);
     border-radius: 12px;
@@ -892,85 +898,68 @@ button:focus-visible {
     padding: 40px 20px;
 }
 
-/* User Menu Dropdown Styles */
-/* Bottom tab bar - the only nav now that Shell's top bar is gone (its one
-   other job, "signed in as / logout", lives in More's Account panel). */
-.bottom-tabbar {
+/* ---- mobile top bar - replaces the old fixed bottom tab bar. That was the
+   actual problem behind "rethink mobile nav": position:fixed at the bottom
+   fights the on-screen keyboard (browsers reflow/reposition fixed elements
+   around it inconsistently), stacking badly with the already-sticky live
+   session header above the content. This is plain document flow instead -
+   once you've scrolled down into an editing session it's already
+   off-screen and never competes with the keyboard for space. Only two
+   destinations now (see AppNav.tsx) so this is just a brand mark (-> home)
+   and a username+menu cluster (-> more), not a full tab row. ---- */
+.mobile-topbar {
     display: flex;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 100;
-    background: var(--bg1);
-    border-top: 1px solid var(--line);
-    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 6px));
-}
-
-body {
-    /* keep content clear of the fixed tab bar */
-    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
-}
-
-.bottom-tab-btn {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 2px;
+    justify-content: space-between;
+    padding: 10px 16px;
+    background: var(--bg1);
+    border-bottom: 1px solid var(--line);
+}
+
+.mobile-topbar-brand {
+    margin: 0;
+    padding: 0;
+    min-height: unset;
     background: none;
     border: none;
-    color: var(--ink-faint);
-    font-family: var(--font-sans);
-    font-size: 0.65rem;
-    font-weight: 700;
-    padding: 6px 2px;
+}
+
+.mobile-topbar-account {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0;
+    padding: 6px 10px;
     min-height: unset;
-    cursor: pointer;
-    position: relative;
+    background: var(--bg2);
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    color: var(--ink);
 }
 
-.bottom-tab-btn:hover {
-    background: none;
-    color: var(--ink-dim);
+.mobile-topbar-account:hover {
+    background: var(--bg3);
 }
 
-.bottom-tab-btn .tab-icon {
-    font-size: 1.15rem;
+.mobile-topbar-username {
+    font-size: 0.8rem;
+    font-weight: 600;
+    max-width: 30vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mobile-topbar .tab-icon {
+    font-size: 1rem;
     line-height: 1;
 }
 
-.bottom-tab-btn.is-active {
-    color: var(--amber);
-}
-
-.bottom-tab-btn--live {
-    animation: tab-pop-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-@keyframes tab-pop-in {
-    0% {
-        transform: scale(0.4);
-        opacity: 0;
-    }
-
-    60% {
-        transform: scale(1.1);
-        opacity: 1;
-    }
-
-    100% {
-        transform: scale(1);
-        opacity: 1;
-    }
-}
-
-/* ---- desktop shell: left sidebar instead of the bottom tab bar, per the
-   "Gymtracker Telemetry" desktop sketch. Both .bottom-tabbar and .sidebar
-   render unconditionally (see BottomTabBar.tsx) and this breakpoint just
-   toggles which is visible - same 768px line the rest of the app already
-   treats as the mobile/desktop split. ---- */
+/* ---- desktop shell: left sidebar instead of the mobile top bar, per the
+   "Gymtracker Telemetry" desktop sketch. Both .mobile-topbar and .sidebar
+   render unconditionally (see AppNav.tsx) and this breakpoint just toggles
+   which is visible - same 768px line the rest of the app already treats as
+   the mobile/desktop split. ---- */
 .app-shell {
     display: block;
 }
@@ -1064,10 +1053,6 @@ body {
     border-color: var(--line-strong);
 }
 
-.sidebar-nav-item--live {
-    animation: tab-pop-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
 .sidebar-spacer {
     flex: 1;
 }
@@ -1137,7 +1122,7 @@ body {
         padding: 32px 40px 48px;
     }
 
-    .bottom-tabbar {
+    .mobile-topbar {
         display: none;
     }
 
@@ -1267,42 +1252,6 @@ body {
     color: var(--ink-dim);
 }
 
-/* ---- stats grid ---- */
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-}
-
-@media (min-width: 640px) {
-    .stats-grid {
-        grid-template-columns: repeat(4, 1fr);
-    }
-}
-
-.stat {
-    background: var(--bg2);
-    border: 1px solid var(--line);
-    border-radius: 9px;
-    padding: 12px 14px 10px;
-}
-
-.stat--pending {
-    border-style: dashed;
-    opacity: 0.75;
-}
-
-.stat--pending .stat-value {
-    color: var(--ink-faint);
-}
-
-.stat-value small {
-    font-size: 0.6em;
-    color: var(--ink-dim);
-    font-weight: 700;
-    margin-left: 1px;
-}
-
 /* ---- PR callout ---- */
 .pr-card {
     border-color: color-mix(in srgb, var(--amber) 40%, var(--line));
@@ -1378,7 +1327,13 @@ body {
     margin-top: 7px;
 }
 
-/* ---- activity heatmap ---- */
+/* ---- activity heatmap (+ the recent-sessions list sharing its panel -
+   see HomeView.tsx) ---- */
+.activity-recent-divider {
+    border-top: 1px solid var(--line);
+    margin: 14px 0 2px;
+}
+
 .heatmap-wrap {
     display: flex;
     gap: 6px;

@@ -108,9 +108,3 @@ export function getBestSetsPerSession(sessions: WorkoutSession[], exercise_id: U
 
   return sets.sort((a, b) => a.date.getTime() - b.date.getTime());
 }
-
-export function getTotalSets(sessions: WorkoutSession[]): number {
-  return sessions.reduce((total, session) => {
-    return total + session.exercises.reduce((exerciseTotal, le) => exerciseTotal + le.sets.length, 0);
-  }, 0);
-}
