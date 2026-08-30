@@ -1163,14 +1163,25 @@ body {
     color: var(--amber);
 }
 
-.bottom-tab-live-dot {
-    position: absolute;
-    top: 2px;
-    right: 30%;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--coral);
+.bottom-tab-btn--live {
+    animation: tab-pop-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes tab-pop-in {
+    0% {
+        transform: scale(0.4);
+        opacity: 0;
+    }
+
+    60% {
+        transform: scale(1.1);
+        opacity: 1;
+    }
+
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
 }
 
 /* Mobile responsive for analysis view */
