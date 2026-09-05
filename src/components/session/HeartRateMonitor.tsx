@@ -41,6 +41,109 @@ function useMaxHeartRate(): [number, (bpm: number) => void] {
   return [maxHr, setMaxHr];
 }
 
+// A separate ceiling from maxHr above: maxHr is "my physiological max, used
+// to compute zone %", set-and-forget. This is "don't let me go over N right
+// now" - a per-session training target (classically Zone 2: easy enough to
+// hold a conversation, easy to drift past without noticing). Same
+// per-viewer/localStorage reasoning applies. Kept armable separately from
+// the bpm value so a target of 145 sticks around across sessions without
+// nagging on every strength session where it isn't relevant.
+const ALERT_BPM_STORAGE_KEY = 'gymtracker-hr-alert-bpm';
+const ALERT_ARMED_STORAGE_KEY = 'gymtracker-hr-alert-armed';
+const DEFAULT_ALERT_BPM = 150;
+// Once triggered, keep reminding at this cadence for as long as bpm stays
+// over target, rather than a single beep that's easy to miss mid-set - but
+// not so often it turns a run into a metronome.
+const ALERT_REPEAT_MS = 20_000;
+
+function readStoredAlertBpm(): number {
+  try {
+    const raw = localStorage.getItem(ALERT_BPM_STORAGE_KEY);
+    const parsed = raw ? parseInt(raw, 10) : NaN;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_ALERT_BPM;
+  } catch {
+    return DEFAULT_ALERT_BPM;
+  }
+}
+
+function readStoredAlertArmed(): boolean {
+  try {
+    return localStorage.getItem(ALERT_ARMED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function useAlertSettings(): [number, (bpm: number) => void, boolean, (armed: boolean) => void] {
+  const [alertBpm, setAlertBpmState] = React.useState(readStoredAlertBpm);
+  const [alertArmed, setAlertArmedState] = React.useState(readStoredAlertArmed);
+
+  const setAlertBpm = React.useCallback((bpm: number) => {
+    setAlertBpmState(bpm);
+    try {
+      localStorage.setItem(ALERT_BPM_STORAGE_KEY, String(bpm));
+    } catch {
+      // localStorage unavailable - keep it in memory for this load
+    }
+  }, []);
+  const setAlertArmed = React.useCallback((armed: boolean) => {
+    setAlertArmedState(armed);
+    try {
+      localStorage.setItem(ALERT_ARMED_STORAGE_KEY, armed ? '1' : '0');
+    } catch {
+      // localStorage unavailable - keep it in memory for this load
+    }
+  }, []);
+
+  return [alertBpm, setAlertBpm, alertArmed, setAlertArmed];
+}
+
+// Hand-rolled beep via Web Audio rather than shipping an audio file - two
+// short tones read as "alert" without needing an asset. Browsers refuse to
+// run an AudioContext until it's been started from a user gesture, so the
+// context is created lazily (on the armed-toggle click, itself a gesture)
+// and kept around: later beeps fired from the bpm-watching effect below are
+// not gestures themselves, but resuming an already-unlocked context works
+// fine without one.
+function useAlertSound() {
+  const ctxRef = React.useRef<AudioContext | null>(null);
+
+  const unlock = React.useCallback(() => {
+    try {
+      if (!ctxRef.current) {
+        const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!Ctor) return;
+        ctxRef.current = new Ctor();
+      }
+      if (ctxRef.current.state === 'suspended') ctxRef.current.resume();
+    } catch {
+      // Web Audio unavailable - the visual "over target" indicator still works
+    }
+  }, []);
+
+  const beep = React.useCallback(() => {
+    const ctx = ctxRef.current;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Two quick tones instead of one, so it reads as an alert rather than a
+    // stray UI click.
+    [0, 0.18].forEach((offset) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.35, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.16);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.16);
+    });
+  }, []);
+
+  return { unlock, beep };
+}
+
 // The panel below used to only show for cardio sessions, with strength
 // getting a compact single-row strip instead - but live cardio tracking
 // never actually worked (a phone in a running shorts pocket locks, and a
@@ -153,6 +256,13 @@ function ExpandedHrPanel({
 }) {
   const [maxHr, setMaxHr] = useMaxHeartRate();
   const [editingMaxHr, setEditingMaxHr] = React.useState(false);
+  const [alertBpm, setAlertBpm, alertArmed, setAlertArmed] = useAlertSettings();
+  const [editingAlertBpm, setEditingAlertBpm] = React.useState(false);
+  const { unlock: unlockAlertSound, beep: playAlertBeep } = useAlertSound();
+  // Full-viewport readout for when the phone's on the floor (deadlifts,
+  // rack pulls) rather than in hand - same bpm/zone data, just big enough
+  // to read standing over it.
+  const [maximized, setMaximized] = React.useState(false);
   // Collapsed by default once a set's actually being edited - the chart/
   // zone bar/max row are the first thing worth giving back to the keyboard,
   // and there's no reason to guess this per session when the DOM already
@@ -195,6 +305,67 @@ function ExpandedHrPanel({
 
   const pctOfMax = bpm !== null ? bpm / maxHr : null;
   const zone = pctOfMax !== null ? zoneForPct(pctOfMax) : null;
+  const overTarget = alertArmed && bpm !== null && bpm > alertBpm;
+
+  // Beeps once on the rising edge (crossing from at/under to over target),
+  // then keeps reminding every ALERT_REPEAT_MS for as long as it stays over
+  // - a single beep is easy to miss mid-set or mid-stride. Dropping back
+  // under target re-arms the edge, so the next crossing beeps immediately
+  // again rather than waiting out the repeat interval.
+  const wasOverRef = React.useRef(false);
+  const lastBeepAtRef = React.useRef(0);
+  React.useEffect(() => {
+    if (!overTarget) {
+      wasOverRef.current = false;
+      return;
+    }
+    const now = Date.now();
+    if (!wasOverRef.current || now - lastBeepAtRef.current >= ALERT_REPEAT_MS) {
+      playAlertBeep();
+      lastBeepAtRef.current = now;
+    }
+    wasOverRef.current = true;
+  }, [overTarget, bpm, playAlertBeep]);
+
+  const toggleAlertArmed = () => {
+    if (!alertArmed) unlockAlertSound();
+    setAlertArmed(!alertArmed);
+  };
+
+  if (maximized) {
+    return (
+      <div
+        className={`hr-maximized-overlay${overTarget ? ' hr-maximized-overlay--over' : ''}`}
+        style={{ '--hr-bpm': bpm ?? 60, '--hr-zone-color': zone?.color ?? 'var(--coral)' } as React.CSSProperties}
+        onClick={() => setMaximized(false)}
+      >
+        <button
+          type="button"
+          className="icon-btn hr-maximized-close"
+          title="Exit full screen"
+          onClick={(e) => {
+            e.stopPropagation();
+            setMaximized(false);
+          }}
+        >
+          ✕
+        </button>
+        <span className="hr-dot hr-maximized-dot" />
+        <div className="hr-maximized-bpm" style={{ color: overTarget ? 'var(--danger)' : (zone?.color ?? 'var(--coral)') }}>
+          {bpm !== null ? bpm : '--'}
+          <small> bpm</small>
+        </div>
+        {zone && (
+          <div className="hr-maximized-zone" style={{ color: zone.color }}>
+            Zone {zone.zone} · {zone.label}
+          </div>
+        )}
+        {alertArmed && (
+          <div className="hr-maximized-alert-note">{overTarget ? `Over ${alertBpm} bpm target` : `Target ≤ ${alertBpm} bpm`}</div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -204,7 +375,7 @@ function ExpandedHrPanel({
     >
       <div className="hr-panel-live-top">
         <span className="hr-dot" />
-        <span className="hr-value">
+        <span className="hr-value" style={overTarget ? { color: 'var(--danger)' } : undefined}>
           {bpm !== null ? bpm : '--'}
           <small> bpm</small>
         </span>
@@ -213,6 +384,9 @@ function ExpandedHrPanel({
             Zone {zone.zone} · {zone.label}
           </span>
         )}
+        <button type="button" className="icon-btn hr-maximize-btn" title="Full screen readout" onClick={() => setMaximized(true)}>
+          ⛶
+        </button>
         <button
           type="button"
           className={`icon-btn hr-pin-btn${pinned ? ' is-active' : ''}`}
@@ -266,6 +440,37 @@ function ExpandedHrPanel({
             ) : (
               <button type="button" className="hr-max-btn" onClick={() => setEditingMaxHr(true)}>
                 Max {maxHr} bpm{pctOfMax !== null ? ` · ${Math.round(pctOfMax * 100)}%` : ''}
+              </button>
+            )}
+
+            <button
+              type="button"
+              className={`icon-btn hr-alert-arm-btn${alertArmed ? ' is-active' : ''}`}
+              title={alertArmed ? 'Disarm target alert' : 'Arm target alert'}
+              onClick={toggleAlertArmed}
+            >
+              {alertArmed ? '🔔' : '🔕'}
+            </button>
+            {editingAlertBpm ? (
+              <input
+                type="number"
+                className="hr-max-input"
+                autoFocus
+                defaultValue={alertBpm}
+                onBlur={(e) => {
+                  const value = parseInt(e.target.value, 10);
+                  if (Number.isFinite(value) && value > 0) setAlertBpm(value);
+                  setEditingAlertBpm(false);
+                }}
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              />
+            ) : (
+              <button
+                type="button"
+                className={`hr-max-btn${overTarget ? ' hr-max-btn--over' : ''}`}
+                onClick={() => setEditingAlertBpm(true)}
+              >
+                Alert over {alertBpm} bpm
               </button>
             )}
           </div>

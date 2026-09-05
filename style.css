@@ -1790,6 +1790,20 @@ button:focus-visible {
     font-size: 0.9rem;
 }
 
+.hr-maximize-btn {
+    font-size: 0.9rem;
+}
+
+.hr-alert-arm-btn {
+    flex: none;
+    opacity: 0.5;
+}
+
+.hr-alert-arm-btn.is-active {
+    opacity: 1;
+    border-color: color-mix(in srgb, var(--danger) 40%, var(--line-strong));
+}
+
 /* ---- add exercise ---- */
 .add-exercise-fields {
     display: flex;
@@ -1986,6 +2000,9 @@ button:focus-visible {
 
 .hr-max-row {
     display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
 }
 
 .hr-max-btn {
@@ -2005,6 +2022,11 @@ button:focus-visible {
     color: var(--ink-dim);
 }
 
+.hr-max-btn--over {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
+}
+
 .hr-max-input {
     width: 8ch;
     padding: 4px 8px;
@@ -2013,6 +2035,80 @@ button:focus-visible {
     font-size: 0.72rem;
     font-family: var(--font-mono);
     background: var(--bg3);
+}
+
+/* ---- HR full-screen readout - for when the phone's on the floor
+   (deadlifts, rack pulls) rather than in hand. Fixed positioning escapes
+   the panel's own layout entirely rather than an actual Fullscreen API
+   call: iOS Safari doesn't support requestFullscreen() on arbitrary
+   elements (only <video>), and this needs no browser chrome hiding to be
+   readable from a few feet up anyway. ---- */
+.hr-maximized-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    background: var(--bg0);
+    transition: background-color 0.2s ease;
+}
+
+.hr-maximized-overlay--over {
+    animation: hr-maximized-pulse 1s ease-in-out infinite;
+}
+
+@keyframes hr-maximized-pulse {
+
+    0%,
+    100% {
+        background-color: var(--bg0);
+    }
+
+    50% {
+        background-color: color-mix(in srgb, var(--danger) 12%, var(--bg0));
+    }
+}
+
+.hr-maximized-close {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    width: 2.4rem;
+    height: 2.4rem;
+    font-size: 1.1rem;
+}
+
+.hr-maximized-dot {
+    width: 16px;
+    height: 16px;
+}
+
+.hr-maximized-bpm {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    font-size: 26vw;
+    line-height: 1;
+}
+
+.hr-maximized-bpm small {
+    font-size: 0.16em;
+    font-weight: 700;
+    color: var(--ink-dim);
+    margin-left: 0.4rem;
+}
+
+.hr-maximized-zone {
+    font-size: 1.1rem;
+    font-weight: 700;
+}
+
+.hr-maximized-alert-note {
+    font-size: 0.85rem;
+    color: var(--ink-dim);
 }
 
 /* ---- HR trend chart (live panel) - real time axis + range selector,
