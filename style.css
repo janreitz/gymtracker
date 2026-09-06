@@ -2050,10 +2050,19 @@ button:focus-visible {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 0.75rem;
+    gap: 1.25rem;
+    padding: 4rem 1.25rem 1.5rem;
     background: var(--bg0);
     transition: background-color 0.2s ease;
+    overflow-y: auto;
+}
+
+.hr-maximized-top {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    flex: none;
 }
 
 .hr-maximized-overlay--over {
@@ -2109,6 +2118,12 @@ button:focus-visible {
 .hr-maximized-alert-note {
     font-size: 0.85rem;
     color: var(--ink-dim);
+}
+
+.hr-maximized-chart {
+    width: 100%;
+    max-width: 480px;
+    flex: none;
 }
 
 /* ---- HR trend chart (live panel) - real time axis + range selector,

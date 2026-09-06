@@ -124,6 +124,11 @@ function useAlertSound() {
   const beep = React.useCallback(() => {
     const ctx = ctxRef.current;
     if (!ctx) return;
+    // WebKit auto-suspends an idle AudioContext after a few seconds of
+    // silence, which is exactly the gap between alerts here - resuming
+    // programmatically (not from a gesture) is fine once it's been
+    // unlocked by a gesture at least once, which `unlock` above handles.
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     const now = ctx.currentTime;
     // Two quick tones instead of one, so it reads as an alert rather than a
     // stray UI click.
@@ -303,6 +308,21 @@ function ExpandedHrPanel({
     setCollapsed((prev) => !prev);
   };
 
+  // The armed toggle's own click is a gesture, but "armed" is persisted -
+  // reopening the app with it already on means that click never happens
+  // again, so the AudioContext would never get created and every later
+  // beep() would silently no-op forever. Unlocking on the first tap
+  // anywhere (connect, pin, chart range button, whatever comes first)
+  // covers that case without needing the user to re-toggle anything.
+  React.useEffect(() => {
+    const onFirstPointerDown = () => {
+      unlockAlertSound();
+      document.removeEventListener('pointerdown', onFirstPointerDown);
+    };
+    document.addEventListener('pointerdown', onFirstPointerDown);
+    return () => document.removeEventListener('pointerdown', onFirstPointerDown);
+  }, [unlockAlertSound]);
+
   const pctOfMax = bpm !== null ? bpm / maxHr : null;
   const zone = pctOfMax !== null ? zoneForPct(pctOfMax) : null;
   const overTarget = alertArmed && bpm !== null && bpm > alertBpm;
@@ -337,7 +357,12 @@ function ExpandedHrPanel({
       <div
         className={`hr-maximized-overlay${overTarget ? ' hr-maximized-overlay--over' : ''}`}
         style={{ '--hr-bpm': bpm ?? 60, '--hr-zone-color': zone?.color ?? 'var(--coral)' } as React.CSSProperties}
-        onClick={() => setMaximized(false)}
+        // Only a tap on empty background closes it - the chart below has
+        // its own range buttons, which need their clicks to reach them
+        // rather than bubbling up and dismissing the overlay.
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setMaximized(false);
+        }}
       >
         <button
           type="button"
@@ -350,19 +375,26 @@ function ExpandedHrPanel({
         >
           ✕
         </button>
-        <span className="hr-dot hr-maximized-dot" />
-        <div className="hr-maximized-bpm" style={{ color: overTarget ? 'var(--danger)' : (zone?.color ?? 'var(--coral)') }}>
-          {bpm !== null ? bpm : '--'}
-          <small> bpm</small>
-        </div>
-        {zone && (
-          <div className="hr-maximized-zone" style={{ color: zone.color }}>
-            Zone {zone.zone} · {zone.label}
+
+        <div className="hr-maximized-top">
+          <span className="hr-dot hr-maximized-dot" />
+          <div className="hr-maximized-bpm" style={{ color: overTarget ? 'var(--danger)' : (zone?.color ?? 'var(--coral)') }}>
+            {bpm !== null ? bpm : '--'}
+            <small> bpm</small>
           </div>
-        )}
-        {alertArmed && (
-          <div className="hr-maximized-alert-note">{overTarget ? `Over ${alertBpm} bpm target` : `Target ≤ ${alertBpm} bpm`}</div>
-        )}
+          {zone && (
+            <div className="hr-maximized-zone" style={{ color: zone.color }}>
+              Zone {zone.zone} · {zone.label}
+            </div>
+          )}
+          {alertArmed && (
+            <div className="hr-maximized-alert-note">{overTarget ? `Over ${alertBpm} bpm target` : `Target ≤ ${alertBpm} bpm`}</div>
+          )}
+        </div>
+
+        <div className="hr-maximized-chart">
+          <HrChart session={session} />
+        </div>
       </div>
     );
   }
