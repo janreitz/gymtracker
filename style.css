@@ -114,7 +114,13 @@ textarea {
 input[type="text"] {
     padding: 0.5rem;
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    /* 1rem (16px), not smaller: below that, iOS Safari zooms the whole
+       page in on focus rather than just showing the keyboard. This
+       selector's specificity (element + attribute) also beats any single
+       class trying to override it here, so this is the one place that
+       actually needs to be >=16px - a smaller value on some more specific
+       class elsewhere silently loses to whatever's set here. */
+    font-size: 1rem;
     border-radius: 0.25rem;
     transition: all 0.2s ease;
 }
@@ -258,7 +264,8 @@ input[type="text"]:read-only {
     border-radius: 8px;
     background: var(--bg3);
     font-family: inherit;
-    font-size: 0.875rem;
+    font-size: 1rem;
+    /* >=16px - see input[type="text"]'s comment on the iOS zoom-on-focus quirk */
     line-height: 1.5;
     resize: none;
     /* Disable manual resize since we have auto-resize */
@@ -2032,7 +2039,8 @@ button:focus-visible {
     padding: 4px 8px;
     border: 1px solid var(--line-strong);
     border-radius: 6px;
-    font-size: 0.72rem;
+    /* >=16px - see input[type="text"]'s comment on the iOS zoom-on-focus quirk */
+    font-size: 1rem;
     font-family: var(--font-mono);
     background: var(--bg3);
 }
