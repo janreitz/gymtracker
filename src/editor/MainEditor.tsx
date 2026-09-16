@@ -12,6 +12,7 @@ import {
   useUpdateSessionTemplate,
 } from '../api/hooks';
 import { EditorModeProvider } from './EditorModeContext';
+import { PendingSetsProvider, usePendingSetsState } from './PendingSetsContext';
 import { ExerciseEditor } from './ExerciseEditor';
 import { ExerciseNameInput } from '../components/exercise-library/ExerciseNameInput';
 import { getOrCreateExerciseId } from '../components/exercise-library/exerciseHelpers';
@@ -30,6 +31,7 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
   const updateTemplate = useUpdateSessionTemplate();
   const deleteSession = useDeleteSession();
   const exerciseNameRef = React.useRef<HTMLInputElement>(null);
+  const pendingSets = usePendingSetsState();
 
   const doc = kind === 'session' ? sessionQuery.data : templateQuery.data;
   if (!doc || !exercises) return null;
@@ -53,9 +55,16 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
 
     const priorSets = findMostRecentSets(allSessions ?? [], exercise_id, id);
     if (priorSets.length > 0) {
+      // Sequential, not Promise.all: each insert picks its position as
+      // MAX(position)+1 over existing rows (see backend create_logged_set),
+      // so concurrent inserts for the same exercise could race and land on
+      // the same position.
+      const createdIds: Uuid[] = [];
       for (const input of priorSets) {
-        await addSet.mutateAsync({ logged_exercise_id: loggedExercise.id, input });
+        const created = await addSet.mutateAsync({ logged_exercise_id: loggedExercise.id, input });
+        createdIds.push(created.id);
       }
+      pendingSets.markPending(createdIds);
     } else {
       await addSet.mutateAsync({ logged_exercise_id: loggedExercise.id, input: {} });
     }
@@ -70,6 +79,7 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
 
   return (
     <EditorModeProvider value={kind}>
+    <PendingSetsProvider value={pendingSets}>
       <div className="live-editor column-layout">
         {template && (
           <input
@@ -140,6 +150,7 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
           </>
         )}
       </div>
+    </PendingSetsProvider>
     </EditorModeProvider>
   );
 }
