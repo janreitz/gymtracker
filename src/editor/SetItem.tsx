@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { CollaboratorResource, ExerciseSet, SessionKind, WorkoutSession } from '../types';
+import { CollaboratorResource, ExerciseSet, WorkoutSession } from '../types';
 import { useDeleteSet } from '../api/hooks';
 import { useEditorMode } from './EditorModeContext';
 import { usePendingSets } from './PendingSetsContext';
@@ -12,12 +12,10 @@ export function SetItem({
   parent,
   session,
   set,
-  sessionKind,
 }: {
   parent: CollaboratorResource;
   session: WorkoutSession | null;
   set: ExerciseSet;
-  sessionKind: SessionKind;
 }) {
   const editorMode = useEditorMode();
   const { user } = useAuth();
@@ -38,7 +36,6 @@ export function SetItem({
         parent={parent}
         session={session}
         set={set}
-        sessionKind={sessionKind}
         onDone={() => {
           setIsEditing(false);
           markConfirmed(set.id);

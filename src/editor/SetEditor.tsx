@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { CollaboratorResource, ExerciseSet, SessionKind, WorkoutSession } from '../types';
+import { CollaboratorResource, ExerciseSet, WorkoutSession } from '../types';
 import { useAuth } from '../auth/AuthContext';
 import { useDeleteSet, useUpdateSet } from '../api/hooks';
 import { useEditorMode } from './EditorModeContext';
@@ -17,13 +17,11 @@ export function SetEditor({
   parent,
   session,
   set,
-  sessionKind,
   onDone,
 }: {
   parent: CollaboratorResource;
   session: WorkoutSession | null;
   set: ExerciseSet;
-  sessionKind: SessionKind;
   onDone?: () => void;
 }) {
   const editorMode = useEditorMode();
@@ -45,15 +43,13 @@ export function SetEditor({
   const [notes, setNotes] = React.useState(set.notes || '');
   const [performed_by, setPerformedBy] = React.useState(set.performed_by || user?.id || '');
 
-  const isCardio = sessionKind === 'cardio';
-
   const handleSave = () => {
-    const weight_kg = !isCardio && weight ? convertWeightToKg(weight, weightUnit) : undefined;
+    const weight_kg = weight ? convertWeightToKg(weight, weightUnit) : undefined;
     const duration_seconds = duration ? convertDurationToSeconds(duration, durationUnit) : undefined;
-    const distance_meters = isCardio && distance ? convertDistanceToMeters(distance, distanceUnit) : undefined;
+    const distance_meters = distance ? convertDistanceToMeters(distance, distanceUnit) : undefined;
 
     if (!weight_kg && !reps && !duration_seconds && !distance_meters) {
-      alert(isCardio ? 'Enter at least duration or distance!' : 'Enter at least weight, reps, or duration!');
+      alert('Enter at least weight, reps, time, or distance!');
       return;
     }
 
@@ -66,7 +62,7 @@ export function SetEditor({
           : {}),
         weight_kg,
         weight_display_unit: weight_kg ? weightUnit : undefined,
-        reps: !isCardio && reps ? reps : undefined,
+        reps: reps || undefined,
         duration_seconds,
         duration_display_unit: duration_seconds ? durationUnit : undefined,
         distance_meters,
@@ -83,77 +79,57 @@ export function SetEditor({
   return (
     <div className="set-edit">
       <div className="set-input-row">
-        {isCardio ? (
-          <>
-            <InputGroup label="Time">
-              <input
-                type="number"
-                className="set-input-field set-input-field--duration"
-                value={duration}
-                onChange={(e) => setDuration(parseFloat(e.target.value) || 0)}
-              />
-              <select className="set-input-select" value={durationUnit} onChange={(e) => setDurationUnit(e.target.value)}>
-                <option value="s">s</option>
-                <option value="m">m</option>
-                <option value="h">h</option>
-              </select>
-            </InputGroup>
+        <InputGroup label="Weight">
+          <input
+            type="number"
+            step="0.5"
+            className="set-input-field set-input-field--weight"
+            value={weight}
+            onChange={(e) => setWeight(parseFloat(e.target.value) || 0)}
+          />
+          <select className="set-input-select" value={weightUnit} onChange={(e) => setWeightUnit(e.target.value)}>
+            <option value="kg">kg</option>
+            <option value="lb">lb</option>
+          </select>
+        </InputGroup>
 
-            <InputGroup label="Distance">
-              <input
-                type="number"
-                step="0.01"
-                className="set-input-field set-input-field--distance"
-                value={distance}
-                onChange={(e) => setDistance(parseFloat(e.target.value) || 0)}
-              />
-              <select className="set-input-select" value={distanceUnit} onChange={(e) => setDistanceUnit(e.target.value)}>
-                <option value="m">m</option>
-                <option value="km">km</option>
-                <option value="mi">mi</option>
-              </select>
-            </InputGroup>
-          </>
-        ) : (
-          <>
-            <InputGroup label="Weight">
-              <input
-                type="number"
-                step="0.5"
-                className="set-input-field set-input-field--weight"
-                value={weight}
-                onChange={(e) => setWeight(parseFloat(e.target.value) || 0)}
-              />
-              <select className="set-input-select" value={weightUnit} onChange={(e) => setWeightUnit(e.target.value)}>
-                <option value="kg">kg</option>
-                <option value="lb">lb</option>
-              </select>
-            </InputGroup>
+        <InputGroup label="Reps">
+          <input
+            type="number"
+            className="set-input-field set-input-field--reps"
+            value={reps}
+            onChange={(e) => setReps(parseInt(e.target.value) || 0)}
+          />
+        </InputGroup>
 
-            <InputGroup label="Reps">
-              <input
-                type="number"
-                className="set-input-field set-input-field--reps"
-                value={reps}
-                onChange={(e) => setReps(parseInt(e.target.value) || 0)}
-              />
-            </InputGroup>
+        <InputGroup label="Time">
+          <input
+            type="number"
+            className="set-input-field set-input-field--duration"
+            value={duration}
+            onChange={(e) => setDuration(parseFloat(e.target.value) || 0)}
+          />
+          <select className="set-input-select" value={durationUnit} onChange={(e) => setDurationUnit(e.target.value)}>
+            <option value="s">s</option>
+            <option value="m">m</option>
+            <option value="h">h</option>
+          </select>
+        </InputGroup>
 
-            <InputGroup label="Time">
-              <input
-                type="number"
-                className="set-input-field set-input-field--duration"
-                value={duration}
-                onChange={(e) => setDuration(parseFloat(e.target.value) || 0)}
-              />
-              <select className="set-input-select" value={durationUnit} onChange={(e) => setDurationUnit(e.target.value)}>
-                <option value="s">s</option>
-                <option value="m">m</option>
-                <option value="h">h</option>
-              </select>
-            </InputGroup>
-          </>
-        )}
+        <InputGroup label="Distance">
+          <input
+            type="number"
+            step="0.01"
+            className="set-input-field set-input-field--distance"
+            value={distance}
+            onChange={(e) => setDistance(parseFloat(e.target.value) || 0)}
+          />
+          <select className="set-input-select" value={distanceUnit} onChange={(e) => setDistanceUnit(e.target.value)}>
+            <option value="m">m</option>
+            <option value="km">km</option>
+            <option value="mi">mi</option>
+          </select>
+        </InputGroup>
       </div>
 
       <div className="set-input-row">

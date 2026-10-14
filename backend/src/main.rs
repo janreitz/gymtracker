@@ -999,12 +999,46 @@ async fn patch_session(
 ) -> Result<Json<SessionResponse>, (StatusCode, String)> {
     require_session_access(&pool, id, user.id, AccessLevel::Editor).await?;
 
+    let mut tx = pool.begin().await.map_err(|e| {
+        println!("DB error starting transaction on PATCH /sessions/:id: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+    })?;
+
+    // A retroactive backdate (moving started_at) shifts completed_at and
+    // every logged set under this session by the same delta, rather than
+    // overwriting them to one timestamp - sets made minutes apart during a
+    // live session keep that same relative spacing once the whole session
+    // is moved to an earlier date. An explicit completed_at in the body
+    // still wins outright.
+    let existing = sqlx::query!(
+        "SELECT started_at, completed_at FROM workout_sessions WHERE id = $1",
+        id
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| {
+        println!("DB error reading session on PATCH /sessions/:id: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+    })?
+    .ok_or((StatusCode::NOT_FOUND, "session not found".to_string()))?;
+
+    let delta = body
+        .started_at
+        .map(|new_started_at| new_started_at - existing.started_at);
+    let new_completed_at = match body.completed_at {
+        Some(c) => Some(c),
+        None => match delta {
+            Some(d) => existing.completed_at.map(|c| c + d),
+            None => existing.completed_at,
+        },
+    };
+
     let session = sqlx::query_as!(
         SessionResponse,
         "UPDATE workout_sessions
          SET kind = COALESCE($3, kind),
              started_at = COALESCE($4, started_at),
-             completed_at = COALESCE($5, completed_at),
+             completed_at = $5,
              last_edited_at = now(),
              last_edited_by = $2
          WHERE id = $1
@@ -1014,9 +1048,9 @@ async fn patch_session(
         user.id,
         body.kind,
         body.started_at,
-        body.completed_at,
+        new_completed_at,
     )
-    .fetch_optional(&pool)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| match &e {
         sqlx::Error::Database(db_err) if db_err.kind() == ErrorKind::CheckViolation => (
@@ -1027,21 +1061,50 @@ async fn patch_session(
             println!("DB error on PATCH /sessions/:id: {}", e);
             (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
         }
-    })?
-    .ok_or((StatusCode::NOT_FOUND, "session not found".to_string()))?;
+    })?;
+
+    if let Some(d) = delta {
+        // sqlx's query! macro binds INTERVAL params as PgInterval, not
+        // time::Duration (the latter only has a manual Encode impl for
+        // ad-hoc .bind() calls, not the macro's compile-time type checking).
+        let interval = sqlx::postgres::types::PgInterval::try_from(d).map_err(|e| {
+            println!("Error converting delta to PgInterval on PATCH /sessions/:id: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+        })?;
+        sqlx::query!(
+            "UPDATE logged_sets
+             SET logged_at = logged_at + $2
+             FROM logged_exercises
+             WHERE logged_sets.logged_exercise_id = logged_exercises.id
+               AND logged_exercises.session_id = $1",
+            id,
+            interval,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| {
+            println!("DB error shifting logged_sets on PATCH /sessions/:id: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+        })?;
+    }
 
     if session.kind == "cardio" {
         sqlx::query!(
             "INSERT INTO cardio_sessions (session_id) VALUES ($1) ON CONFLICT (session_id) DO NOTHING",
             session.id
         )
-        .execute(&pool)
+        .execute(&mut *tx)
         .await
         .map_err(|e| {
             println!("DB error ensuring cardio_sessions row on PATCH /sessions/:id: {}", e);
             (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
         })?;
     }
+
+    tx.commit().await.map_err(|e| {
+        println!("DB error committing PATCH /sessions/:id: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+    })?;
 
     Ok(Json(session))
 }

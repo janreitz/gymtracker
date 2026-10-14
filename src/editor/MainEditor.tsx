@@ -13,6 +13,7 @@ import {
 } from '../api/hooks';
 import { EditorModeProvider } from './EditorModeContext';
 import { PendingSetsProvider, usePendingSetsState } from './PendingSetsContext';
+import { BackdateSessionControl } from './BackdateSessionControl';
 import { ExerciseEditor } from './ExerciseEditor';
 import { ExerciseNameInput } from '../components/exercise-library/ExerciseNameInput';
 import { getOrCreateExerciseId } from '../components/exercise-library/exerciseHelpers';
@@ -38,7 +39,6 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
 
   const session: WorkoutSession | null = kind === 'session' ? (doc as WorkoutSession) : null;
   const template: SessionTemplate | null = kind === 'template' ? (doc as SessionTemplate) : null;
-  const sessionKind = doc.kind;
 
   const handleAddExercise = async () => {
     const name = exerciseNameRef.current?.value.trim();
@@ -92,6 +92,12 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
           />
         )}
 
+        {session && (
+          <div className="session-meta-row">
+            <BackdateSessionControl session_id={session.id} started_at={session.started_at} />
+          </div>
+        )}
+
         {/* Only for a completed session that actually has HR data - an
             in-progress one gets the live version in ActiveSessionHeader's
             panel instead (see LiveView.tsx), and avg/max stay unset for a
@@ -115,7 +121,7 @@ export function MainEditor({ kind, id, onDone }: { kind: 'session' | 'template';
 
         <div id="template-exercises-builder" className="live-exercise-list">
           {doc.exercises.map((le) => (
-            <ExerciseEditor key={le.id} parent={parent} loggedExercise={le} session={session} sessionKind={sessionKind} />
+            <ExerciseEditor key={le.id} parent={parent} loggedExercise={le} session={session} />
           ))}
         </div>
 

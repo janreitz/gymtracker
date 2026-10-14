@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE workout_sessions\n         SET kind = COALESCE($3, kind),\n             started_at = COALESCE($4, started_at),\n             completed_at = COALESCE($5, completed_at),\n             last_edited_at = now(),\n             last_edited_by = $2\n         WHERE id = $1\n         RETURNING id, template_id, kind, started_at, completed_at,\n                   avg_heart_rate_bpm, max_heart_rate_bpm",
+  "query": "UPDATE workout_sessions\n         SET kind = COALESCE($3, kind),\n             started_at = COALESCE($4, started_at),\n             completed_at = $5,\n             last_edited_at = now(),\n             last_edited_by = $2\n         WHERE id = $1\n         RETURNING id, template_id, kind, started_at, completed_at,\n                   avg_heart_rate_bpm, max_heart_rate_bpm",
   "describe": {
     "columns": [
       {
@@ -100,5 +100,5 @@
       true
     ]
   },
-  "hash": "830f199fef97366b494b18afc0c95e258fa7f9753a199e3a379c143ea1115f27"
+  "hash": "5f5fb390eac8abff6114697ec6ad924a8e4bca3198602523b7db69804644bc07"
 }

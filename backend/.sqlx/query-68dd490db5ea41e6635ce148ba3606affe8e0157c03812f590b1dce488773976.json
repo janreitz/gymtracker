@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE logged_sets\n             SET logged_at = logged_at + $2\n             FROM logged_exercises\n             WHERE logged_sets.logged_exercise_id = logged_exercises.id\n               AND logged_exercises.session_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Interval"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "68dd490db5ea41e6635ce148ba3606affe8e0157c03812f590b1dce488773976"
+}
