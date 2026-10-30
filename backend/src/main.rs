@@ -1266,25 +1266,38 @@ async fn complete_session(
 ) -> Result<Json<SessionResponse>, (StatusCode, String)> {
     require_session_access(&pool, id, user.id, AccessLevel::Editor).await?;
 
+    // completed_at lands on the last set actually logged, not on whenever
+    // this request happens to arrive - pressing "Done" an hour (or a day)
+    // after actually finishing in the gym shouldn't inflate the session's
+    // duration, and this is what the heatmap's time-weighted day coloring
+    // (classifyDayActivity) ultimately depends on. Falls back to now() for
+    // a session with no sets logged at all.
+    //
     // Heart rate rollup is unconditional on kind now - whichever session
     // actually has heart_rate_samples gets an avg/max, strength included
     // (the only kind that ever collects them live - see the migration
-    // note). The subquery always returns exactly one row (a bare aggregate
-    // with no GROUP BY does, even over zero matching samples), so the FROM
-    // join here always finds a row to update from - a session with no HR
-    // data just gets NULL avg/max, not a skipped update.
+    // note). Both subqueries are bare aggregates with no GROUP BY, so each
+    // always returns exactly one row even over zero matches - a session
+    // with no HR data or no sets just gets NULL avg/max / falls back to
+    // now(), not a skipped update.
     let session = sqlx::query_as!(
         SessionResponse,
         "UPDATE workout_sessions
-         SET completed_at = now(),
+         SET completed_at = COALESCE(last_set.last_logged_at, now()),
              last_edited_at = now(),
              last_edited_by = $2,
-             avg_heart_rate_bpm = sub.avg_bpm,
-             max_heart_rate_bpm = sub.max_bpm
+             avg_heart_rate_bpm = hr.avg_bpm,
+             max_heart_rate_bpm = hr.max_bpm
          FROM (
             SELECT ROUND(AVG(bpm))::int4 AS avg_bpm, MAX(bpm) AS max_bpm
             FROM heart_rate_samples WHERE session_id = $1
-         ) sub
+         ) hr,
+         (
+            SELECT MAX(ls.logged_at) AS last_logged_at
+            FROM logged_sets ls
+            JOIN logged_exercises le ON le.id = ls.logged_exercise_id
+            WHERE le.session_id = $1
+         ) last_set
          WHERE workout_sessions.id = $1
          RETURNING id, template_id, kind, started_at, completed_at,
                    avg_heart_rate_bpm, max_heart_rate_bpm",

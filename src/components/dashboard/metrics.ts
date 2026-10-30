@@ -28,10 +28,33 @@ function sessionSeconds(session: WorkoutSession): number {
   return (new Date(session.completed_at).getTime() - new Date(session.started_at).getTime()) / 1000;
 }
 
+// Every classified exercise logged across these sessions, excluding
+// still-'mixed' ones (they carry no signal either way).
+function usedKinds(sessions: WorkoutSession[], exercises: Exercise[]): Set<'strength' | 'cardio'> {
+  const kinds = new Set<'strength' | 'cardio'>();
+  for (const session of sessions) {
+    for (const le of session.exercises) {
+      const kind = exercises.find((e) => e.id === le.exercise_id)?.kind;
+      if (kind === 'strength' || kind === 'cardio') kinds.add(kind);
+    }
+  }
+  return kinds;
+}
+
 // One or more sessions sharing a calendar day are classified together -
 // see ActivityHeatmap.tsx, which already groups by date for the count/
 // level it was already showing.
 export function classifyDayActivity(sessions: WorkoutSession[], exercises: Exercise[]): DayActivityKind {
+  // A day with only one kind of exercise logged is unambiguous regardless
+  // of the time split - this also sidesteps a real data issue: backdating
+  // an in-progress session only moves started_at (completed_at is still
+  // unset, so there's nothing yet to shift - see patch_session), so a
+  // session later completed well after the fact gets an artificially huge
+  // completed_at - started_at gap that would otherwise swamp the ratio
+  // below and call an all-cardio day "strength".
+  const kinds = usedKinds(sessions, exercises);
+  if (kinds.size === 1) return [...kinds][0];
+
   let cardio = 0;
   let total = 0;
   for (const session of sessions) {
