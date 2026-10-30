@@ -43,6 +43,7 @@ import {
   Uuid,
   User,
   Exercise,
+  ExerciseKind,
   WorkoutSession,
   SessionTemplate,
   SessionKind,
@@ -116,6 +117,7 @@ interface ExerciseRow {
   aliases: string[];
   notes: string | null;
   tags: string[];
+  kind: string;
   created_at: string;
   last_edited_at: string;
 }
@@ -196,6 +198,7 @@ function mapExercise(row: ExerciseRow, user_id: Uuid): Exercise {
     aliases: row.aliases,
     notes: row.notes ?? '',
     tags: row.tags,
+    kind: row.kind as ExerciseKind,
     created_at: row.created_at,
     created_by: user_id,
     last_edited_at: row.last_edited_at,

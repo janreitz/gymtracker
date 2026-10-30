@@ -500,6 +500,7 @@ struct ExerciseResponse {
     aliases: Vec<String>,
     notes: Option<String>,
     tags: Vec<String>,
+    kind: String,
     #[serde(with = "time::serde::rfc3339")]
     created_at: time::OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -512,7 +513,7 @@ async fn list_exercises(
 ) -> Result<Json<Vec<ExerciseResponse>>, (StatusCode, String)> {
     let exercises = sqlx::query_as!(
         ExerciseResponse,
-        "SELECT id, name, aliases, notes, tags, created_at, last_edited_at
+        "SELECT id, name, aliases, notes, tags, kind, created_at, last_edited_at
          FROM exercises WHERE owner_id = $1 ORDER BY name",
         user.id
     )
@@ -545,7 +546,7 @@ async fn create_exercise(
         ExerciseResponse,
         "INSERT INTO exercises (owner_id, name, aliases, notes, tags, created_by, last_edited_by)
          VALUES ($1, $2, $3, $4, $5, $1, $1)
-         RETURNING id, name, aliases, notes, tags, created_at, last_edited_at",
+         RETURNING id, name, aliases, notes, tags, kind, created_at, last_edited_at",
         user.id,
         body.name,
         &body.aliases,
@@ -569,7 +570,7 @@ async fn get_exercise(
 ) -> Result<Json<ExerciseResponse>, (StatusCode, String)> {
     let exercise = sqlx::query_as!(
         ExerciseResponse,
-        "SELECT id, name, aliases, notes, tags, created_at, last_edited_at
+        "SELECT id, name, aliases, notes, tags, kind, created_at, last_edited_at
          FROM exercises WHERE id = $1 AND owner_id = $2",
         id,
         user.id
@@ -591,6 +592,8 @@ struct PatchExerciseRequest {
     aliases: Option<Vec<String>>,
     notes: Option<String>,
     tags: Option<Vec<String>>,
+    // 'strength', 'cardio', or 'mixed' - see the exercises.kind migration.
+    kind: Option<String>,
 }
 
 async fn patch_exercise(
@@ -606,22 +609,30 @@ async fn patch_exercise(
              aliases = COALESCE($4, aliases),
              notes = COALESCE($5, notes),
              tags = COALESCE($6, tags),
+             kind = COALESCE($7, kind),
              last_edited_at = now(),
              last_edited_by = $2
          WHERE id = $1 AND owner_id = $2
-         RETURNING id, name, aliases, notes, tags, created_at, last_edited_at",
+         RETURNING id, name, aliases, notes, tags, kind, created_at, last_edited_at",
         id,
         user.id,
         body.name,
         body.aliases.as_deref(),
         body.notes,
         body.tags.as_deref(),
+        body.kind,
     )
     .fetch_optional(&pool)
     .await
-    .map_err(|e| {
-        println!("DB error on PATCH /exercises/:id: {}", e);
-        (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+    .map_err(|e| match &e {
+        sqlx::Error::Database(db_err) if db_err.kind() == ErrorKind::CheckViolation => (
+            StatusCode::BAD_REQUEST,
+            "kind must be 'strength', 'cardio', or 'mixed'".to_string(),
+        ),
+        _ => {
+            println!("DB error on PATCH /exercises/:id: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+        }
     })?
     .ok_or((StatusCode::NOT_FOUND, "exercise not found".to_string()))?;
 

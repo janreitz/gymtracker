@@ -1,7 +1,7 @@
 import * as React from 'react';
-import { CollaboratorResource, ExerciseSet, WorkoutSession } from '../types';
+import { CollaboratorResource, ExerciseKind, ExerciseSet, Uuid, WorkoutSession } from '../types';
 import { useAuth } from '../auth/AuthContext';
-import { useDeleteSet, useSessions, useUpdateSet } from '../api/hooks';
+import { useDeleteSet, useExercises, useSessions, useUpdateExercise, useUpdateSet } from '../api/hooks';
 import { useEditorMode } from './EditorModeContext';
 import { InputGroup } from './InputGroup';
 import { calculate1RM, getExerciseData } from '../analysis/metrics';
@@ -18,11 +18,13 @@ export function SetEditor({
   parent,
   session,
   set,
+  exercise_id,
   onDone,
 }: {
   parent: CollaboratorResource;
   session: WorkoutSession | null;
   set: ExerciseSet;
+  exercise_id: Uuid;
   onDone?: (justHitPr?: boolean) => void;
 }) {
   const editorMode = useEditorMode();
@@ -30,6 +32,14 @@ export function SetEditor({
   const updateSet = useUpdateSet(parent);
   const deleteSet = useDeleteSet(parent);
   const { data: allSessions } = useSessions();
+  const { data: exercises } = useExercises();
+  const updateExercise = useUpdateExercise();
+
+  // Which fields are relevant for this exercise (see ExerciseKind) - a
+  // still-'mixed' one shows everything.
+  const exercise = exercises?.find((e) => e.id === exercise_id);
+  const showWeightReps = exercise?.kind !== 'cardio';
+  const showDistance = exercise?.kind !== 'strength';
 
   const [weight, setWeight] = React.useState(set.weight_kg ? convertKgToDisplayUnit(set.weight_kg, set.weight_display_unit || 'kg') : 0);
   const [weightUnit, setWeightUnit] = React.useState(set.weight_display_unit || 'kg');
@@ -51,8 +61,25 @@ export function SetEditor({
     const distance_meters = distance ? convertDistanceToMeters(distance, distanceUnit) : undefined;
 
     if (!weight_kg && !reps && !duration_seconds && !distance_meters) {
-      alert('Enter at least weight, reps, time, or distance!');
+      const fieldNames = showWeightReps && showDistance
+        ? 'weight, reps, time, or distance'
+        : showWeightReps
+        ? 'weight, reps, or time'
+        : 'time or distance';
+      alert(`Enter at least ${fieldNames}!`);
       return;
+    }
+
+    // First real set for a still-'mixed' exercise - infer which bucket it
+    // belongs to so future sets show a focused form (see ExerciseKind).
+    // Ambiguous (time only, no weight/reps/distance) is left 'mixed'
+    // rather than guessed; wrong guesses are fixed in the exercise
+    // library, not re-inferred here.
+    if (exercise && exercise.kind === 'mixed') {
+      let inferredKind: ExerciseKind | undefined;
+      if (weight_kg || reps) inferredKind = 'strength';
+      else if (distance_meters) inferredKind = 'cardio';
+      if (inferredKind) updateExercise.mutate({ id: exercise.id, patch: { kind: inferredKind } });
     }
 
     // A new all-time e1RM for this exercise, checked against every other
@@ -107,28 +134,32 @@ export function SetEditor({
   return (
     <div className="set-edit">
       <div className="set-input-row">
-        <InputGroup label="Weight">
-          <input
-            type="number"
-            step="0.5"
-            className="set-input-field set-input-field--weight"
-            value={weight}
-            onChange={(e) => setWeight(parseFloat(e.target.value) || 0)}
-          />
-          <select className="set-input-select" value={weightUnit} onChange={(e) => setWeightUnit(e.target.value)}>
-            <option value="kg">kg</option>
-            <option value="lb">lb</option>
-          </select>
-        </InputGroup>
+        {showWeightReps && (
+          <>
+            <InputGroup label="Weight">
+              <input
+                type="number"
+                step="0.5"
+                className="set-input-field set-input-field--weight"
+                value={weight}
+                onChange={(e) => setWeight(parseFloat(e.target.value) || 0)}
+              />
+              <select className="set-input-select" value={weightUnit} onChange={(e) => setWeightUnit(e.target.value)}>
+                <option value="kg">kg</option>
+                <option value="lb">lb</option>
+              </select>
+            </InputGroup>
 
-        <InputGroup label="Reps">
-          <input
-            type="number"
-            className="set-input-field set-input-field--reps"
-            value={reps}
-            onChange={(e) => setReps(parseInt(e.target.value) || 0)}
-          />
-        </InputGroup>
+            <InputGroup label="Reps">
+              <input
+                type="number"
+                className="set-input-field set-input-field--reps"
+                value={reps}
+                onChange={(e) => setReps(parseInt(e.target.value) || 0)}
+              />
+            </InputGroup>
+          </>
+        )}
 
         <InputGroup label="Time">
           <input
@@ -144,20 +175,22 @@ export function SetEditor({
           </select>
         </InputGroup>
 
-        <InputGroup label="Distance">
-          <input
-            type="number"
-            step="0.01"
-            className="set-input-field set-input-field--distance"
-            value={distance}
-            onChange={(e) => setDistance(parseFloat(e.target.value) || 0)}
-          />
-          <select className="set-input-select" value={distanceUnit} onChange={(e) => setDistanceUnit(e.target.value)}>
-            <option value="m">m</option>
-            <option value="km">km</option>
-            <option value="mi">mi</option>
-          </select>
-        </InputGroup>
+        {showDistance && (
+          <InputGroup label="Distance">
+            <input
+              type="number"
+              step="0.01"
+              className="set-input-field set-input-field--distance"
+              value={distance}
+              onChange={(e) => setDistance(parseFloat(e.target.value) || 0)}
+            />
+            <select className="set-input-select" value={distanceUnit} onChange={(e) => setDistanceUnit(e.target.value)}>
+              <option value="m">m</option>
+              <option value="km">km</option>
+              <option value="mi">mi</option>
+            </select>
+          </InputGroup>
+        )}
       </div>
 
       <div className="set-input-row">

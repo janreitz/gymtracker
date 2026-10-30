@@ -2,6 +2,10 @@
 name = "backend"
 version = "0.1.0"
 edition = "2024"
+# Plain `cargo run` is ambiguous once src/bin/hash_password.rs exists
+# alongside this crate's main.rs - the server is the one that should stay
+# the default.
+default-run = "backend"
 
 [dependencies]
 argon2 = "0.5.3"

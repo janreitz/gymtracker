@@ -38,7 +38,7 @@ export function ExerciseEditor({
 
       <div className="live-set-list">
         {loggedExercise.sets.map((set) => (
-          <SetItem key={set.id} parent={parent} session={session} set={set} />
+          <SetItem key={set.id} parent={parent} session={session} set={set} exercise_id={loggedExercise.exercise_id} />
         ))}
       </div>
 

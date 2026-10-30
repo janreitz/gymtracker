@@ -9,6 +9,7 @@ import {
   Uuid,
   User,
   Exercise,
+  ExerciseKind,
   WorkoutSession,
   SessionTemplate,
   SessionKind,
@@ -37,6 +38,7 @@ export interface ExerciseInput {
   aliases: string[];
   notes: string;
   tags: string[];
+  kind?: ExerciseKind;
 }
 
 export interface CreateSessionInput {

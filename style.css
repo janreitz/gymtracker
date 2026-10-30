@@ -77,6 +77,12 @@ h4 {
     letter-spacing: 0.05em;
 }
 
+.field-hint {
+    color: var(--ink-faint);
+    font-size: 0.8rem;
+    margin: 0;
+}
+
 .add-form {
     background: var(--bg2);
     border: 1px solid var(--line);

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, aliases, notes, tags, created_at, last_edited_at\n         FROM exercises WHERE owner_id = $1 ORDER BY name",
+  "query": "SELECT id, name, aliases, notes, tags, kind, created_at, last_edited_at\n         FROM exercises WHERE owner_id = $1 ORDER BY name",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,17 @@
       },
       {
         "ordinal": 5,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "exercises",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "last_edited_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -93,8 +104,9 @@
       true,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "3f292111f65da22a1cb221f5db366028fc4b58d84baff01624df76319cfef51c"
+  "hash": "20d8b89b74a17cb15bc4ace016f9959cefaf141e6d746fc53f8cc09944650df8"
 }

@@ -22,6 +22,14 @@ export interface Collaborator {
   invited_at: string;
 }
 
+// Which set fields are relevant for this exercise - distinct from
+// SessionKind below (that's about the session/TCX-import, this is about
+// which InputGroups SetEditor shows). 'mixed' (the default for a new
+// exercise) shows every field - it's an explicit choice rather than a
+// null placeholder, so it stays a one-tap revert in the exercise library
+// (see ExerciseDocumentEditor.tsx) instead of a one-way inference.
+export type ExerciseKind = 'strength' | 'cardio' | 'mixed';
+
 // Library entry - replaces the old embedded `ExerciseDocument`.
 export interface Exercise {
   id: Uuid;
@@ -30,6 +38,7 @@ export interface Exercise {
   aliases: string[];
   notes: string;
   tags: string[];
+  kind: ExerciseKind;
   created_at: string;
   created_by: Uuid;
   last_edited_at: string;

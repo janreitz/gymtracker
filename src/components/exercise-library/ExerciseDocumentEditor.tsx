@@ -73,6 +73,38 @@ export function ExerciseDocumentEditor({ exercise_id, onDone }: { exercise_id: s
         />
       </div>
 
+      <div className="form-section">
+        <label className="field-label">Field style</label>
+        <div className="tab-container tab-container--compact">
+          <button
+            type="button"
+            className={`tab ${exercise.kind === 'strength' ? 'tab-active' : ''}`}
+            onClick={() => updateExercise.mutate({ id: exercise.id, patch: { kind: 'strength' } })}
+          >
+            Strength
+          </button>
+          <button
+            type="button"
+            className={`tab ${exercise.kind === 'cardio' ? 'tab-active' : ''}`}
+            onClick={() => updateExercise.mutate({ id: exercise.id, patch: { kind: 'cardio' } })}
+          >
+            Cardio
+          </button>
+          <button
+            type="button"
+            className={`tab ${exercise.kind === 'mixed' ? 'tab-active' : ''}`}
+            onClick={() => updateExercise.mutate({ id: exercise.id, patch: { kind: 'mixed' } })}
+          >
+            Mixed
+          </button>
+        </div>
+        {exercise.kind === 'mixed' && (
+          <p className="field-hint">
+            Shows every field in the set editor until a logged set narrows this automatically, or you set it above.
+          </p>
+        )}
+      </div>
+
       <div className="form-row">
         <button className="ok-btn" onClick={onDone}>
           Done

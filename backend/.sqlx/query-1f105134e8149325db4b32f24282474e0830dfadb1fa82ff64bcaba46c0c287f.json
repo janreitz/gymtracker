@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE exercises\n         SET name = COALESCE($3, name),\n             aliases = COALESCE($4, aliases),\n             notes = COALESCE($5, notes),\n             tags = COALESCE($6, tags),\n             last_edited_at = now(),\n             last_edited_by = $2\n         WHERE id = $1 AND owner_id = $2\n         RETURNING id, name, aliases, notes, tags, created_at, last_edited_at",
+  "query": "UPDATE exercises\n         SET name = COALESCE($3, name),\n             aliases = COALESCE($4, aliases),\n             notes = COALESCE($5, notes),\n             tags = COALESCE($6, tags),\n             kind = COALESCE($7, kind),\n             last_edited_at = now(),\n             last_edited_by = $2\n         WHERE id = $1 AND owner_id = $2\n         RETURNING id, name, aliases, notes, tags, kind, created_at, last_edited_at",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,17 @@
       },
       {
         "ordinal": 5,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "exercises",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "last_edited_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -88,7 +99,8 @@
         "Text",
         "TextArray",
         "Text",
-        "TextArray"
+        "TextArray",
+        "Text"
       ]
     },
     "nullable": [
@@ -98,8 +110,9 @@
       true,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "07f2f78717303a761a9ce9cfc92e9ca2de935772d1119f2a768065a73b4b805e"
+  "hash": "1f105134e8149325db4b32f24282474e0830dfadb1fa82ff64bcaba46c0c287f"
 }
