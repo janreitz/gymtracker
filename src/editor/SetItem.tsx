@@ -4,9 +4,12 @@ import { useDeleteSet } from '../api/hooks';
 import { useEditorMode } from './EditorModeContext';
 import { usePendingSets } from './PendingSetsContext';
 import { SetEditor } from './SetEditor';
+import { PrCelebration } from './PrCelebration';
 import { formatExerciseSet } from '../format';
 import { participantName } from '../components/session/participants';
 import { useAuth } from '../auth/AuthContext';
+
+const PR_CELEBRATION_MS = 1600;
 
 export function SetItem({
   parent,
@@ -20,8 +23,15 @@ export function SetItem({
   const editorMode = useEditorMode();
   const { user } = useAuth();
   const [isEditing, setIsEditing] = React.useState(false);
+  const [celebrating, setCelebrating] = React.useState(false);
   const deleteSet = useDeleteSet(parent);
   const { pendingIds, markConfirmed } = usePendingSets();
+
+  React.useEffect(() => {
+    if (!celebrating) return;
+    const timer = setTimeout(() => setCelebrating(false), PR_CELEBRATION_MS);
+    return () => clearTimeout(timer);
+  }, [celebrating]);
 
   const setIsEmpty = !set.weight_kg && !set.reps && !set.duration_seconds && !set.distance_meters;
   // A prefilled set (last time's numbers, copied in automatically when the
@@ -36,9 +46,10 @@ export function SetItem({
         parent={parent}
         session={session}
         set={set}
-        onDone={() => {
+        onDone={(justHitPr) => {
           setIsEditing(false);
           markConfirmed(set.id);
+          if (justHitPr) setCelebrating(true);
         }}
       />
     );
@@ -46,6 +57,7 @@ export function SetItem({
 
   return (
     <div className="set-row">
+      {celebrating && <PrCelebration />}
       <div className="set-row-main">
         <span className="set-row-text">{formatExerciseSet(set) || 'Empty set'}</span>
         <div className="set-row-actions">

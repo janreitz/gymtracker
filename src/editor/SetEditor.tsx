@@ -1,9 +1,10 @@
 import * as React from 'react';
 import { CollaboratorResource, ExerciseSet, WorkoutSession } from '../types';
 import { useAuth } from '../auth/AuthContext';
-import { useDeleteSet, useUpdateSet } from '../api/hooks';
+import { useDeleteSet, useSessions, useUpdateSet } from '../api/hooks';
 import { useEditorMode } from './EditorModeContext';
 import { InputGroup } from './InputGroup';
+import { calculate1RM, getExerciseData } from '../analysis/metrics';
 import {
   convertDistanceToMeters,
   convertDurationToSeconds,
@@ -22,12 +23,13 @@ export function SetEditor({
   parent: CollaboratorResource;
   session: WorkoutSession | null;
   set: ExerciseSet;
-  onDone?: () => void;
+  onDone?: (justHitPr?: boolean) => void;
 }) {
   const editorMode = useEditorMode();
   const { user } = useAuth();
   const updateSet = useUpdateSet(parent);
   const deleteSet = useDeleteSet(parent);
+  const { data: allSessions } = useSessions();
 
   const [weight, setWeight] = React.useState(set.weight_kg ? convertKgToDisplayUnit(set.weight_kg, set.weight_display_unit || 'kg') : 0);
   const [weightUnit, setWeightUnit] = React.useState(set.weight_display_unit || 'kg');
@@ -53,6 +55,32 @@ export function SetEditor({
       return;
     }
 
+    // A new all-time e1RM for this exercise, checked against every other
+    // completed session plus any other set already logged this session
+    // (so a second PR-beating set later in the same session still counts,
+    // but re-confirming the set that already set the record doesn't).
+    let justHitPr = false;
+    if (session && weight_kg && reps) {
+      const candidateE1rm = calculate1RM(weight_kg, reps);
+      const loggedExercise = session.exercises.find((le) => le.id === set.logged_exercise_id);
+      if (loggedExercise) {
+        const priorSessionsBest = Math.max(
+          0,
+          ...getExerciseData(
+            (allSessions ?? []).filter((s) => s.completed_at !== null && s.id !== session.id),
+            loggedExercise.exercise_id
+          ).map((p) => p.e1rm)
+        );
+        const sameSessionBest = Math.max(
+          0,
+          ...loggedExercise.sets
+            .filter((s) => s.id !== set.id)
+            .map((s) => (s.weight_kg && s.reps ? calculate1RM(s.weight_kg, s.reps) : 0))
+        );
+        justHitPr = candidateE1rm > Math.max(priorSessionsBest, sameSessionBest);
+      }
+    }
+
     updateSet.mutate({
       set_id: set.id,
       logged_exercise_id: set.logged_exercise_id,
@@ -71,7 +99,7 @@ export function SetEditor({
       },
     });
 
-    onDone?.();
+    onDone?.(justHitPr);
   };
 
   const performers = session ? [{ id: session.owner_id, name: 'Owner' }, ...session.collaborators.map((c) => ({ id: c.user_id, name: c.display_name }))] : [];
