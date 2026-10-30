@@ -80,7 +80,7 @@ export function HomeView({ onGoLive }: { onGoLive: (session_id: Uuid) => void })
                 </button>
               ))}
             </div>
-            <ActivityHeatmap sessions={completedSessions} days={activityDays} />
+            <ActivityHeatmap sessions={completedSessions} exercises={exercises} days={activityDays} />
             <div className="activity-recent-divider" />
             <RecentSessions sessions={completedSessions.slice(0, 3)} onSelect={onGoLive} />
             {completedSessions.length > 3 && (

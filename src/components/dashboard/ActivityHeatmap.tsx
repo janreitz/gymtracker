@@ -1,5 +1,6 @@
-import { WorkoutSession } from '../../types';
-import { countBy } from '../../util';
+import { Exercise, WorkoutSession } from '../../types';
+import { groupBy } from '../../util';
+import { classifyDayActivity, DayActivityKind } from './metrics';
 
 const DAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -7,12 +8,13 @@ const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 interface Cell {
   date: string;
   level: 0 | 1 | 2 | 3 | 4;
+  kind: DayActivityKind | null;
 }
 
 // Weeks run Sun-Sat top to bottom, oldest week leftmost - same orientation
 // as the day-of-week and month markers rendered alongside it.
-function buildWeeks(sessions: WorkoutSession[], days: number): Cell[][] {
-  const counts = countBy(sessions, (s) => new Date(s.started_at).toISOString().split('T')[0]);
+function buildWeeks(sessions: WorkoutSession[], exercises: Exercise[], days: number): Cell[][] {
+  const byDate = groupBy(sessions, (s) => new Date(s.started_at).toISOString().split('T')[0]);
 
   const end = new Date();
   end.setUTCHours(0, 0, 0, 0);
@@ -24,9 +26,10 @@ function buildWeeks(sessions: WorkoutSession[], days: number): Cell[][] {
   let currentWeek: Cell[] = [];
   for (const cursor = new Date(start); cursor <= end; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
     const key = cursor.toISOString().split('T')[0];
-    const count = counts[key] ?? 0;
-    const level = count === 0 ? 0 : count === 1 ? 3 : 4;
-    currentWeek.push({ date: key, level });
+    const daySessions = byDate[key] ?? [];
+    const level = daySessions.length === 0 ? 0 : daySessions.length === 1 ? 3 : 4;
+    const kind = daySessions.length > 0 ? classifyDayActivity(daySessions, exercises) : null;
+    currentWeek.push({ date: key, level, kind });
     if (cursor.getUTCDay() === 6) {
       weeks.push(currentWeek);
       currentWeek = [];
@@ -42,8 +45,8 @@ function buildWeeks(sessions: WorkoutSession[], days: number): Cell[][] {
 // separate Plotly version of the same idea; now the one calendar view for
 // the merged Home page, with `days` driven by a range selector there
 // (see HomeView.tsx) instead of a hardcoded constant.
-export function ActivityHeatmap({ sessions, days }: { sessions: WorkoutSession[]; days: number }) {
-  const weeks = buildWeeks(sessions, days);
+export function ActivityHeatmap({ sessions, exercises, days }: { sessions: WorkoutSession[]; exercises: Exercise[]; days: number }) {
+  const weeks = buildWeeks(sessions, exercises, days);
 
   let lastMonth = -1;
   const monthLabels = weeks.map((week) => {
@@ -70,7 +73,7 @@ export function ActivityHeatmap({ sessions, days }: { sessions: WorkoutSession[]
           {weeks.map((week, i) => (
             <div className="heatmap-week" key={i}>
               {week.map((cell) => (
-                <div key={cell.date} className="heatmap-cell" data-level={cell.level} title={cell.date} />
+                <div key={cell.date} className="heatmap-cell" data-level={cell.level} data-kind={cell.kind ?? undefined} title={cell.date} />
               ))}
             </div>
           ))}

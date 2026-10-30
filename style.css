@@ -19,6 +19,8 @@
     /* reserved: heart rate / pulse */
     --teal: #4FBF9F;
     /* positive / confirm / progress */
+    --violet: #8C7AE6;
+    /* mixed-activity days in the heatmap (see ActivityHeatmap.tsx) */
     --danger: #E5484D;
     /* destructive actions */
     --ink-on-accent: #14161A;
@@ -1420,6 +1422,14 @@ button:focus-visible {
     height: 11px;
     border-radius: 2px;
     background: var(--amber);
+}
+
+.heatmap-cell[data-kind="cardio"] {
+    background: var(--teal);
+}
+
+.heatmap-cell[data-kind="mixed"] {
+    background: var(--violet);
 }
 
 .heatmap-cell[data-level="0"] {

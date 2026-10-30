@@ -11,6 +11,15 @@ export function countBy<T, K extends string | number>(arr: T[], fn: (item: T) =>
   return counts as Record<K, number>;
 }
 
+export function groupBy<T, K extends string | number>(arr: T[], fn: (item: T) => K): Record<K, T[]> {
+  const groups: Record<string | number, T[]> = {};
+  for (const item of arr) {
+    const key = fn(item);
+    (groups[key] ??= []).push(item);
+  }
+  return groups as Record<K, T[]>;
+}
+
 export function maxBy<T>(arr: T[], fn: (item: T) => number): T | undefined {
   return arr.reduce<{ item: T; score: number } | undefined>((best, item) => {
     const score = fn(item);
