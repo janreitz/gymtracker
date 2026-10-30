@@ -2,10 +2,11 @@ import { Exercise, Uuid } from '../../types';
 import { ExerciseInput } from '../../api/client';
 
 // Replaces the old getOrCreateExercise_: reuse a library entry that matches
-// by name or alias, otherwise create one. Renaming/merging exercises after
-// the fact (the old app's rename/merge/alias flow) isn't ported - logged
-// exercises reference a library entry by id now, so a rename is just
-// `updateExercise`, and there's no cross-document cascade to manage anymore.
+// by name or alias, otherwise create one. Merging two duplicates after the
+// fact (see ExerciseDocumentEditor's rename-onto-an-existing-name prompt)
+// doesn't need the old app's document-walking cascade anymore either -
+// logged exercises reference a library entry by id now, so a merge is
+// just repointing those ids server-side (POST /exercises/:id/merge).
 export async function getOrCreateExerciseId(
   name: string,
   exercises: Exercise[],

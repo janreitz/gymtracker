@@ -1,15 +1,16 @@
 import * as React from 'react';
-import { useExercises, useUpdateExercise } from '../../api/hooks';
+import { useExercises, useMergeExercise, useUpdateExercise } from '../../api/hooks';
 import { TagsEditor } from './TagsEditor';
 
-// Replaces the old ExerciseDocumentEditor. Rename is now a plain field
-// update (logged exercises reference this row by id, so nothing else needs
-// to change) - the old rename/merge/alias cascade across every session and
-// template document doesn't have an equivalent here on purpose, see
-// exerciseHelpers.ts.
+// Replaces the old ExerciseDocumentEditor. Rename is a plain field update
+// (logged exercises reference this row by id, so nothing else needs to
+// change) - except the one case v1 handled specially, renaming onto an
+// already-existing name, which prompts to merge instead (see handleRename;
+// POST /exercises/:id/merge on the backend).
 export function ExerciseDocumentEditor({ exercise_id, onDone }: { exercise_id: string; onDone: () => void }) {
   const { data: exercises } = useExercises();
   const updateExercise = useUpdateExercise();
+  const mergeExercise = useMergeExercise();
   const [nameInputValue, setNameInputValue] = React.useState('');
   const notesTextareaRef = React.useRef<HTMLTextAreaElement>(null);
 
@@ -23,8 +24,21 @@ export function ExerciseDocumentEditor({ exercise_id, onDone }: { exercise_id: s
 
   const newName = nameInputValue.trim();
   const hasChanged = newName !== exercise.name;
-  const nameTaken = (exercises ?? []).some((e) => e.id !== exercise.id && e.name === newName);
-  const renameDisabled = updateExercise.isPending || !hasChanged || !newName || nameTaken;
+  const duplicate = (exercises ?? []).find((e) => e.id !== exercise.id && e.name === newName);
+  const renameDisabled = updateExercise.isPending || mergeExercise.isPending || !hasChanged || !newName;
+
+  const handleRename = () => {
+    if (duplicate) {
+      const ok = window.confirm(
+        `"${newName}" already exists. Merge "${exercise.name}" into it? ` +
+          `Every set logged under "${exercise.name}" moves to "${newName}", and "${exercise.name}" is deleted. This can't be undone.`
+      );
+      if (!ok) return;
+      mergeExercise.mutate({ id: exercise.id, into_id: duplicate.id }, { onSuccess: onDone });
+      return;
+    }
+    updateExercise.mutate({ id: exercise.id, patch: { name: newName } });
+  };
 
   return (
     <div>
@@ -32,11 +46,11 @@ export function ExerciseDocumentEditor({ exercise_id, onDone }: { exercise_id: s
         <label className="container-header">Exercise: </label>
         <input type="text" value={nameInputValue} onChange={(e) => setNameInputValue(e.target.value)} />
         <button
-          className="btn-colors-subtle"
+          className={duplicate ? 'btn-colors-warn' : 'btn-colors-subtle'}
           disabled={renameDisabled}
-          onClick={() => updateExercise.mutate({ id: exercise.id, patch: { name: newName } })}
+          onClick={handleRename}
         >
-          Rename
+          {duplicate ? 'Merge exercises' : 'Rename'}
         </button>
       </div>
 

@@ -110,6 +110,23 @@ export function useDeleteExercise() {
   });
 }
 
+export function useMergeExercise() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, into_id }: { id: Uuid; into_id: Uuid }) => apiClient.mergeExercise(id, into_id),
+    onSuccess: (merged, { id }) => {
+      queryClient.setQueryData<Exercise[]>(queryKeys.exercises, (prev) =>
+        (prev ?? []).filter((e) => e.id !== id).map((e) => (e.id === merged.id ? merged : e))
+      );
+      // Every logged_exercises row that pointed at the now-deleted source
+      // got repointed server-side - any already-fetched session/template
+      // still has the old exercise_id cached, so refetch rather than patch.
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessionTemplates });
+    },
+  });
+}
+
 // --- session templates ---
 
 export function useSessionTemplates() {

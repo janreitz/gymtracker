@@ -73,6 +73,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .patch(patch_exercise)
                 .delete(delete_exercise),
         )
+        .route("/exercises/{id}/merge", post(merge_exercise))
         .route(
             "/session-templates",
             get(list_session_templates).post(create_session_template),
@@ -661,6 +662,122 @@ async fn delete_exercise(
     }
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(serde::Deserialize)]
+struct MergeExerciseRequest {
+    into_id: uuid::Uuid,
+}
+
+struct MergeableExercise {
+    name: String,
+    aliases: Vec<String>,
+    kind: String,
+}
+
+// Ports v1's rename-onto-an-existing-name merge prompt (the frontend
+// decides when to call this - see ExerciseDocumentEditor.tsx). `id` is
+// consumed: every logged_exercises row pointing at it is repointed at
+// `into_id`, its name/aliases fold into into_id's aliases (so a lookup by
+// the old name still resolves - see exerciseHelpers.ts), and it's deleted.
+// into_id only adopts `id`'s kind if into_id was still unclassified
+// ('mixed') - an exercise someone already classified keeps that choice.
+async fn merge_exercise(
+    State(pool): State<sqlx::PgPool>,
+    user: CurrentUser,
+    axum::extract::Path(id): axum::extract::Path<uuid::Uuid>,
+    Json(body): Json<MergeExerciseRequest>,
+) -> Result<Json<ExerciseResponse>, (StatusCode, String)> {
+    if id == body.into_id {
+        return Err((StatusCode::BAD_REQUEST, "cannot merge an exercise into itself".to_string()));
+    }
+
+    let mut tx = pool.begin().await.map_err(|e| {
+        println!("DB error starting transaction on POST /exercises/:id/merge: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+    })?;
+
+    let source = sqlx::query_as!(
+        MergeableExercise,
+        "SELECT name, aliases, kind FROM exercises WHERE id = $1 AND owner_id = $2",
+        id,
+        user.id
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| {
+        println!("DB error reading source exercise on POST /exercises/:id/merge: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+    })?
+    .ok_or((StatusCode::NOT_FOUND, "exercise not found".to_string()))?;
+
+    let target = sqlx::query_as!(
+        MergeableExercise,
+        "SELECT name, aliases, kind FROM exercises WHERE id = $1 AND owner_id = $2",
+        body.into_id,
+        user.id
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| {
+        println!("DB error reading target exercise on POST /exercises/:id/merge: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+    })?
+    .ok_or((StatusCode::NOT_FOUND, "target exercise not found".to_string()))?;
+
+    let mut merged_aliases = target.aliases;
+    merged_aliases.push(source.name);
+    merged_aliases.extend(source.aliases);
+    merged_aliases.retain(|a| a != &target.name);
+    merged_aliases.sort();
+    merged_aliases.dedup();
+
+    let merged_kind = if target.kind == "mixed" { source.kind } else { target.kind };
+
+    sqlx::query!(
+        "UPDATE logged_exercises SET exercise_id = $1 WHERE exercise_id = $2",
+        body.into_id,
+        id
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| {
+        println!("DB error repointing logged_exercises on POST /exercises/:id/merge: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+    })?;
+
+    let merged = sqlx::query_as!(
+        ExerciseResponse,
+        "UPDATE exercises
+         SET aliases = $2, kind = $3, last_edited_at = now(), last_edited_by = $4
+         WHERE id = $1
+         RETURNING id, name, aliases, notes, tags, kind, created_at, last_edited_at",
+        body.into_id,
+        &merged_aliases,
+        merged_kind,
+        user.id,
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| {
+        println!("DB error updating target exercise on POST /exercises/:id/merge: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+    })?;
+
+    sqlx::query!("DELETE FROM exercises WHERE id = $1", id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| {
+            println!("DB error deleting source exercise on POST /exercises/:id/merge: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+        })?;
+
+    tx.commit().await.map_err(|e| {
+        println!("DB error committing POST /exercises/:id/merge: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+    })?;
+
+    Ok(Json(merged))
 }
 
 #[derive(serde::Serialize)]

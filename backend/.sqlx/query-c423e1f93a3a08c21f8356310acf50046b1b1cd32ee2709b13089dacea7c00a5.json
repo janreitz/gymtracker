@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE logged_exercises SET exercise_id = $1 WHERE exercise_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c423e1f93a3a08c21f8356310acf50046b1b1cd32ee2709b13089dacea7c00a5"
+}

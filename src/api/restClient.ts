@@ -309,6 +309,12 @@ export class RestApiClient implements ApiClient {
     await del(`/exercises/${id}`);
   }
 
+  async mergeExercise(id: Uuid, into_id: Uuid): Promise<Exercise> {
+    const user_id = await this.getUserId();
+    const row = await post<ExerciseRow>(`/exercises/${id}/merge`, { into_id });
+    return mapExercise(row, user_id);
+  }
+
   // --- session templates ---
   //
   // Always `exercises: []` - see the module comment on the missing

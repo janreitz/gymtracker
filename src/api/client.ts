@@ -100,6 +100,10 @@ export interface ApiClient {
   createExercise(input: ExerciseInput): Promise<Exercise>;
   updateExercise(id: Uuid, patch: Partial<ExerciseInput>): Promise<Exercise>;
   deleteExercise(id: Uuid): Promise<void>;
+  // Merges `id` into `into_id`: repoints every logged set at the survivor,
+  // folds `id`'s name/aliases into its aliases, and deletes `id`. Returns
+  // the surviving (into_id) exercise.
+  mergeExercise(id: Uuid, into_id: Uuid): Promise<Exercise>;
 
   // session templates
   listSessionTemplates(): Promise<SessionTemplate[]>;
