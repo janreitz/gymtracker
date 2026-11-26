@@ -14,6 +14,7 @@ name: gymtracker_v2
 services:
   postgres:
     image: postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: gymtracker
       POSTGRES_PASSWORD: gymtracker
