@@ -140,6 +140,7 @@ async function runImport(backup: LegacyBackup, log: (line: string) => void): Pro
   log(`Importing ${sessionCount} sessions...`);
   let i = 0;
   let setCount = 0;
+  let emptySetCount = 0;
   const unknownExercises = new Set<string>();
   for (const session of Object.values(sessions)) {
     i++;
@@ -148,7 +149,16 @@ async function runImport(backup: LegacyBackup, log: (line: string) => void): Pro
     await apiClient.updateSession(created.id, { started_at: session.startedAt });
 
     const parent = { type: 'session' as const, id: created.id };
+    // Sets never ticked off in v1 have no loggedAt; without a fallback the
+    // backend would stamp them with the time of the import.
     let latestLoggedAt: string | null = null;
+    for (const ex of session.exercises ?? []) {
+      for (const set of ex.sets ?? []) {
+        if (set.loggedAt && (!latestLoggedAt || set.loggedAt > latestLoggedAt)) latestLoggedAt = set.loggedAt;
+      }
+    }
+    const endedAt = latestLoggedAt ?? session.lastEditedAt ?? session.startedAt;
+
     for (const ex of session.exercises ?? []) {
       const exercise_id = exerciseIdByName.get(ex.name);
       if (!exercise_id) {
@@ -157,25 +167,28 @@ async function runImport(backup: LegacyBackup, log: (line: string) => void): Pro
       }
       const loggedEx = await apiClient.addLoggedExercise(parent, exercise_id);
       for (const set of ex.sets ?? []) {
+        if (!set.weight_kg && !set.reps && !set.duration_seconds && !set.notes) {
+          emptySetCount++;
+          continue;
+        }
         await apiClient.addSet(parent, loggedEx.id, {
-          logged_at: set.loggedAt,
+          logged_at: set.loggedAt ?? endedAt,
           weight_kg: set.weight_kg,
           weight_display_unit: set.weightDisplayUnit,
           reps: set.reps,
-          duration_seconds: set.duration_seconds,
+          // v1 stored fractional seconds; the backend only takes integers.
+          duration_seconds: set.duration_seconds == null ? undefined : Math.round(set.duration_seconds),
           duration_display_unit: set.durationDisplayUnit,
           notes: set.notes,
         });
         setCount++;
-        if (set.loggedAt && (!latestLoggedAt || set.loggedAt > latestLoggedAt)) latestLoggedAt = set.loggedAt;
       }
     }
 
     // complete() always stamps completed_at = now() itself, so the backdate
     // has to be a follow-up patch, not part of the same call.
     await apiClient.completeSession(created.id);
-    const completed_at = latestLoggedAt ?? session.lastEditedAt ?? session.startedAt;
-    await apiClient.updateSession(created.id, { completed_at });
+    await apiClient.updateSession(created.id, { completed_at: endedAt });
 
     if (i === sessionCount || i % 5 === 0) {
       log(`  ${i}/${sessionCount} sessions imported (${setCount} sets so far)`);
@@ -185,6 +198,7 @@ async function runImport(backup: LegacyBackup, log: (line: string) => void): Pro
   if (unknownExercises.size > 0) {
     log(`  Skipped sets for ${unknownExercises.size} unrecognized exercise name(s): ${[...unknownExercises].join(', ')}`);
   }
+  if (emptySetCount > 0) log(`  Skipped ${emptySetCount} empty sets.`);
   log('Done.');
 }
 

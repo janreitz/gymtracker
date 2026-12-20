@@ -10,15 +10,17 @@ export function convertWeightToKg(value: number, unit: string): number {
   }
 }
 
+// Whole seconds only: the backend stores duration_seconds as an integer and
+// rejects fractions (6.33 min would otherwise be 379.8).
 export function convertDurationToSeconds(value: number, unit: string): number {
   switch (unit) {
     case 'h':
-      return value * 3600;
+      return Math.round(value * 3600);
     case 'm':
-      return value * 60;
+      return Math.round(value * 60);
     case 's':
     default:
-      return value;
+      return Math.round(value);
   }
 }
 

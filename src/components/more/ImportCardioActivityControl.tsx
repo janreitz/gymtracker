@@ -53,7 +53,8 @@ async function runImport(activity: ParsedActivity, log: (line: string) => void):
   const loggedExercise = await apiClient.addLoggedExercise(parent, exercise_id);
   await apiClient.addSet(parent, loggedExercise.id, {
     logged_at: activity.completed_at,
-    duration_seconds: activity.duration_seconds,
+    // TCX lap times are fractional; the backend only takes whole seconds.
+    duration_seconds: activity.duration_seconds === undefined ? undefined : Math.round(activity.duration_seconds),
     duration_display_unit: activity.duration_seconds !== undefined ? 'm' : undefined,
     distance_meters: activity.distance_meters,
     distance_display_unit: activity.distance_meters !== undefined ? 'km' : undefined,

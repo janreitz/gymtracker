@@ -156,13 +156,23 @@ async function main() {
   console.log(`\nImporting ${sessionCount} sessions...`);
   let i = 0;
   let setCount = 0;
+  let emptySetCount = 0;
   for (const session of Object.values(sessions)) {
     i++;
     const template_id = session.template ? (templateIdByOldUrl.get(session.template) ?? null) : null;
     const created = await api('POST', '/sessions', { template_id, kind: 'strength' });
     await api('PATCH', `/sessions/${created.id}`, { started_at: session.startedAt });
 
+    // Sets never ticked off in v1 have no loggedAt; without a fallback the
+    // backend would stamp them with the time of the import.
     let latestLoggedAt = null;
+    for (const ex of session.exercises ?? []) {
+      for (const set of ex.sets ?? []) {
+        if (set.loggedAt && (!latestLoggedAt || set.loggedAt > latestLoggedAt)) latestLoggedAt = set.loggedAt;
+      }
+    }
+    const endedAt = latestLoggedAt ?? session.lastEditedAt ?? session.startedAt;
+
     for (const ex of session.exercises ?? []) {
       const exercise_id = exerciseIdByName.get(ex.name);
       if (!exercise_id) {
@@ -171,27 +181,31 @@ async function main() {
       }
       const loggedEx = await api('POST', `/sessions/${created.id}/exercises`, { exercise_id });
       for (const set of ex.sets ?? []) {
+        if (!set.weight_kg && !set.reps && !set.duration_seconds && !set.notes) {
+          emptySetCount++;
+          continue;
+        }
         await api('POST', `/sessions/${created.id}/exercises/${loggedEx.id}/sets`, {
-          logged_at: set.loggedAt,
+          logged_at: set.loggedAt ?? endedAt,
           weight_kg: set.weight_kg,
           weight_display_unit: set.weightDisplayUnit,
           reps: set.reps,
-          duration_seconds: set.duration_seconds,
+          // v1 stored fractional seconds; the backend only takes integers.
+          duration_seconds: set.duration_seconds == null ? undefined : Math.round(set.duration_seconds),
           duration_display_unit: set.durationDisplayUnit,
           notes: set.notes,
         });
         setCount++;
-        if (set.loggedAt && (!latestLoggedAt || set.loggedAt > latestLoggedAt)) latestLoggedAt = set.loggedAt;
       }
     }
 
     // complete() always stamps completed_at = now() itself, so the backdate
     // has to be a follow-up PATCH, not part of the same call.
     await api('POST', `/sessions/${created.id}/complete`);
-    const completed_at = latestLoggedAt ?? session.lastEditedAt ?? session.startedAt;
-    await api('PATCH', `/sessions/${created.id}`, { completed_at });
+    await api('PATCH', `/sessions/${created.id}`, { completed_at: endedAt });
     process.stdout.write(`\r  ${i}/${sessionCount} sessions imported (${setCount} sets so far)`);
   }
+  if (emptySetCount > 0) console.log(`\n  Skipped ${emptySetCount} empty sets.`);
   console.log('\n\nDone.');
 }
 
