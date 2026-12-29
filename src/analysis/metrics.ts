@@ -87,7 +87,8 @@ export function getBestSetsPerSession(sessions: WorkoutSession[], exercise_id: U
 
 export interface Series {
   metric: 'e1rm' | 'reps' | 'time' | 'distance';
-  points: { date: Date; value: number }[];
+  // `set` is what an estimated one-rep max comes from.
+  points: { date: Date; value: number; set?: { weight: number; reps: number } }[];
 }
 
 // The best set of each session, by what the exercise is mostly about: weight
@@ -107,6 +108,12 @@ export function getSeries(sessions: WorkoutSession[], exercise_id: Uuid): Series
   // A single weighted pull-up shouldn't hide all the ones without.
   const metric = (['e1rm', 'distance', 'reps', 'time'] as const).find((m) => has(m) > 0 && has(m) >= days.length / 2);
   if (!metric) return null;
-  const points = days.map((d) => ({ date: d.date, value: Math.max(...d.sets.map(value[metric])) })).filter((p) => p.value > 0);
+  const points = days
+    .map((d) => {
+      const best = d.sets.reduce((a, b) => (value[metric](b) > value[metric](a) ? b : a));
+      const set = metric === 'e1rm' ? { weight: best.weight_kg ?? 0, reps: best.reps ?? 0 } : undefined;
+      return { date: d.date, value: value[metric](best), set };
+    })
+    .filter((p) => p.value > 0);
   return { metric, points };
 }

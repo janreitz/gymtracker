@@ -11,6 +11,8 @@
   --pill: #dce4e9;
   --press: #e2e9ed;
   --accent: #b93a0a;
+  --grey: #7b8b97;
+  --reps: #0f766e;
   --side: 20px;
   --column: 640px;
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
@@ -1006,6 +1008,34 @@ select {
   letter-spacing: -0.8px;
 }
 
+/* Names the two thinner lines, with their numbers for the day shown */
+.chart-key {
+  display: flex;
+  color: var(--faded);
+  font-size: 15px;
+}
+
+.chart-key span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 152px;
+}
+
+.chart-key span::before {
+  content: '';
+  width: 18px;
+  border-top: 2px solid var(--grey);
+}
+
+.chart-key .is-reps {
+  color: var(--reps);
+}
+
+.chart-key .is-reps::before {
+  border-top: 2px solid var(--reps);
+}
+
 .chart {
   position: relative;
   height: 132px;
@@ -1028,9 +1058,17 @@ select {
   font-size: 13px;
 }
 
+.chart-line.is-reps span {
+  color: var(--reps);
+}
+
 .chart-plot {
   position: absolute;
   inset: 0 40px 0 0;
+}
+
+.has-reps {
+  height: 204px;
 }
 
 .chart-plot svg {
@@ -1048,6 +1086,15 @@ select {
   stroke-linejoin: round;
 }
 
+.chart-plot .is-weight {
+  stroke: var(--grey);
+}
+
+.chart-plot .is-reps {
+  stroke: var(--reps);
+  stroke-width: 1.5;
+}
+
 .chart-hair {
   position: absolute;
   top: 0;
@@ -1063,6 +1110,35 @@ select {
   border: 2px solid var(--bg);
   border-radius: 50%;
   background: var(--ink);
+}
+
+.chart-dot.is-weight,
+.chart-dot.is-reps {
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
+}
+
+.chart-dot.is-weight {
+  background: var(--grey);
+}
+
+.chart-dot.is-reps {
+  background: var(--reps);
+}
+
+.more-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.more-toggle .icon {
+  transition: transform 200ms var(--ease);
+}
+
+.more-toggle[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
 }
 
 .more-charts {
