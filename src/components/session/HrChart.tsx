@@ -15,10 +15,10 @@ import { formatDuration } from '../../format';
 type HrRange = '5m' | '15m' | 'exercise' | 'session';
 
 const RANGE_OPTIONS: { value: HrRange; label: string }[] = [
-  { value: '5m', label: '5 Min' },
-  { value: '15m', label: '15 Min' },
+  { value: '5m', label: '5 min' },
+  { value: '15m', label: '15 min' },
   { value: 'exercise', label: 'Exercise' },
-  { value: 'session', label: 'Session' },
+  { value: 'session', label: 'All' },
 ];
 
 // A gap this long breaks the line rather than drawing a connector across
@@ -149,12 +149,12 @@ export function HrChart({ session }: { session: WorkoutSession }) {
 
   return (
     <div className="hr-chart">
-      <div className="hr-range-row">
+      <div className="segmented">
         {RANGE_OPTIONS.map((opt) => (
           <button
             key={opt.value}
             type="button"
-            className={`hr-range-btn${range === opt.value ? ' is-active' : ''}`}
+            aria-pressed={range === opt.value}
             onClick={() => setRange(opt.value)}
           >
             {opt.label}
@@ -200,7 +200,7 @@ export function HrChart({ session }: { session: WorkoutSession }) {
         })}
       </svg>
 
-      {points.length === 0 && <p className="hr-chart-empty">No heart rate data in this range yet.</p>}
+      {points.length === 0 && <p className="hint">No heart rate data in this range yet.</p>}
     </div>
   );
 }

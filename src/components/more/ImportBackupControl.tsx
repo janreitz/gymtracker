@@ -242,32 +242,32 @@ export function ImportBackupControl() {
   };
 
   return (
-    <div className="container">
-      <h3 className="container-header">Import backup</h3>
+    <section>
+      <h2>Import backup</h2>
 
       {stage.type === 'idle' && (
         <>
-          <p className="user-info-text">Import a gymtracker v1 export (the JSON file downloaded from the old app).</p>
+          <p>Import a gymtracker v1 export (the JSON file downloaded from the old app).</p>
           <input ref={fileInputRef} type="file" accept="application/json" onChange={handleFileChange} />
         </>
       )}
 
       {stage.type === 'confirm' && (
         <>
-          <p className="user-info-text">
+          <p>
             "{stage.fileName}"
             {stage.backup.mainDocument?.displayName ? ` (from "${stage.backup.mainDocument.displayName}")` : ''}:{' '}
             {Object.keys(stage.backup.mainDocument?.exerciseLibrary ?? {}).length} exercises,{' '}
             {Object.keys(stage.backup.sessionTemplates ?? {}).length} templates,{' '}
             {Object.keys(stage.backup.completedSessions ?? {}).length} completed sessions.
           </p>
-          <p className="import-note">
+          <p className="hint">
             {stage.overwrite
               ? 'This creates everything above in your account.'
               : 'This creates everything above in your account. Re-running duplicates templates and sessions (exercises are skipped if already present by name).'}
           </p>
 
-          <label className="import-overwrite-toggle">
+          <label className="check">
             <input
               type="checkbox"
               checked={stage.overwrite}
@@ -276,14 +276,14 @@ export function ImportBackupControl() {
             Delete my existing sessions, templates, and exercises first
           </label>
           {stage.overwrite && (
-            <p className="import-error">This permanently deletes all of your current sessions, templates, and exercises before importing. It can't be undone.</p>
+            <p className="error-text">This permanently deletes all of your current sessions, templates, and exercises before importing. It can't be undone.</p>
           )}
 
-          <div className="compact-button-row">
-            <button className={stage.overwrite ? 'close-btn' : 'ok-btn'} onClick={handleConfirm}>
+          <div className="button-row">
+            <button className="btn btn-ink" onClick={handleConfirm}>
               {stage.overwrite ? 'Delete existing data & import' : 'Import'}
             </button>
-            <button className="btn-subtle" onClick={() => setStage({ type: 'idle' })}>
+            <button className="btn" onClick={() => setStage({ type: 'idle' })}>
               Cancel
             </button>
           </div>
@@ -294,7 +294,7 @@ export function ImportBackupControl() {
         <>
           <pre className="import-log">{stage.log.join('\n')}</pre>
           {stage.type === 'done' && (
-            <button className="btn-subtle" onClick={() => setStage({ type: 'idle' })}>
+            <button className="btn" onClick={() => setStage({ type: 'idle' })}>
               Import another file
             </button>
           )}
@@ -303,12 +303,12 @@ export function ImportBackupControl() {
 
       {stage.type === 'error' && (
         <>
-          <p className="import-error">{stage.message}</p>
-          <button className="btn-subtle" onClick={() => setStage({ type: 'idle' })}>
+          <p className="error-text">{stage.message}</p>
+          <button className="btn" onClick={() => setStage({ type: 'idle' })}>
             Try again
           </button>
         </>
       )}
-    </div>
+    </section>
   );
 }

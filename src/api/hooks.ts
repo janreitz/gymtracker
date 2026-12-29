@@ -4,7 +4,7 @@
 // editing a set still feels instant instead of waiting on a round trip -
 // see DESIGN.md "Frontend changes".
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from './index';
 import {
   RegisterInput,
@@ -21,8 +21,8 @@ import {
   Uuid,
   Exercise,
   ExerciseSet,
+  LoggedExercise,
   WorkoutSession,
-  SessionTemplate,
   SessionKind,
   CollaboratorRole,
   CollaboratorResource,
@@ -133,14 +133,6 @@ export function useSessionTemplates() {
   return useQuery({ queryKey: queryKeys.sessionTemplates, queryFn: () => apiClient.listSessionTemplates() });
 }
 
-export function useSessionTemplate(id: Uuid | undefined) {
-  return useQuery({
-    queryKey: queryKeys.sessionTemplate(id ?? ''),
-    queryFn: () => apiClient.getSessionTemplate(id as Uuid),
-    enabled: id !== undefined,
-  });
-}
-
 export function useCreateSessionTemplate() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -177,26 +169,67 @@ export function useDeleteSessionTemplate() {
 
 // --- sessions ---
 
+// Loading every session takes a request per session and per logged exercise
+// (about 800 for 150 sessions), so the list isn't reloaded for each change:
+// what this device changes is patched into it (putSession/patchSession), and
+// a reload every few minutes picks up the rest.
+const SESSIONS_FRESH_MS = 5 * 60_000;
+
 export function useSessions() {
-  return useQuery({ queryKey: queryKeys.sessions, queryFn: () => apiClient.listSessions() });
+  return useQuery({ queryKey: queryKeys.sessions, queryFn: () => apiClient.listSessions(), staleTime: SESSIONS_FRESH_MS });
+}
+
+export function putSession(queryClient: QueryClient, session: WorkoutSession) {
+  queryClient.setQueryData(queryKeys.session(session.id), session);
+  putInList(queryClient, session);
+}
+
+function putInList(queryClient: QueryClient, session: WorkoutSession) {
+  queryClient.setQueryData<WorkoutSession[]>(queryKeys.sessions, (list) =>
+    list && (list.some((s) => s.id === session.id) ? list.map((s) => (s.id === session.id ? session : s)) : [...list, session])
+  );
+}
+
+export function dropSession(queryClient: QueryClient, id: Uuid) {
+  queryClient.setQueryData<WorkoutSession[]>(queryKeys.sessions, (list) => list?.filter((s) => s.id !== id));
+}
+
+export function patchSession(queryClient: QueryClient, id: Uuid, patch: (session: WorkoutSession) => WorkoutSession) {
+  queryClient.setQueryData<WorkoutSession>(queryKeys.session(id), (s) => s && patch(s));
+  queryClient.setQueryData<WorkoutSession[]>(queryKeys.sessions, (list) => list?.map((s) => (s.id === id ? patch(s) : s)));
 }
 
 export function useSession(id: Uuid | undefined) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: queryKeys.session(id ?? ''),
-    queryFn: () => apiClient.getSession(id as Uuid),
+    queryFn: async () => {
+      const session = withUnsaved(await apiClient.getSession(id as Uuid), queryClient.getQueryData<WorkoutSession>(queryKeys.session(id as Uuid)));
+      putInList(queryClient, session);
+      return session;
+    },
     enabled: id !== undefined,
+    initialData: () => queryClient.getQueryData<WorkoutSession[]>(queryKeys.sessions)?.find((s) => s.id === id),
+    initialDataUpdatedAt: 0,
   });
 }
 
-export function useCreateSession() {
+// Creates a session, with exercises already in it when started from a template.
+export function useStartSession() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateSessionInput) => apiClient.createSession(input),
-    onSuccess: (session) => {
-      queryClient.setQueryData(queryKeys.session(session.id), session);
-      queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+    mutationFn: async ({ exercise_ids, ...input }: CreateSessionInput & { exercise_ids: Uuid[] }) => {
+      const session = await apiClient.createSession(input);
+      const exercises: LoggedExercise[] = [];
+      try {
+        // One by one: the server numbers an exercise by counting the others.
+        for (const id of exercise_ids) exercises.push(await apiClient.addLoggedExercise({ type: 'session', id: session.id }, id));
+      } catch {
+        // The workout itself is there; what's missing can be added by hand.
+      }
+      return { ...session, exercises };
     },
+    onSuccess: (session) => putSession(queryClient, session),
   });
 }
 
@@ -204,21 +237,18 @@ export function useUpdateSession() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: Uuid; patch: UpdateSessionInput }) => apiClient.updateSession(id, patch),
-    onSuccess: (session) => {
-      queryClient.setQueryData(queryKeys.session(session.id), session);
-      queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-    },
+    onSuccess: (session) => putSession(queryClient, session),
   });
 }
 
-export function useCompleteSession() {
+export function useCompleteSession(id: Uuid) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: Uuid) => apiClient.completeSession(id),
-    onSuccess: (session) => {
-      queryClient.setQueryData(queryKeys.session(session.id), session);
-      queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-    },
+    // In line behind sets still being saved: the server takes the last set's
+    // time as the end of the workout.
+    ...sessionEdits(id),
+    mutationFn: () => apiClient.completeSession(id),
+    onSuccess: (session) => putSession(queryClient, session),
   });
 }
 
@@ -228,101 +258,120 @@ export function useDeleteSession() {
     mutationFn: (id: Uuid) => apiClient.deleteSession(id),
     onSuccess: (_void, id) => {
       queryClient.removeQueries({ queryKey: queryKeys.session(id) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+      dropSession(queryClient, id);
     },
+    onError: () => queryClient.invalidateQueries({ queryKey: queryKeys.sessions }),
   });
 }
 
-// --- logged exercises ---
-
-export function useAddLoggedExercise() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ parent, exercise_id }: { parent: CollaboratorResource; exercise_id: Uuid }) =>
-      apiClient.addLoggedExercise(parent, exercise_id),
-    onSuccess: (_loggedExercise, { parent }) => {
-      invalidateParent(queryClient, parent);
-    },
-  });
-}
-
-export function useRemoveLoggedExercise() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ logged_exercise_id, parent }: { logged_exercise_id: Uuid; parent: CollaboratorResource }) =>
-      apiClient.removeLoggedExercise(parent, logged_exercise_id),
-    onSuccess: (_void, { parent }) => {
-      invalidateParent(queryClient, parent);
-    },
-  });
-}
-
-function invalidateParent(queryClient: ReturnType<typeof useQueryClient>, parent: CollaboratorResource) {
-  if (parent.type === 'session') {
-    queryClient.invalidateQueries({ queryKey: queryKeys.session(parent.id) });
-  } else {
-    queryClient.invalidateQueries({ queryKey: queryKeys.sessionTemplate(parent.id) });
-  }
-}
-
-// --- sets ---
+// --- logged exercises and sets ---
 //
-// Optimistic updates live here because sets are the highest-frequency edit
-// in the app (every rep/weight change). Callers pass the owning session or
-// template id so we know which cache entry to patch.
+// Only for sessions: the server has no exercises on templates yet. Every
+// change shows right away and is patched with what the server answers.
+// Changes to one session are sent one after the other ("scope"), because the
+// server numbers a new set by counting the ones it already has.
 
-function patchSetInParent<T extends WorkoutSession | SessionTemplate>(
-  parent: T,
-  set_id: Uuid,
-  patch: Partial<UpdateSetInput>
-): T {
+const sessionEdits = (session_id: Uuid) => ({ scope: { id: `session-${session_id}` }, networkMode: 'always' as const });
+
+export function patchSets(session: WorkoutSession, logged_exercise_id: Uuid, patch: (sets: ExerciseSet[]) => ExerciseSet[]): WorkoutSession {
   return {
-    ...parent,
-    exercises: parent.exercises.map((le) => ({
-      ...le,
-      sets: le.sets.map((s) => (s.id === set_id ? { ...s, ...patch } : s)),
-    })),
+    ...session,
+    exercises: session.exercises.map((le) => (le.id === logged_exercise_id ? { ...le, sets: patch(le.sets) } : le)),
   };
 }
 
-export function useUpdateSet(parent: CollaboratorResource) {
+export function useAddLoggedExercise(session_id: Uuid) {
   const queryClient = useQueryClient();
-  const queryKey = parent.type === 'session' ? queryKeys.session(parent.id) : queryKeys.sessionTemplate(parent.id);
-
   return useMutation({
-    mutationFn: ({ set_id, logged_exercise_id, patch }: { set_id: Uuid; logged_exercise_id: Uuid; patch: UpdateSetInput }) =>
-      apiClient.updateSet(parent, logged_exercise_id, set_id, patch),
-    onMutate: async ({ set_id, patch }) => {
+    ...sessionEdits(session_id),
+    mutationFn: (exercise_id: Uuid) => apiClient.addLoggedExercise({ type: 'session', id: session_id }, exercise_id),
+    onSuccess: (added) => patchSession(queryClient, session_id, (s) => ({ ...s, exercises: [...s.exercises.filter((le) => le.id !== added.id), added] })),
+  });
+}
+
+export function useRemoveLoggedExercise(session_id: Uuid) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...sessionEdits(session_id),
+    mutationFn: (logged_exercise_id: Uuid) => apiClient.removeLoggedExercise({ type: 'session', id: session_id }, logged_exercise_id),
+    onMutate: (logged_exercise_id) =>
+      patchSession(queryClient, session_id, (s) => ({ ...s, exercises: s.exercises.filter((le) => le.id !== logged_exercise_id) })),
+    onError: () => queryClient.invalidateQueries({ queryKey: queryKeys.session(session_id) }),
+  });
+}
+
+export const isUnsaved = (set: ExerciseSet) => set.id.startsWith('unsaved-');
+
+// A reload that overtakes a set on its way to the server mustn't hide it.
+function withUnsaved(fresh: WorkoutSession, shown: WorkoutSession | undefined): WorkoutSession {
+  const waiting = shown?.exercises.flatMap((le) => le.sets.filter(isUnsaved)) ?? [];
+  return waiting.reduce(
+    (session, set) =>
+      patchSets(session, set.logged_exercise_id, (sets) =>
+        sets.some((s) => Date.parse(s.logged_at ?? '') === Date.parse(set.logged_at ?? '')) ? sets : [...sets, set]
+      ),
+    fresh
+  );
+}
+
+export function useLogSet(session_id: Uuid) {
+  const queryClient = useQueryClient();
+  const queryKey = queryKeys.session(session_id);
+  return useMutation({
+    ...sessionEdits(session_id),
+    mutationFn: ({ logged_exercise_id, input }: { logged_exercise_id: Uuid; input: CreateSetInput; key: string }) =>
+      apiClient.addSet({ type: 'session', id: session_id }, logged_exercise_id, input),
+    onMutate: async ({ logged_exercise_id, input, key }) => {
       await queryClient.cancelQueries({ queryKey });
-      const previous = queryClient.getQueryData<WorkoutSession | SessionTemplate>(queryKey);
-      if (previous) {
-        queryClient.setQueryData(queryKey, patchSetInParent(previous, set_id, patch));
-      }
-      return { previous };
+      const { sets } = queryClient.getQueryData<WorkoutSession>(queryKey)?.exercises.find((le) => le.id === logged_exercise_id) ?? { sets: [] };
+      const unsaved: ExerciseSet = { ...input, id: `unsaved-${key}`, logged_exercise_id, position: sets.length };
+      patchSession(queryClient, session_id, (s) => patchSets(s, logged_exercise_id, (all) => [...all, unsaved]));
     },
-    onError: (_err, _vars, context) => {
-      if (context?.previous) queryClient.setQueryData(queryKey, context.previous);
-    },
-    onSettled: () => {
+    onSuccess: (set, { logged_exercise_id, key }) =>
+      patchSession(queryClient, session_id, (s) =>
+        patchSets(s, logged_exercise_id, (all) => {
+          const at = all.findIndex((x) => x.id === `unsaved-${key}`);
+          const rest = all.filter((x) => x.id !== set.id);
+          return at < 0 ? [...rest, set] : rest.map((x) => (x.id === `unsaved-${key}` ? set : x));
+        })
+      ),
+    onError: (_error, { logged_exercise_id, key }) => {
+      patchSession(queryClient, session_id, (s) => patchSets(s, logged_exercise_id, (all) => all.filter((x) => x.id !== `unsaved-${key}`)));
+      // It may have arrived with only the answer getting lost.
       queryClient.invalidateQueries({ queryKey });
     },
   });
 }
 
-export function useAddSet(parent: CollaboratorResource) {
+export function useUpdateSet(session_id: Uuid) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ logged_exercise_id, input }: { logged_exercise_id: Uuid; input: CreateSetInput }) =>
-      apiClient.addSet(parent, logged_exercise_id, input),
-    onSuccess: () => invalidateParent(queryClient, parent),
+    ...sessionEdits(session_id),
+    mutationFn: ({ set, patch }: { set: ExerciseSet; patch: UpdateSetInput }) =>
+      apiClient.updateSet({ type: 'session', id: session_id }, set.logged_exercise_id, set.id, patch),
+    onMutate: async ({ set, patch }) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.session(session_id) });
+      const changed = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+      patchSession(queryClient, session_id, (s) =>
+        patchSets(s, set.logged_exercise_id, (all) => all.map((x) => (x.id === set.id ? { ...x, ...changed } : x)))
+      );
+    },
+    onSuccess: (updated) =>
+      patchSession(queryClient, session_id, (s) =>
+        patchSets(s, updated.logged_exercise_id, (all) => all.map((x) => (x.id === updated.id ? updated : x)))
+      ),
+    onError: () => queryClient.invalidateQueries({ queryKey: queryKeys.session(session_id) }),
   });
 }
 
-export function useDeleteSet(parent: CollaboratorResource) {
+export function useDeleteSet(session_id: Uuid) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (set: ExerciseSet) => apiClient.deleteSet(parent, set.logged_exercise_id, set.id),
-    onSuccess: () => invalidateParent(queryClient, parent),
+    ...sessionEdits(session_id),
+    mutationFn: (set: ExerciseSet) => apiClient.deleteSet({ type: 'session', id: session_id }, set.logged_exercise_id, set.id),
+    onMutate: (set) =>
+      patchSession(queryClient, session_id, (s) => patchSets(s, set.logged_exercise_id, (all) => all.filter((x) => x.id !== set.id))),
+    onError: () => queryClient.invalidateQueries({ queryKey: queryKeys.session(session_id) }),
   });
 }
 

@@ -149,26 +149,26 @@ function useAlertSound() {
   return { unlock, beep };
 }
 
-// The panel below used to only show for cardio sessions, with strength
-// getting a compact single-row strip instead - but live cardio tracking
-// never actually worked (a phone in a running shorts pocket locks, and a
-// locked screen stops BLE notifications from being processed at all - see
-// useWakeLock.ts) so cardio activities are now recorded on a watch and
-// imported after the fact (ImportCardioActivityControl.tsx), never live.
-// 'cardio' is still a real session kind, just never live - LiveView only
-// renders this component for an in-progress session, and an imported
-// activity is already complete by the time it exists, so this never
-// actually runs for one in practice. Strength is the only live session
-// kind left, so it gets the panel that used to be cardio-only.
-export function HeartRateMonitor({
-  session,
-  pinned,
-  onTogglePinned,
-}: {
-  session: WorkoutSession;
-  pinned: boolean;
-  onTogglePinned: () => void;
-}) {
+// 5-zone model as a fraction of max HR - the standard scheme.
+const HR_ZONES = [
+  { zone: 1, label: 'recovery', from: 0.5 },
+  { zone: 2, label: 'easy', from: 0.6 },
+  { zone: 3, label: 'aerobic', from: 0.7 },
+  { zone: 4, label: 'threshold', from: 0.8 },
+  { zone: 5, label: 'max', from: 0.9 },
+] as const;
+
+function zoneForPct(pct: number) {
+  for (let i = HR_ZONES.length - 1; i >= 0; i--) {
+    if (pct >= HR_ZONES[i].from) return HR_ZONES[i];
+  }
+  return HR_ZONES[0];
+}
+
+// Everything that has to keep running while the panel is closed: the
+// connection itself (it drops when this unmounts, so it lives in the header
+// of the workout), saving the readings, and the alert.
+export function useLiveHeartRate(session: WorkoutSession) {
   const addSamples = useAddHeartRateSamples(session.id);
   const bufferRef = React.useRef<HeartRateReading[]>([]);
 
@@ -177,13 +177,14 @@ export function HeartRateMonitor({
     const batch = bufferRef.current;
     bufferRef.current = [];
     addSamples.mutate(batch);
-  }, [addSamples]);
+  }, [addSamples.mutate]);
 
   const handleReading = React.useCallback((reading: HeartRateReading) => {
     bufferRef.current.push(reading);
   }, []);
 
-  const { isSupported, connected, connect, disconnect, deviceName, bpm, error } = useHeartRateMonitor(handleReading);
+  const monitor = useHeartRateMonitor(handleReading);
+  const { connected, bpm } = monitor;
 
   // Screen-locking is what stops BLE notifications from being processed in
   // the first place (see useWakeLock.ts) - only worth holding while a
@@ -199,133 +200,22 @@ export function HeartRateMonitor({
     };
   }, [connected, flush]);
 
-  if (!isSupported) return null;
-
-  if (!connected) {
-    return (
-      <div className="hr-panel">
-        <button type="button" className="btn-block hr-connect-btn" onClick={connect}>
-          Connect heart rate monitor
-        </button>
-        <p className="hr-panel-note">Keeps your screen on while connected, so readings don't stop when it would otherwise lock.</p>
-        {error && <p className="hr-error">{error}</p>}
-      </div>
-    );
-  }
-
-  return (
-    <ExpandedHrPanel
-      session={session}
-      bpm={bpm}
-      deviceName={deviceName}
-      onDisconnect={disconnect}
-      pinned={pinned}
-      onTogglePinned={onTogglePinned}
-    />
-  );
-}
-
-// 5-zone model as a fraction of max HR - the standard scheme (Z1 recovery
-// through Z5 max), colored as a teal->amber->coral ramp so it reads as "low
-// to high effort" using only the existing palette rather than inventing new
-// hues just for this.
-const HR_ZONES = [
-  { zone: 1, label: 'Recovery', from: 0.5, color: 'var(--teal)' },
-  { zone: 2, label: 'Easy', from: 0.6, color: 'color-mix(in srgb, var(--teal) 50%, var(--amber))' },
-  { zone: 3, label: 'Aerobic', from: 0.7, color: 'var(--amber)' },
-  { zone: 4, label: 'Threshold', from: 0.8, color: 'color-mix(in srgb, var(--amber) 50%, var(--coral))' },
-  { zone: 5, label: 'Max', from: 0.9, color: 'var(--coral)' },
-] as const;
-
-function zoneForPct(pct: number) {
-  for (let i = HR_ZONES.length - 1; i >= 0; i--) {
-    if (pct >= HR_ZONES[i].from) return HR_ZONES[i];
-  }
-  return HR_ZONES[0];
-}
-
-function ExpandedHrPanel({
-  session,
-  bpm,
-  deviceName,
-  onDisconnect,
-  pinned,
-  onTogglePinned,
-}: {
-  session: WorkoutSession;
-  bpm: number | null;
-  deviceName: string | null;
-  onDisconnect: () => void;
-  pinned: boolean;
-  onTogglePinned: () => void;
-}) {
   const [maxHr, setMaxHr] = useMaxHeartRate();
-  const [editingMaxHr, setEditingMaxHr] = React.useState(false);
   const [alertBpm, setAlertBpm, alertArmed, setAlertArmed] = useAlertSettings();
-  const [editingAlertBpm, setEditingAlertBpm] = React.useState(false);
-  const { unlock: unlockAlertSound, beep: playAlertBeep } = useAlertSound();
-  // Full-viewport readout for when the phone's on the floor (deadlifts,
-  // rack pulls) rather than in hand - same bpm/zone data, just big enough
-  // to read standing over it.
-  const [maximized, setMaximized] = React.useState(false);
-  // Collapsed by default once a set's actually being edited - the chart/
-  // zone bar/max row are the first thing worth giving back to the keyboard,
-  // and there's no reason to guess this per session when the DOM already
-  // knows: an editable field taking focus anywhere on the page is as good a
-  // signal as any that a set editor just opened. Manual toggle (below)
-  // always wins over this guess, in either direction.
-  const [collapsed, setCollapsed] = React.useState(false);
-  const manuallySet = React.useRef(false);
-  const panelRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    // Only counts as "editing" outside this panel - the max-HR field below
-    // is itself inside the collapsible region, so focusing it would
-    // otherwise collapse the very input being edited out from under itself.
-    const isEditable = (el: EventTarget | null) =>
-      el instanceof HTMLElement &&
-      (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') &&
-      !panelRef.current?.contains(el);
-    const onFocusIn = (e: FocusEvent) => {
-      if (isEditable(e.target)) {
-        manuallySet.current = false;
-        setCollapsed(true);
-      }
-    };
-    const onFocusOut = (e: FocusEvent) => {
-      if (isEditable(e.target) && !manuallySet.current) setCollapsed(false);
-    };
-    document.addEventListener('focusin', onFocusIn);
-    document.addEventListener('focusout', onFocusOut);
-    return () => {
-      document.removeEventListener('focusin', onFocusIn);
-      document.removeEventListener('focusout', onFocusOut);
-    };
-  }, []);
-
-  const toggleCollapsed = () => {
-    manuallySet.current = true;
-    setCollapsed((prev) => !prev);
-  };
+  const { unlock, beep } = useAlertSound();
 
   // The armed toggle's own click is a gesture, but "armed" is persisted -
   // reopening the app with it already on means that click never happens
   // again, so the AudioContext would never get created and every later
   // beep() would silently no-op forever. Unlocking on the first tap
-  // anywhere (connect, pin, chart range button, whatever comes first)
-  // covers that case without needing the user to re-toggle anything.
+  // anywhere covers that case without needing to re-toggle anything.
   React.useEffect(() => {
-    const onFirstPointerDown = () => {
-      unlockAlertSound();
-      document.removeEventListener('pointerdown', onFirstPointerDown);
-    };
-    document.addEventListener('pointerdown', onFirstPointerDown);
-    return () => document.removeEventListener('pointerdown', onFirstPointerDown);
-  }, [unlockAlertSound]);
+    if (!connected) return;
+    document.addEventListener('pointerdown', unlock, { once: true });
+    return () => document.removeEventListener('pointerdown', unlock);
+  }, [connected, unlock]);
 
-  const pctOfMax = bpm !== null ? bpm / maxHr : null;
-  const zone = pctOfMax !== null ? zoneForPct(pctOfMax) : null;
-  const overTarget = alertArmed && bpm !== null && bpm > alertBpm;
+  const overTarget = connected && alertArmed && bpm !== null && bpm > alertBpm;
 
   // Beeps once on the rising edge (crossing from at/under to over target),
   // then keeps reminding every ALERT_REPEAT_MS for as long as it stays over
@@ -341,173 +231,117 @@ function ExpandedHrPanel({
     }
     const now = Date.now();
     if (!wasOverRef.current || now - lastBeepAtRef.current >= ALERT_REPEAT_MS) {
-      playAlertBeep();
+      beep();
       lastBeepAtRef.current = now;
     }
     wasOverRef.current = true;
-  }, [overTarget, bpm, playAlertBeep]);
+  }, [overTarget, bpm, beep]);
 
-  const toggleAlertArmed = () => {
-    if (!alertArmed) unlockAlertSound();
+  const toggleAlert = () => {
+    if (!alertArmed) unlock();
     setAlertArmed(!alertArmed);
   };
 
-  if (maximized) {
-    return (
-      <div
-        className={`hr-maximized-overlay${overTarget ? ' hr-maximized-overlay--over' : ''}`}
-        style={{ '--hr-bpm': bpm ?? 60, '--hr-zone-color': zone?.color ?? 'var(--coral)' } as React.CSSProperties}
-        // Only a tap on empty background closes it - the chart below has
-        // its own range buttons, which need their clicks to reach them
-        // rather than bubbling up and dismissing the overlay.
-        onClick={(e) => {
-          if (e.target === e.currentTarget) setMaximized(false);
+  const zone = bpm !== null ? zoneForPct(bpm / maxHr) : null;
+  return { ...monitor, zone, maxHr, setMaxHr, alertBpm, setAlertBpm, alertArmed, toggleAlert, overTarget };
+}
+
+export type LiveHeartRate = ReturnType<typeof useLiveHeartRate>;
+
+// "Max 190 bpm": the number itself is the field.
+function BpmField({ label, value, onChange }: { label: string; value: number; onChange: (bpm: number) => void }) {
+  return (
+    <label className="hr-field">
+      {label}
+      <input
+        key={value}
+        inputMode="numeric"
+        autoComplete="off"
+        enterKeyHint="done"
+        defaultValue={value}
+        onFocus={(e) => e.target.select()}
+        onBlur={(e) => {
+          const bpm = parseInt(e.target.value, 10);
+          if (Number.isFinite(bpm) && bpm > 0) onChange(bpm);
+          else e.target.value = String(value);
         }}
-      >
-        <button
-          type="button"
-          className="icon-btn hr-maximized-close"
-          title="Exit full screen"
-          onClick={(e) => {
-            e.stopPropagation();
-            setMaximized(false);
-          }}
-        >
-          ✕
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
+    </label>
+  );
+}
+
+function ZoneBar({ zone }: { zone: LiveHeartRate['zone'] }) {
+  return (
+    <div className="hr-zones" aria-hidden="true">
+      {HR_ZONES.map((z) => (
+        <span key={z.zone} className={z.zone === zone?.zone ? 'is-now' : ''} />
+      ))}
+    </div>
+  );
+}
+
+// Opened from the heart in the workout header.
+export function HeartRatePanel({ heart, session }: { heart: LiveHeartRate; session: WorkoutSession }) {
+  // Full-viewport readout for when the phone's on the floor (deadlifts,
+  // rack pulls) rather than in hand - same bpm/zone data, just big enough
+  // to read standing over it.
+  const [big, setBig] = React.useState(false);
+  const { connected, bpm, zone, overTarget, alertBpm, alertArmed } = heart;
+
+  if (!connected) {
+    return (
+      <div className="hr-panel">
+        <button type="button" className="btn btn-ink btn-wide" onClick={heart.connect}>
+          Connect heart rate monitor
         </button>
+        <p className="hint">Keeps your screen on while connected, so readings don’t stop when it would otherwise lock.</p>
+        {heart.error && <p className="error-text">{heart.error}</p>}
+      </div>
+    );
+  }
 
-        <div className="hr-maximized-top">
-          <span className="hr-dot hr-maximized-dot" />
-          <div className="hr-maximized-bpm" style={{ color: overTarget ? 'var(--danger)' : (zone?.color ?? 'var(--coral)') }}>
-            {bpm !== null ? bpm : '--'}
-            <small> bpm</small>
-          </div>
-          {zone && (
-            <div className="hr-maximized-zone" style={{ color: zone.color }}>
-              Zone {zone.zone} · {zone.label}
-            </div>
-          )}
-          {alertArmed && (
-            <div className="hr-maximized-alert-note">{overTarget ? `Over ${alertBpm} bpm target` : `Target ≤ ${alertBpm} bpm`}</div>
-          )}
-        </div>
+  const zoneText = zone && `Zone ${zone.zone}, ${zone.label}`;
 
-        <div className="hr-maximized-chart">
-          <HrChart session={session} />
-        </div>
+  if (big) {
+    return (
+      <div className={`hr-big${overTarget ? ' is-over' : ''}`}>
+        <button type="button" className="btn hr-big-close" onClick={() => setBig(false)}>
+          Close
+        </button>
+        <div className="hr-big-value">{bpm ?? '–'}</div>
+        <div className="hr-big-zone">{zoneText}</div>
+        {alertArmed && <div className="hint">{overTarget ? `Over ${alertBpm} bpm` : `Alert over ${alertBpm} bpm`}</div>}
+        <ZoneBar zone={zone} />
+        <HrChart session={session} />
       </div>
     );
   }
 
   return (
-    <div
-      ref={panelRef}
-      className="hr-panel-live"
-      style={{ '--hr-bpm': bpm ?? 60, '--hr-zone-color': zone?.color ?? 'var(--coral)' } as React.CSSProperties}
-    >
-      <div className="hr-panel-live-top">
-        <span className="hr-dot" />
-        <span className="hr-value" style={overTarget ? { color: 'var(--danger)' } : undefined}>
-          {bpm !== null ? bpm : '--'}
-          <small> bpm</small>
-        </span>
-        {zone && (
-          <span className="hr-zone-label" style={{ color: zone.color }}>
-            Zone {zone.zone} · {zone.label}
-          </span>
-        )}
-        <button type="button" className="icon-btn hr-maximize-btn" title="Full screen readout" onClick={() => setMaximized(true)}>
-          ⛶
-        </button>
-        <button
-          type="button"
-          className={`icon-btn hr-pin-btn${pinned ? ' is-active' : ''}`}
-          title={pinned ? 'Unpin (let this section scroll away)' : 'Pin to top'}
-          onClick={onTogglePinned}
-        >
-          📌
-        </button>
-        <button
-          type="button"
-          className="icon-btn hr-collapse-btn"
-          title={collapsed ? 'Expand' : 'Collapse'}
-          onClick={toggleCollapsed}
-        >
-          {collapsed ? '▸' : '▾'}
-        </button>
-        <button type="button" className="icon-btn hr-disconnect" title={`Disconnect${deviceName ? ` ${deviceName}` : ''}`} onClick={onDisconnect}>
-          ✕
+    <div className="hr-panel">
+      <div className="hr-now">
+        <span className={`hr-value${overTarget ? ' is-over' : ''}`}>{bpm ?? '–'}</span>
+        <span className="aside">bpm</span>
+        <span className="aside hr-zone">{zoneText}</span>
+      </div>
+      <ZoneBar zone={zone} />
+      <HrChart session={session} />
+      <div className="hr-settings">
+        <BpmField label="Max" value={heart.maxHr} onChange={heart.setMaxHr} />
+        <BpmField label="Alert over" value={alertBpm} onChange={heart.setAlertBpm} />
+        <button type="button" className="chip" aria-pressed={alertArmed} onClick={heart.toggleAlert}>
+          {alertArmed ? 'Alert on' : 'Alert off'}
         </button>
       </div>
-
-      {!collapsed && (
-        <>
-          <HrChart session={session} />
-
-          <div className="hr-zone-bar">
-            {HR_ZONES.map((z) => (
-              <div
-                key={z.zone}
-                className={`hr-zone-segment${zone?.zone === z.zone ? ' hr-zone-segment--active' : ''}`}
-                style={{ background: z.color }}
-                title={`Zone ${z.zone} · ${z.label} (${Math.round(z.from * 100)}%+ of max)`}
-              />
-            ))}
-          </div>
-
-          <div className="hr-max-row">
-            {editingMaxHr ? (
-              <input
-                type="number"
-                className="hr-max-input"
-                autoFocus
-                defaultValue={maxHr}
-                onBlur={(e) => {
-                  const value = parseInt(e.target.value, 10);
-                  if (Number.isFinite(value) && value > 0) setMaxHr(value);
-                  setEditingMaxHr(false);
-                }}
-                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-              />
-            ) : (
-              <button type="button" className="hr-max-btn" onClick={() => setEditingMaxHr(true)}>
-                Max {maxHr} bpm{pctOfMax !== null ? ` · ${Math.round(pctOfMax * 100)}%` : ''}
-              </button>
-            )}
-
-            <button
-              type="button"
-              className={`icon-btn hr-alert-arm-btn${alertArmed ? ' is-active' : ''}`}
-              title={alertArmed ? 'Disarm target alert' : 'Arm target alert'}
-              onClick={toggleAlertArmed}
-            >
-              {alertArmed ? '🔔' : '🔕'}
-            </button>
-            {editingAlertBpm ? (
-              <input
-                type="number"
-                className="hr-max-input"
-                autoFocus
-                defaultValue={alertBpm}
-                onBlur={(e) => {
-                  const value = parseInt(e.target.value, 10);
-                  if (Number.isFinite(value) && value > 0) setAlertBpm(value);
-                  setEditingAlertBpm(false);
-                }}
-                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-              />
-            ) : (
-              <button
-                type="button"
-                className={`hr-max-btn${overTarget ? ' hr-max-btn--over' : ''}`}
-                onClick={() => setEditingAlertBpm(true)}
-              >
-                Alert over {alertBpm} bpm
-              </button>
-            )}
-          </div>
-        </>
-      )}
+      <div className="hr-settings">
+        <button type="button" className="btn" onClick={() => setBig(true)}>
+          Full screen
+        </button>
+        <button type="button" className="btn" title={heart.deviceName ?? undefined} onClick={heart.disconnect}>
+          Disconnect
+        </button>
+      </div>
     </div>
   );
 }

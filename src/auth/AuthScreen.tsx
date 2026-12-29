@@ -29,80 +29,37 @@ export function AuthScreen() {
     }
   };
 
+  const field = (label: string, type: string, value: string, onChange: (value: string) => void, autoComplete: string) => (
+    <label className="stack">
+      {label}
+      <input className="line-input" type={type} autoComplete={autoComplete} value={value} onChange={(e) => onChange(e.target.value)} disabled={isLoading} required />
+    </label>
+  );
+
   return (
-    <div id="user-setup">
-      <div className="add-form">
-        {error && (
-          <div
-            style={{
-              color: 'var(--danger)',
-              marginBottom: '15px',
-              padding: '10px',
-              background: 'color-mix(in srgb, var(--danger) 14%, transparent)',
-              borderRadius: '6px',
-            }}
-          >
-            {error}
-          </div>
-        )}
-
-        <div style={{ maxWidth: '360px', border: '2px solid var(--line-strong)', borderRadius: '8px', padding: '20px' }}>
-          <h3 className="container-header">{mode === 'login' ? 'Log In' : 'Create Account'}</h3>
-
-          <form onSubmit={handleSubmit}>
-            {mode === 'register' && (
-              <div className="form-row">
-                <label>Display name:</label>
-                <input
-                  type="text"
-                  placeholder="Alice"
-                  value={display_name}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  disabled={isLoading}
-                  required
-                />
-              </div>
-            )}
-            <div className="form-row">
-              <label>Email:</label>
-              <input
-                type="email"
-                placeholder="alice@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={isLoading}
-                required
-              />
-            </div>
-            <div className="form-row">
-              <label>Password:</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={isLoading}
-                required
-              />
-            </div>
-            <div className="form-row">
-              <button type="submit" className="ok-btn" disabled={isLoading} style={{ width: '100%' }}>
-                {isLoading ? 'Please wait...' : mode === 'login' ? 'Log In' : 'Create Account'}
-              </button>
-            </div>
-          </form>
-
-          <button
-            className="btn-subtle btn-colors-subtle"
-            onClick={() => {
-              setError(null);
-              setMode(mode === 'login' ? 'register' : 'login');
-            }}
-            style={{ width: '100%' }}
-          >
-            {mode === 'login' ? "Don't have an account? Register" : 'Already have an account? Log in'}
+    <div className="screen">
+      <main className="auth">
+        <h1>{mode === 'login' ? 'Training' : 'New account'}</h1>
+        {error && <p className="error-text">{error}</p>}
+        <form className="stack" onSubmit={handleSubmit}>
+          {mode === 'register' && field('Name', 'text', display_name, setDisplayName, 'name')}
+          {field('Email', 'email', email, setEmail, 'email')}
+          {field('Password', 'password', password, setPassword, mode === 'login' ? 'current-password' : 'new-password')}
+          <button type="submit" className="btn btn-ink btn-start" disabled={isLoading}>
+            {mode === 'login' ? 'Log in' : 'Create account'}
           </button>
-        </div>
-      </div>
+        </form>
+        <button
+          type="button"
+          className="text-button is-centred"
+          onClick={() => {
+            setError(null);
+            setMode(mode === 'login' ? 'register' : 'login');
+          }}
+        >
+          {mode === 'login' ? 'Create an account' : 'I already have an account'}
+        </button>
+      </main>
     </div>
   );
 }

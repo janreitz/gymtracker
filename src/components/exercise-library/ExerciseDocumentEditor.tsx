@@ -40,44 +40,41 @@ export function ExerciseDocumentEditor({ exercise_id, onDone }: { exercise_id: s
     updateExercise.mutate({ id: exercise.id, patch: { name: newName } });
   };
 
+  const kinds = [
+    { kind: 'strength', label: 'Strength' },
+    { kind: 'cardio', label: 'Cardio' },
+    { kind: 'mixed', label: 'Undecided' },
+  ] as const;
+
   return (
-    <div>
-      <div className="form-row">
-        <label className="container-header">Exercise: </label>
-        <input type="text" value={nameInputValue} onChange={(e) => setNameInputValue(e.target.value)} />
-        <button
-          className={duplicate ? 'btn-colors-warn' : 'btn-colors-subtle'}
-          disabled={renameDisabled}
-          onClick={handleRename}
-        >
-          {duplicate ? 'Merge exercises' : 'Rename'}
+    <div className="stack">
+      <input
+        className="line-input is-title"
+        aria-label="Name"
+        autoComplete="off"
+        value={nameInputValue}
+        onChange={(e) => setNameInputValue(e.target.value)}
+      />
+      {hasChanged && newName && (
+        <button type="button" className="btn btn-ink" disabled={renameDisabled} onClick={handleRename}>
+          {duplicate ? `Merge into ${newName}` : 'Rename'}
         </button>
-      </div>
+      )}
 
-      <div className="info-container">
-        <span className="info-item">Created: {new Date(exercise.created_at).toLocaleString()}</span>
-        {exercise.last_edited_at !== exercise.created_at && (
-          <span className="info-item">Last edited: {new Date(exercise.last_edited_at).toLocaleString()}</span>
-        )}
-      </div>
-
-      <div className="form-section">
-        <label className="field-label" htmlFor="exercise-notes-input">
-          Notes
-        </label>
+      <section>
+        <h2>Notes</h2>
         <textarea
           ref={notesTextareaRef}
-          id="exercise-notes-input"
-          className="notes-textarea"
+          aria-label="Notes"
           defaultValue={exercise.notes || ''}
-          placeholder="Add exercise notes, instructions, or tips..."
+          placeholder="How to do it, settings, tips"
           rows={4}
           onBlur={() => updateExercise.mutate({ id: exercise.id, patch: { notes: notesTextareaRef.current?.value ?? '' } })}
         />
-      </div>
+      </section>
 
-      <div className="form-section">
-        <label className="field-label">Tags</label>
+      <section>
+        <h2>Tags</h2>
         <TagsEditor
           exercise={exercise}
           onAddTag={(tag) => updateExercise.mutate({ id: exercise.id, patch: { tags: [...exercise.tags, tag] } })}
@@ -85,45 +82,24 @@ export function ExerciseDocumentEditor({ exercise_id, onDone }: { exercise_id: s
             updateExercise.mutate({ id: exercise.id, patch: { tags: exercise.tags.filter((t) => t !== tag) } })
           }
         />
-      </div>
+      </section>
 
-      <div className="form-section">
-        <label className="field-label">Field style</label>
-        <div className="tab-container tab-container--compact">
-          <button
-            type="button"
-            className={`tab ${exercise.kind === 'strength' ? 'tab-active' : ''}`}
-            onClick={() => updateExercise.mutate({ id: exercise.id, patch: { kind: 'strength' } })}
-          >
-            Strength
-          </button>
-          <button
-            type="button"
-            className={`tab ${exercise.kind === 'cardio' ? 'tab-active' : ''}`}
-            onClick={() => updateExercise.mutate({ id: exercise.id, patch: { kind: 'cardio' } })}
-          >
-            Cardio
-          </button>
-          <button
-            type="button"
-            className={`tab ${exercise.kind === 'mixed' ? 'tab-active' : ''}`}
-            onClick={() => updateExercise.mutate({ id: exercise.id, patch: { kind: 'mixed' } })}
-          >
-            Mixed
-          </button>
+      <section>
+        <h2>Kind</h2>
+        <div className="segmented">
+          {kinds.map((k) => (
+            <button
+              key={k.kind}
+              type="button"
+              aria-pressed={exercise.kind === k.kind}
+              onClick={() => updateExercise.mutate({ id: exercise.id, patch: { kind: k.kind } })}
+            >
+              {k.label}
+            </button>
+          ))}
         </div>
-        {exercise.kind === 'mixed' && (
-          <p className="field-hint">
-            Shows every field in the set editor until a logged set narrows this automatically, or you set it above.
-          </p>
-        )}
-      </div>
-
-      <div className="form-row">
-        <button className="ok-btn" onClick={onDone}>
-          Done
-        </button>
-      </div>
+        {exercise.kind === 'mixed' && <p className="hint">Settled by the first set you log.</p>}
+      </section>
     </div>
   );
 }

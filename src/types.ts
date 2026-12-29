@@ -24,7 +24,7 @@ export interface Collaborator {
 
 // Which set fields are relevant for this exercise - distinct from
 // SessionKind below (that's about the session/TCX-import, this is about
-// which InputGroups SetEditor shows). 'mixed' (the default for a new
+// which numbers a set has, see fieldsFor). 'mixed' (the default for a new
 // exercise) shows every field - it's an explicit choice rather than a
 // null placeholder, so it stays a one-tap revert in the exercise library
 // (see ExerciseDocumentEditor.tsx) instead of a one-way inference.

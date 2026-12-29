@@ -1,0 +1,150 @@
+import * as React from 'react';
+import { Exercise, Uuid, WorkoutSession } from '../../types';
+import { age, formatClock, formatNumber } from '../../format';
+import { getSeries, Series } from '../../analysis/metrics';
+import { Down } from '../../workout/icons';
+import { getMostRecentPr } from './metrics';
+
+// Plotly is most of the app's download, and only these charts need it.
+const ExerciseAnalysis = React.lazy(() => import('../../analysis/ExerciseAnalysis').then((m) => ({ default: m.ExerciseAnalysis })));
+
+const ABOUT: Record<Series['metric'], string> = {
+  e1rm: 'Estimated one-rep max',
+  reps: 'Most reps in a set',
+  time: 'Longest set',
+  distance: 'Longest distance',
+};
+
+const show: Record<Series['metric'], (n: number) => string> = {
+  e1rm: (n) => `${Math.round(n)} kg`,
+  reps: (n) => `${n} reps`,
+  time: formatClock,
+  distance: (n) => `${formatNumber(n / 1000)} km`,
+};
+
+const STEPS: Record<Series['metric'], number[]> = {
+  e1rm: [1, 2, 5, 10, 20, 50, 100],
+  reps: [1, 2, 5, 10, 20, 50],
+  time: [5, 15, 30, 60, 300, 600, 900, 1800, 3600],
+  distance: [100, 500, 1000, 2000, 5000, 10000],
+};
+
+const day = (d: Date, year: boolean) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: year ? 'numeric' : undefined });
+
+function LineChart({ series, at, onAt }: { series: Series; at: number; onAt: (i: number | null) => void }) {
+  const { points, metric } = series;
+  const values = points.map((p) => p.value);
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  // All the same: one line, through the middle.
+  const flat = high === low;
+  const step = flat ? high : (STEPS[metric].find((s) => (high - low) / s <= 3) ?? high - low);
+  const bottom = flat ? 0 : Math.max(0, Math.floor(low / step) * step);
+  const top = flat ? high * 2 : Math.ceil(high / step) * step;
+  const from = points[0].date.getTime();
+  const span = points[points.length - 1].date.getTime() - from || 1;
+  const x = (i: number) => ((points[i].date.getTime() - from) / span) * 100;
+  const y = (v: number) => 100 - ((v - bottom) / (top - bottom)) * 100;
+  const lines: number[] = [];
+  for (let v = bottom + step; v <= (flat ? high : top + step / 100); v += step) lines.push(v);
+
+  const plot = React.useRef<HTMLDivElement>(null);
+  const look = (e: React.PointerEvent) => {
+    const box = plot.current!.getBoundingClientRect();
+    const want = ((e.clientX - box.left) / box.width) * 100;
+    onAt(points.reduce((best, _, i) => (Math.abs(x(i) - want) < Math.abs(x(best) - want) ? i : best), 0));
+  };
+
+  return (
+    <div
+      className="chart"
+      onPointerDown={look}
+      onPointerMove={look}
+      onPointerLeave={() => onAt(null)}
+      onPointerCancel={() => onAt(null)}
+    >
+      {lines.map((v) => (
+        <div key={v} className="chart-line" style={{ top: `${y(v)}%` }}>
+          <span>{metric === 'time' ? formatClock(v) : metric === 'distance' ? formatNumber(v / 1000) : v}</span>
+        </div>
+      ))}
+      <div className="chart-plot" ref={plot}>
+        <svg role="img" aria-label={`${ABOUT[metric]} over time`} viewBox="0 0 100 100" preserveAspectRatio="none">
+          <path d={points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(2)} ${y(p.value).toFixed(2)}`).join(' ')} vectorEffect="non-scaling-stroke" />
+        </svg>
+        {at !== points.length - 1 && <span className="chart-hair" style={{ left: `${x(at)}%` }} />}
+        <span className="chart-dot" style={{ left: `${x(at)}%`, top: `${y(points[at].value)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+// How one exercise has been going. Opens on the one with the latest record.
+export function ExerciseProgress({ sessions, exercises }: { sessions: WorkoutSession[]; exercises: Exercise[] }) {
+  const all = React.useMemo(
+    () =>
+      exercises
+        .map((exercise) => ({ exercise, series: getSeries(sessions, exercise.id) }))
+        .filter((x): x is { exercise: Exercise; series: Series } => x.series !== null)
+        .sort((a, b) => a.exercise.name.localeCompare(b.exercise.name)),
+    [sessions, exercises]
+  );
+  const record = React.useMemo(() => getMostRecentPr(sessions, exercises)?.exerciseId, [sessions, exercises]);
+  const [picked, setPicked] = React.useState<Uuid | null>(null);
+  const [scrubbed, setScrubbed] = React.useState<number | null>(null);
+  const [more, setMore] = React.useState(false);
+
+  const shown = all.find((x) => x.exercise.id === (picked ?? record)) ?? all[0];
+  if (!shown) return null;
+
+  const { exercise, series } = shown;
+  const { points, metric } = series;
+  const at = Math.min(scrubbed ?? points.length - 1, points.length - 1);
+  const point = points[at];
+  const best = Math.max(...points.map((p) => p.value));
+  const isBest = points.length > 1 && points.findIndex((p) => p.value === best) === at;
+  const thisYear = (d: Date) => d.getFullYear() === new Date().getFullYear();
+
+  return (
+    <section>
+      <div className="picker">
+        <h2>{exercise.name}</h2>
+        <Down />
+        <select
+          aria-label="Exercise"
+          value={exercise.id}
+          onChange={(e) => {
+            setPicked(e.target.value);
+            setScrubbed(null);
+          }}
+        >
+          {all.map((x) => (
+            <option key={x.exercise.id} value={x.exercise.id}>
+              {x.exercise.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="chart-now">
+        <strong>{show[metric](point.value)}</strong>
+        <span className="aside">{scrubbed === null ? `${age(point.date.toISOString())} ago` : day(point.date, !thisYear(point.date))}</span>
+        {isBest && <span className="best">best yet</span>}
+      </div>
+      {points.length > 1 && <LineChart series={series} at={at} onAt={setScrubbed} />}
+      <p className="hint">
+        {ABOUT[metric]}
+        {points.length > 1 && ` since ${points[0].date.toLocaleDateString('en-GB', { month: 'long', year: thisYear(points[0].date) ? undefined : 'numeric' })}`}
+      </p>
+      {metric === 'e1rm' && !more && (
+        <button type="button" className="text-button" onClick={() => setMore(true)}>
+          More charts
+        </button>
+      )}
+      {metric === 'e1rm' && more && (
+        <React.Suspense fallback={<div className="more-charts" />}>
+          <ExerciseAnalysis sessions={sessions} exercise_id={exercise.id} />
+        </React.Suspense>
+      )}
+    </section>
+  );
+}

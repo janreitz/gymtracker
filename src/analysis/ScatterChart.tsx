@@ -1,10 +1,15 @@
 import Plot from 'react-plotly.js';
 import { calculate1RM, SetDataPoint } from './metrics';
+import { PLOT } from './plot';
 
-export function ScatterChart({ sets, exerciseName }: { sets: SetDataPoint[]; exerciseName: string }) {
-  if (sets.length === 0) {
-    return <div className="empty-chart">No data for this exercise</div>;
-  }
+// Pale for the oldest sessions, dark for the latest.
+const OLD_TO_NEW: [number, string][] = [
+  [0, '#c5d0d7'],
+  [1, PLOT.ink],
+];
+
+export function ScatterChart({ sets }: { sets: SetDataPoint[] }) {
+  if (sets.length === 0) return null;
 
   const allTimes = sets.map((s) => s.date.getTime());
   const minDate = Math.min(...allTimes);
@@ -48,7 +53,7 @@ export function ScatterChart({ sets, exerciseName }: { sets: SetDataPoint[]; exe
         marker: {
           size: pointsWithThisRing.map((d) => baseSize + d.ringSize * ringGap),
           color: pointsWithThisRing.map((d) => d.time),
-          colorscale: 'Viridis',
+          colorscale: OLD_TO_NEW,
           cmin: minDate,
           cmax: maxDate,
           opacity: 0.8,
@@ -70,7 +75,7 @@ export function ScatterChart({ sets, exerciseName }: { sets: SetDataPoint[]; exe
     marker: {
       size: baseSize,
       color: allTimes,
-      colorscale: 'Viridis',
+      colorscale: OLD_TO_NEW,
       cmin: minDate,
       cmax: maxDate,
       line: { color: '#fff', width: 1 },
@@ -80,35 +85,20 @@ export function ScatterChart({ sets, exerciseName }: { sets: SetDataPoint[]; exe
       const key = `${d.reps}-${d.weight}`;
       const data = pointData.get(key)!;
       const e1rm = calculate1RM(d.weight, d.reps);
-      return `<b>e1RM:</b> ${e1rm.toFixed(1)}kg<br>` + `<b>Sessions:</b><br>${formatDates(data.times)}`;
+      return `Estimated max ${Math.round(e1rm)} kg<br>` + `${formatDates(data.times)}`;
     }),
     hovertemplate: '<b>%{y} kg × %{x} reps</b><br>%{text}<extra></extra>',
-    hoverlabel: { bgcolor: '#f3f4f6', bordercolor: '#6b7280', font: { color: '#6b7280', size: 12 } },
     showlegend: false,
   };
 
   const data = [...ringTraces, trace].filter(Boolean);
 
-  const layout = {
-    title: { text: `${exerciseName} - Weight vs Reps`, font: { family: 'system-ui', size: 16, color: '#1f2937' } },
-    xaxis: {
-      title: { text: 'Reps', font: { size: 14, color: '#374151' } },
-      gridcolor: '#e5e7eb',
-      linecolor: '#d1d5db',
-      dtick: 1,
-    },
-    yaxis: {
-      title: { text: 'Weight (kg)', font: { size: 14, color: '#374151' } },
-      gridcolor: '#e5e7eb',
-      linecolor: '#d1d5db',
-    },
-    paper_bgcolor: 'rgba(0,0,0,0)',
-    plot_bgcolor: 'rgba(0,0,0,0)',
-    margin: { t: 50, r: 20, b: 50, l: 60 },
-    hovermode: 'closest',
-  };
-
-  const config = { responsive: true, displayModeBar: false };
-
-  return <Plot data={data} layout={layout} config={config} style={{ width: '100%', height: '350px' }} />;
+  return (
+    <Plot
+      data={data}
+      layout={PLOT.layout({ title: { text: 'Reps' }, dtick: sets.some((d) => d.reps > 12) ? 5 : 1 }, { title: { text: 'Weight, kg' } })}
+      config={PLOT.config}
+      style={PLOT.style}
+    />
+  );
 }

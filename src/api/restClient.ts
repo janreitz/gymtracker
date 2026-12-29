@@ -75,6 +75,8 @@ import {
 // of assuming it owns the site root - see vite.config.js.
 const BASE = `${import.meta.env.BASE_URL}api`;
 
+const SAVE_SET_TIMEOUT_MS = 20_000;
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(BASE + path, {
     ...init,
@@ -93,8 +95,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 function get<T>(path: string): Promise<T> {
   return request<T>(path);
 }
-function post<T>(path: string, body?: unknown): Promise<T> {
-  return request<T>(path, { method: 'POST', body: body !== undefined ? JSON.stringify(body) : undefined });
+function post<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  return request<T>(path, { method: 'POST', body: body !== undefined ? JSON.stringify(body) : undefined, signal });
 }
 function patchReq<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
@@ -478,10 +480,13 @@ export class RestApiClient implements ApiClient {
     if (parent.type === 'template') {
       throw new ApiError('Editing a template’s exercises is not supported by the backend yet', 501);
     }
-    // input's fields already match CreateLoggedSetRequest field-for-field;
-    // the one extra key (logged_at, which the backend doesn't accept) is
-    // silently ignored by serde rather than rejected.
-    const row = await post<LoggedSetRow>(`/sessions/${parent.id}/exercises/${logged_exercise_id}/sets`, input);
+    // Gives up after a while instead of waiting forever on bad gym wifi, so
+    // the set can go back to being unlogged (see WorkoutScreen's log).
+    const row = await post<LoggedSetRow>(
+      `/sessions/${parent.id}/exercises/${logged_exercise_id}/sets`,
+      input,
+      AbortSignal.timeout?.(SAVE_SET_TIMEOUT_MS)
+    );
     return mapSet(row, logged_exercise_id);
   }
 

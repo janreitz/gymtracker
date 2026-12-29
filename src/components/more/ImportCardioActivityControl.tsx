@@ -134,19 +134,19 @@ export function ImportCardioActivityControl() {
   };
 
   return (
-    <div className="container">
-      <h3 className="container-header">Import cardio activity</h3>
+    <section>
+      <h2>Import cardio activity</h2>
 
       {stage.type === 'idle' && (
         <>
-          <p className="user-info-text">Import a run (or ride, etc.) recorded on a watch - a TCX export from Garmin Connect, Strava, or similar.</p>
+          <p>Import a run (or ride, etc.) recorded on a watch - a TCX export from Garmin Connect, Strava, or similar.</p>
           <input ref={fileInputRef} type="file" accept=".tcx,application/xml,text/xml" onChange={handleFileChange} />
         </>
       )}
 
       {stage.type === 'confirm' && (
         <>
-          <p className="user-info-text">
+          <p>
             "{stage.fileName}" - {stage.activity.sport}, {formatDuration(stage.activity.duration_seconds ?? 0)}
             {stage.activity.distance_meters !== undefined
               ? `, ${convertMetersToDisplayUnit(stage.activity.distance_meters, 'km').toFixed(2)}km`
@@ -156,13 +156,13 @@ export function ImportCardioActivityControl() {
             {stage.activity.trackpoints.filter((tp) => tp.latitude !== undefined).length} with position).
           </p>
           {stage.activity.activityCount > 1 && (
-            <p className="import-note">This file has {stage.activity.activityCount} activities - only the first will be imported.</p>
+            <p className="hint">This file has {stage.activity.activityCount} activities - only the first will be imported.</p>
           )}
-          <div className="compact-button-row">
-            <button className="ok-btn" onClick={handleConfirm}>
+          <div className="button-row">
+            <button className="btn btn-ink" onClick={handleConfirm}>
               Import
             </button>
-            <button className="btn-subtle" onClick={() => setStage({ type: 'idle' })}>
+            <button className="btn" onClick={() => setStage({ type: 'idle' })}>
               Cancel
             </button>
           </div>
@@ -173,7 +173,7 @@ export function ImportCardioActivityControl() {
         <>
           <pre className="import-log">{stage.log.join('\n')}</pre>
           {stage.type === 'done' && (
-            <button className="btn-subtle" onClick={() => setStage({ type: 'idle' })}>
+            <button className="btn" onClick={() => setStage({ type: 'idle' })}>
               Import another file
             </button>
           )}
@@ -182,12 +182,12 @@ export function ImportCardioActivityControl() {
 
       {stage.type === 'error' && (
         <>
-          <p className="import-error">{stage.message}</p>
-          <button className="btn-subtle" onClick={() => setStage({ type: 'idle' })}>
+          <p className="error-text">{stage.message}</p>
+          <button className="btn" onClick={() => setStage({ type: 'idle' })}>
             Try again
           </button>
         </>
       )}
-    </div>
+    </section>
   );
 }

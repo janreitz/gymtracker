@@ -1,31 +1,29 @@
+import { formatNumber } from '../format';
 import { ExerciseDataPoint } from './metrics';
 
 export function ExerciseHistory({ exerciseData }: { exerciseData: ExerciseDataPoint[] }) {
-  if (exerciseData.length === 0) {
-    return <div className="empty-chart">No data for this exercise</div>;
-  }
-
   return (
-    <div className="exercise-history">
-      <h4>Session History</h4>
-      <div className="history-table">
-        <div className="history-header">
-          <span>Date</span>
-          <span>Best Set</span>
-          <span>e1RM</span>
-          <span>Sets</span>
-        </div>
-        {[...exerciseData].reverse().map((d, i) => (
-          <div key={i} className="history-row">
-            <span>{d.date.toLocaleDateString()}</span>
-            <span>
-              {d.weight}kg × {d.reps}
-            </span>
-            <span>{d.e1rm.toFixed(1)}kg</span>
-            <span>{d.allSets.length}</span>
-          </div>
+    <table className="history">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Best set</th>
+          <th>Est. max</th>
+          <th>Sets</th>
+        </tr>
+      </thead>
+      <tbody>
+        {[...exerciseData].reverse().map((d) => (
+          <tr key={d.date.getTime()}>
+            <td>{d.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' })}</td>
+            <td>
+              {formatNumber(d.weight)} kg × {d.reps}
+            </td>
+            <td>{Math.round(d.e1rm)} kg</td>
+            <td>{d.allSets.length}</td>
+          </tr>
         ))}
-      </div>
-    </div>
+      </tbody>
+    </table>
   );
 }

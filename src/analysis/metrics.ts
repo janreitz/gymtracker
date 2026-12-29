@@ -63,30 +63,6 @@ export interface SetDataPoint {
   session_idx: number;
 }
 
-export function getAllSets(sessions: WorkoutSession[], exercise_id: Uuid): SetDataPoint[] {
-  const sets: SetDataPoint[] = [];
-
-  sessions.forEach((session, session_index) => {
-    const loggedExercise = session.exercises.find((le) => le.exercise_id === exercise_id);
-    if (!loggedExercise) return;
-
-    loggedExercise.sets.forEach((set, exercise_index) => {
-      if (set.weight_kg && set.reps) {
-        sets.push({
-          date: new Date(session.started_at),
-          weight: set.weight_kg,
-          reps: set.reps,
-          e1rm: calculate1RM(set.weight_kg, set.reps),
-          exercise_idx: exercise_index,
-          session_idx: session_index,
-        });
-      }
-    });
-  });
-
-  return sets.sort((a, b) => a.date.getTime() - b.date.getTime());
-}
-
 export function getBestSetsPerSession(sessions: WorkoutSession[], exercise_id: Uuid): SetDataPoint[] {
   const sets: SetDataPoint[] = [];
 
@@ -107,4 +83,30 @@ export function getBestSetsPerSession(sessions: WorkoutSession[], exercise_id: U
   });
 
   return sets.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+export interface Series {
+  metric: 'e1rm' | 'reps' | 'time' | 'distance';
+  points: { date: Date; value: number }[];
+}
+
+// The best set of each session, by what the exercise is mostly about: weight
+// if there is any, else distance, reps or time.
+export function getSeries(sessions: WorkoutSession[], exercise_id: Uuid): Series | null {
+  const days = sessions
+    .map((s) => ({ date: new Date(s.started_at), sets: s.exercises.filter((le) => le.exercise_id === exercise_id).flatMap((le) => le.sets) }))
+    .filter((d) => d.sets.length > 0)
+    .sort((a, b) => a.date.getTime() - b.date.getTime());
+  const value: Record<Series['metric'], (set: ExerciseSet) => number> = {
+    e1rm: (s) => calculate1RM(s.weight_kg ?? 0, s.reps ?? 0),
+    distance: (s) => s.distance_meters ?? 0,
+    reps: (s) => s.reps ?? 0,
+    time: (s) => s.duration_seconds ?? 0,
+  };
+  const has = (metric: Series['metric']) => days.filter((d) => d.sets.some((s) => value[metric](s) > 0)).length;
+  // A single weighted pull-up shouldn't hide all the ones without.
+  const metric = (['e1rm', 'distance', 'reps', 'time'] as const).find((m) => has(m) > 0 && has(m) >= days.length / 2);
+  if (!metric) return null;
+  const points = days.map((d) => ({ date: d.date, value: Math.max(...d.sets.map(value[metric])) })).filter((p) => p.value > 0);
+  return { metric, points };
 }
