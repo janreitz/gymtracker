@@ -43,9 +43,11 @@ function NumberInput({ field, draft, last, history, onChange }: { field: Field; 
   );
 }
 
-// The one set being worked on. What's dialled in stays in here until it's
-// logged; `onLeave` hands it over when the card closes any other way.
+// The one set being worked on. What's dialled in stays in here until `onDone`.
+// With `onLeave` it's handed over as well when the card closes by itself, so
+// that a set still to be done keeps its numbers; Cancel always drops them.
 export function SetCard({
+  id,
   initial,
   last,
   logged,
@@ -55,8 +57,10 @@ export function SetCard({
   performed_by,
   onDone,
   onLeave,
+  onCancel,
   onDelete,
 }: {
+  id: string;
   initial: Draft;
   last?: Draft;
   logged: boolean;
@@ -65,7 +69,8 @@ export function SetCard({
   performers: { id: Uuid; name: string }[];
   performed_by: Uuid | undefined;
   onDone: (draft: Draft, performed_by: Uuid | undefined) => void;
-  onLeave: (draft: Draft, performed_by: Uuid | undefined) => void;
+  onLeave?: (draft: Draft) => void;
+  onCancel: () => void;
   onDelete: () => void;
 }) {
   const [draft, setDraft] = React.useState(initial);
@@ -82,11 +87,12 @@ export function SetCard({
   // A plate on the belt, metres on the rower: there when needed.
   const offer: Field | null = !known || fields.length !== 1 ? null : fields[0] === 'reps' ? 'weight' : 'distance';
 
-  const latest = React.useRef({ draft, by, onLeave });
-  latest.current = { draft, by, onLeave };
+  const before = React.useRef(initial);
+  const latest = React.useRef({ draft, onLeave });
+  latest.current = { draft, onLeave };
   const settled = React.useRef(false);
   React.useEffect(() => {
-    const leave = () => !settled.current && latest.current.onLeave(latest.current.draft, latest.current.by);
+    const leave = () => !settled.current && latest.current.onLeave?.(latest.current.draft);
     // Locking the phone may be the last thing the page notices.
     const hide = () => document.visibilityState === 'hidden' && leave();
     document.addEventListener('visibilitychange', hide);
@@ -106,7 +112,7 @@ export function SetCard({
   const writing = chips.length === 0 || ownWords || (draft.note !== '' && !picked);
 
   return (
-    <div className="card set-card" ref={card}>
+    <div id={id} className="card set-card" ref={card}>
       {!known && (
         <div className="segmented">
           {KINDS.map((k, i) => (
@@ -180,6 +186,18 @@ export function SetCard({
       )}
 
       <div className="set-actions">
+        <button
+          type="button"
+          className="btn btn-cancel"
+          onClick={() => {
+            settled.current = true;
+            // Locking the phone may have handed the numbers over already.
+            onLeave?.(before.current);
+            onCancel();
+          }}
+        >
+          Cancel
+        </button>
         {offer && (
           <button type="button" className="btn" onClick={() => setExtraFields([...extraFields, offer])}>
             {NAMES[offer]}

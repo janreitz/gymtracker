@@ -111,6 +111,36 @@ function Workout({
     setCurrent(entry?.plan[0]?.id ?? null);
   };
 
+  // Opening one thing folds away another, often further up. What was tapped
+  // stays where it is instead of jumping away from under the finger.
+  const list = React.useRef<HTMLElement>(null);
+  const tapped = React.useRef<{ id: string; top: number } | null>(null);
+  const tap = (id: string, change: () => void) => {
+    const row = document.getElementById(id);
+    if (row) tapped.current = { id, top: row.getBoundingClientRect().top };
+    change();
+  };
+  React.useLayoutEffect(() => {
+    const was = tapped.current;
+    tapped.current = null;
+    const now = was && document.getElementById(was.id);
+    if (!now) return;
+    window.scrollBy({ top: now.getBoundingClientRect().top - was.top, behavior: 'instant' });
+    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Near the top of the page there's nothing left to scroll: glide there.
+    const off = was.top - now.getBoundingClientRect().top;
+    if (smooth && Math.abs(off) > 1) list.current?.animate([{ transform: `translateY(${off}px)` }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
+    now.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+  });
+
+  // An exercise opens on its list of sets, and a set only when it's tapped.
+  const openExercise = ({ le }: Entry) =>
+    tap(le.id, () => {
+      setOpen(le.id);
+      setCurrent(null);
+    });
+  const openSet = (id: string) => tap(id, () => setCurrent(id));
+
   const patch = (change: (s: WorkoutSession) => WorkoutSession) => patchSession(queryClient, session.id, change);
 
   // Sets added to a finished workout belong to that day, not to now. A
@@ -153,6 +183,11 @@ function Workout({
     );
   };
 
+  const keepNumbers = ({ le, start }: Entry, planned: PlannedSet, draft: Draft) => {
+    if (sameDraft(draft, planned.draft)) return;
+    editPlan(le.id, start, (all) => all.map((p) => (p.id === planned.id ? { ...p, draft } : p)));
+  };
+
   const removePlanned = ({ le, start, plan }: Entry, planned: PlannedSet) => {
     const index = plan.indexOf(planned);
     editPlan(le.id, start, (all) => all.filter((p) => p.id !== planned.id));
@@ -160,12 +195,12 @@ function Workout({
     toast.show({ text: 'Set removed', undo: () => editPlan(le.id, start, (all) => putBack(all, index, planned)) });
   };
 
-  const removeLogged = ({ le, start, plan }: Entry, set: ExerciseSet) => {
+  const removeLogged = ({ le, start }: Entry, set: ExerciseSet) => {
     const index = le.sets.indexOf(set);
     // Fixes the plan as it is now, so that the set doesn't turn up there.
     editPlan(le.id, start, (all) => all.filter((p) => !isLogged(p, [set])));
     patch((s) => patchSets(s, le.id, (all) => all.filter((x) => x.id !== set.id)));
-    if (current === set.id) setCurrent(plan[0]?.id ?? null);
+    if (current === set.id) setCurrent(null);
     toast.show({
       text: 'Set deleted',
       undo: () => patch((s) => patchSets(s, le.id, (all) => putBack(all, index, set))),
@@ -248,7 +283,7 @@ function Workout({
         <PastHeader session={session} onBack={onExit} />
       )}
 
-      <main>
+      <main ref={list}>
         {entries.map((entry) => {
           const { le, exercise, history, plan, bestSet } = entry;
           const name = exercise?.name ?? '…';
@@ -256,7 +291,7 @@ function Workout({
 
           if (open !== le.id) {
             return (
-              <SwipeRow key={le.id} label="Remove" className="exercise-line" expanded={false} onTap={() => show(entry)} onRemove={() => removeExercise(entry)}>
+              <SwipeRow key={le.id} id={le.id} label="Remove" className="exercise-line" expanded={false} onTap={() => openExercise(entry)} onRemove={() => removeExercise(entry)}>
                 <span className={`exercise-name${finished ? ' is-done' : ''}`}>{name}</span>
                 <span className="aside">{finished ? <Tick label="Done" /> : live && history.lastAt ? age(history.lastAt) : null}</span>
                 <span className="exercise-sets">
@@ -274,7 +309,7 @@ function Workout({
           const fields = fieldsFor(exercise, history, le.sets);
           const last = history.lastAt ? `${age(history.lastAt)} ago` : 'first time';
           return (
-            <section key={le.id} className="exercise-open" aria-label={name}>
+            <section key={le.id} id={le.id} className="exercise-open" aria-label={name}>
               <button type="button" className="exercise-head" aria-expanded="true" onClick={() => show(undefined)}>
                 <h2>{name}</h2>
                 {live && <span className="aside">{last}</span>}
@@ -284,6 +319,7 @@ function Workout({
                 current === set.id ? (
                   <SetCard
                     key={set.id}
+                    id={set.id}
                     initial={toDraft(set)}
                     logged
                     fields={fields}
@@ -292,17 +328,18 @@ function Workout({
                     performed_by={set.performed_by}
                     onDone={(draft, by) => {
                       saveLogged(set, draft, by);
-                      setCurrent(plan[0]?.id ?? null);
+                      setCurrent(null);
                     }}
-                    onLeave={(draft, by) => saveLogged(set, draft, by)}
+                    onCancel={() => setCurrent(null)}
                     onDelete={() => removeLogged(entry, set)}
                   />
                 ) : (
                   <SwipeRow
                     key={set.id}
+                    id={set.id}
                     label="Delete"
                     className="set-line"
-                    onTap={() => !isUnsaved(set) && setCurrent(set.id)}
+                    onTap={() => !isUnsaved(set) && openSet(set.id)}
                     onRemove={isUnsaved(set) ? undefined : () => removeLogged(entry, set)}
                   >
                     <span className={`set-tick${isUnsaved(set) ? ' is-saving' : ''}`}>
@@ -319,6 +356,7 @@ function Workout({
                 current === planned.id ? (
                   <SetCard
                     key={planned.id}
+                    id={planned.id}
                     initial={planned.draft}
                     last={planned.last}
                     logged={false}
@@ -327,14 +365,12 @@ function Workout({
                     performers={performers}
                     performed_by={me.id}
                     onDone={(draft, by) => log(entry, planned, draft, by)}
-                    onLeave={(draft) =>
-                      !sameDraft(draft, planned.draft) &&
-                      editPlan(le.id, entry.start, (all) => all.map((p) => (p.id === planned.id ? { ...p, draft } : p)))
-                    }
+                    onLeave={(draft) => keepNumbers(entry, planned, draft)}
+                    onCancel={() => setCurrent(null)}
                     onDelete={() => removePlanned(entry, planned)}
                   />
                 ) : (
-                  <SwipeRow key={planned.id} label="Remove" className="set-line is-planned" onTap={() => setCurrent(planned.id)} onRemove={() => removePlanned(entry, planned)}>
+                  <SwipeRow key={planned.id} id={planned.id} label="Remove" className="set-line is-planned" onTap={() => openSet(planned.id)} onRemove={() => removePlanned(entry, planned)}>
                     <span className="set-tick" />
                     <span className="set-text">{describe(planned.draft)}</span>
                     <span className="aside cut">{planned.draft.note}</span>

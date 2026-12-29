@@ -454,6 +454,7 @@ select {
 
 .exercise-open {
   padding: 14px 0 6px;
+  scroll-margin: 90px 0 24px;
 }
 
 .exercise-head {
@@ -548,16 +549,23 @@ select {
 
 .set-actions {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .set-actions .btn {
   min-height: 54px;
-  padding: 0 16px;
+  padding: 0 12px;
+}
+
+.set-actions .btn-cancel {
+  padding: 0 10px 0 4px;
+  background: none;
+  color: var(--ink-3);
 }
 
 .set-actions .btn-ink {
-  flex: 1;
+  flex: 1 0 auto;
   font-size: 17px;
 }
 

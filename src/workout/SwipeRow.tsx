@@ -9,6 +9,7 @@ const OUT_MS = 200;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function SwipeRow({
+  id,
   label,
   className = '',
   onTap,
@@ -16,6 +17,7 @@ export function SwipeRow({
   expanded,
   children,
 }: {
+  id?: string;
   label: string;
   className?: string;
   onTap: () => void;
@@ -57,7 +59,7 @@ export function SwipeRow({
   };
 
   return (
-    <div ref={row} className={`swipe${x < 0 ? ' is-out' : ''}${x < -FAR ? ' is-far' : ''}`}>
+    <div ref={row} id={id} className={`swipe${x < 0 ? ' is-out' : ''}${x < -FAR ? ' is-far' : ''}`}>
       {x < 0 && onRemove && (
         <button type="button" className="swipe-action" onClick={onRemove}>
           {label}
