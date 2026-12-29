@@ -19,10 +19,3 @@ export function groupBy<T, K extends string | number>(arr: T[], fn: (item: T) =>
   }
   return groups as Record<K, T[]>;
 }
-
-export function maxBy<T>(arr: T[], fn: (item: T) => number): T | undefined {
-  return arr.reduce<{ item: T; score: number } | undefined>((best, item) => {
-    const score = fn(item);
-    return !best || score > best.score ? { item, score } : best;
-  }, undefined)?.item;
-}

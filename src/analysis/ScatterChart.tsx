@@ -1,5 +1,5 @@
 import Plot from 'react-plotly.js';
-import { calculate1RM, SetDataPoint } from './metrics';
+import { calculate1RM, ExerciseDataPoint } from './metrics';
 import { PLOT } from './plot';
 
 // Pale for the oldest sessions, dark for the latest.
@@ -8,7 +8,7 @@ const OLD_TO_NEW: [number, string][] = [
   [1, PLOT.ink],
 ];
 
-export function ScatterChart({ sets }: { sets: SetDataPoint[] }) {
+export function ScatterChart({ sets }: { sets: ExerciseDataPoint[] }) {
   if (sets.length === 0) return null;
 
   const allTimes = sets.map((s) => s.date.getTime());

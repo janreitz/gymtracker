@@ -1,5 +1,4 @@
 import { ExerciseSet, Uuid, WorkoutSession } from '../types';
-import { maxBy } from '../util';
 
 // Epley formula for estimated 1RM
 export function calculate1RM(weight: number, reps: number): number {
@@ -24,6 +23,10 @@ function getBestSet(sets: ExerciseSet[]): (ExerciseSet & { e1rm: number }) | nul
   return best;
 }
 
+// An exercise can be in a session more than once.
+const setsOf = (session: WorkoutSession, exercise_id: Uuid) =>
+  session.exercises.filter((le) => le.exercise_id === exercise_id).flatMap((le) => le.sets);
+
 export interface ExerciseDataPoint {
   date: Date;
   weight: number;
@@ -36,53 +39,20 @@ export function getExerciseData(sessions: WorkoutSession[], exercise_id: Uuid): 
   const data: ExerciseDataPoint[] = [];
 
   for (const session of sessions) {
-    const loggedExercise = session.exercises.find((le) => le.exercise_id === exercise_id);
-    if (loggedExercise && loggedExercise.sets.length > 0) {
-      const bestSet = getBestSet(loggedExercise.sets);
-      if (bestSet && bestSet.weight_kg && bestSet.reps) {
-        data.push({
-          date: new Date(session.started_at),
-          weight: bestSet.weight_kg,
-          reps: bestSet.reps,
-          e1rm: bestSet.e1rm,
-          allSets: loggedExercise.sets,
-        });
-      }
+    const allSets = setsOf(session, exercise_id);
+    const bestSet = getBestSet(allSets);
+    if (bestSet && bestSet.weight_kg && bestSet.reps) {
+      data.push({
+        date: new Date(session.started_at),
+        weight: bestSet.weight_kg,
+        reps: bestSet.reps,
+        e1rm: bestSet.e1rm,
+        allSets,
+      });
     }
   }
 
   return data.sort((a, b) => a.date.getTime() - b.date.getTime());
-}
-
-export interface SetDataPoint {
-  date: Date;
-  weight: number;
-  reps: number;
-  e1rm: number;
-  exercise_idx: number;
-  session_idx: number;
-}
-
-export function getBestSetsPerSession(sessions: WorkoutSession[], exercise_id: Uuid): SetDataPoint[] {
-  const sets: SetDataPoint[] = [];
-
-  sessions.forEach((session, session_index) => {
-    const loggedExercise = session.exercises.find((le) => le.exercise_id === exercise_id);
-    if (!loggedExercise) return;
-
-    const bestSet = maxBy(loggedExercise.sets, (set) => calculate1RM(set.weight_kg ?? 0, set.reps ?? 0));
-    if (!bestSet || !bestSet.weight_kg || !bestSet.reps) return;
-    sets.push({
-      date: new Date(session.started_at),
-      weight: bestSet.weight_kg,
-      reps: bestSet.reps,
-      e1rm: calculate1RM(bestSet.weight_kg, bestSet.reps),
-      exercise_idx: loggedExercise.sets.indexOf(bestSet),
-      session_idx: session_index,
-    });
-  });
-
-  return sets.sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
 export interface Series {
@@ -95,7 +65,7 @@ export interface Series {
 // if there is any, else distance, reps or time.
 export function getSeries(sessions: WorkoutSession[], exercise_id: Uuid): Series | null {
   const days = sessions
-    .map((s) => ({ date: new Date(s.started_at), sets: s.exercises.filter((le) => le.exercise_id === exercise_id).flatMap((le) => le.sets) }))
+    .map((s) => ({ date: new Date(s.started_at), sets: setsOf(s, exercise_id) }))
     .filter((d) => d.sets.length > 0)
     .sort((a, b) => a.date.getTime() - b.date.getTime());
   const value: Record<Series['metric'], (set: ExerciseSet) => number> = {
