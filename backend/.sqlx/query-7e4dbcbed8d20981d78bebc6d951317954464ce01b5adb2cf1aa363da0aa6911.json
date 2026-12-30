@@ -1,0 +1,184 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT logged_sets.logged_exercise_id, logged_sets.id, logged_sets.position,\n                logged_sets.logged_at, logged_sets.logged_by, logged_sets.performed_by,\n                logged_sets.weight_kg, logged_sets.weight_display_unit, logged_sets.reps,\n                logged_sets.duration_seconds, logged_sets.duration_display_unit,\n                logged_sets.distance_meters, logged_sets.distance_display_unit,\n                logged_sets.notes\n         FROM logged_sets\n         JOIN logged_exercises ON logged_exercises.id = logged_sets.logged_exercise_id\n         WHERE logged_exercises.session_id = ANY($1)\n         ORDER BY logged_sets.position, logged_sets.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "logged_exercise_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "logged_exercise_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "logged_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "logged_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "logged_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "logged_by"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "performed_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "performed_by"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "weight_kg",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "weight_kg"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "weight_display_unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "weight_display_unit"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "reps",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "reps"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "duration_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "duration_seconds"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "duration_display_unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "duration_display_unit"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "distance_meters",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "distance_meters"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "distance_display_unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "distance_display_unit"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "notes",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "logged_sets",
+            "name": "notes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "7e4dbcbed8d20981d78bebc6d951317954464ce01b5adb2cf1aa363da0aa6911"
+}

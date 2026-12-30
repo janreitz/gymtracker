@@ -8,13 +8,9 @@
 // per-field conversion at all - a JSON response is already shaped like the
 // TS type. What's left to handle by hand:
 //
-// - Responses are flatter than the frontend's nested types. `GET /sessions`
-//   and `GET /sessions/:id` return bare session rows with no `exercises` or
-//   `collaborators`; those are separate endpoints
-//   (`/sessions/:id/exercises`, `/sessions/:id/exercises/:eid/sets`,
-//   `/sessions/:id/collaborators`) that this client fans out to and
-//   assembles client-side. Same shape for session templates in principle,
-//   but see the gap noted below.
+// - Sessions come with their exercises, sets and collaborators in them, but
+//   session templates don't: their collaborators are fetched separately, and
+//   see the gap noted below about their exercises.
 // - `null` (Rust `Option::None`) becomes `undefined` for optional fields,
 //   since that's the frontend's convention (`weight_kg?: number`, not
 //   `number | null`).
@@ -142,6 +138,13 @@ interface SessionRow {
   max_heart_rate_bpm: number | null;
 }
 
+// What every endpoint that returns a session answers with.
+interface FullSessionRow extends SessionRow {
+  exercises: (LoggedExerciseRow & { sets: LoggedSetRow[] })[];
+  // Empty unless it's the user's own session.
+  collaborators: CollaboratorRow[];
+}
+
 interface LoggedExerciseRow {
   id: string;
   exercise_id: string;
@@ -244,6 +247,31 @@ function mapSet(row: LoggedSetRow, logged_exercise_id: Uuid): ExerciseSet {
     distance_meters: row.distance_meters ?? undefined,
     distance_display_unit: row.distance_display_unit ?? undefined,
     notes: row.notes ?? undefined,
+  };
+}
+
+function mapSession(row: FullSessionRow, user_id: Uuid): WorkoutSession {
+  return {
+    id: row.id,
+    owner_id: user_id,
+    template_id: row.template_id,
+    kind: row.kind as SessionKind,
+    started_at: row.started_at,
+    completed_at: row.completed_at,
+    avg_heart_rate_bpm: row.avg_heart_rate_bpm ?? undefined,
+    max_heart_rate_bpm: row.max_heart_rate_bpm ?? undefined,
+    created_by: user_id,
+    last_edited_at: row.started_at,
+    last_edited_by: user_id,
+    exercises: row.exercises.map((le) => ({
+      id: le.id,
+      session_id: row.id,
+      template_id: null,
+      exercise_id: le.exercise_id,
+      position: le.position,
+      sets: le.sets.map((s) => mapSet(s, le.id)),
+    })),
+    collaborators: row.collaborators.map(mapCollaborator),
   };
 }
 
@@ -368,28 +396,9 @@ export class RestApiClient implements ApiClient {
 
   // --- sessions ---
 
-  private async hydrateExercises(basePath: string, session_id: Uuid): Promise<LoggedExercise[]> {
-    const rows = await get<LoggedExerciseRow[]>(`${basePath}/exercises`);
-    return Promise.all(
-      rows.map(async (row) => {
-        const setRows = await get<LoggedSetRow[]>(`${basePath}/exercises/${row.id}/sets`);
-        const loggedExercise: LoggedExercise = {
-          id: row.id,
-          session_id,
-          template_id: null,
-          exercise_id: row.exercise_id,
-          position: row.position,
-          sets: setRows.map((s) => mapSet(s, row.id)),
-        };
-        return loggedExercise;
-      })
-    );
-  }
-
   // GET .../collaborators requires owner-level access on the backend, so a
   // session/template you only have viewer/editor access to 403s here -
-  // treat that the same as "nothing to show" rather than failing the whole
-  // session load.
+  // treat that the same as "nothing to show" rather than failing.
   private async fetchCollaboratorsLenient(path: string): Promise<Collaborator[]> {
     try {
       const rows = await get<CollaboratorRow[]>(path);
@@ -400,57 +409,34 @@ export class RestApiClient implements ApiClient {
     }
   }
 
-  private async assembleSession(row: SessionRow, user_id: Uuid): Promise<WorkoutSession> {
-    const basePath = `/sessions/${row.id}`;
-    const [exercises, collaborators] = await Promise.all([
-      this.hydrateExercises(basePath, row.id),
-      this.fetchCollaboratorsLenient(`${basePath}/collaborators`),
-    ]);
-    return {
-      id: row.id,
-      owner_id: user_id,
-      template_id: row.template_id,
-      kind: row.kind as SessionKind,
-      started_at: row.started_at,
-      completed_at: row.completed_at,
-      avg_heart_rate_bpm: row.avg_heart_rate_bpm ?? undefined,
-      max_heart_rate_bpm: row.max_heart_rate_bpm ?? undefined,
-      created_by: user_id,
-      last_edited_at: row.started_at,
-      last_edited_by: user_id,
-      exercises,
-      collaborators,
-    };
-  }
-
   async listSessions(): Promise<WorkoutSession[]> {
     const user_id = await this.getUserId();
-    const rows = await get<SessionRow[]>('/sessions');
-    return Promise.all(rows.map((r) => this.assembleSession(r, user_id)));
+    const rows = await get<FullSessionRow[]>('/sessions');
+    return rows.map((r) => mapSession(r, user_id));
   }
 
   async getSession(id: Uuid): Promise<WorkoutSession> {
     const user_id = await this.getUserId();
-    const row = await get<SessionRow>(`/sessions/${id}`);
-    return this.assembleSession(row, user_id);
+    const row = await get<FullSessionRow>(`/sessions/${id}`);
+    return mapSession(row, user_id);
   }
 
   async createSession(input: CreateSessionInput): Promise<WorkoutSession> {
     const user_id = await this.getUserId();
-    const row = await post<SessionRow>('/sessions', { template_id: input.template_id ?? null, kind: input.kind });
-    return this.assembleSession(row, user_id);
+    const row = await post<FullSessionRow>('/sessions', { template_id: input.template_id ?? null, kind: input.kind });
+    return mapSession(row, user_id);
   }
 
   async updateSession(id: Uuid, patch: UpdateSessionInput): Promise<WorkoutSession> {
     const user_id = await this.getUserId();
-    const row = await patchReq<SessionRow>(`/sessions/${id}`, { started_at: patch.started_at, completed_at: patch.completed_at });
-    return this.assembleSession(row, user_id);
+    const row = await patchReq<FullSessionRow>(`/sessions/${id}`, { started_at: patch.started_at, completed_at: patch.completed_at });
+    return mapSession(row, user_id);
   }
 
   async completeSession(id: Uuid): Promise<WorkoutSession> {
     const user_id = await this.getUserId();
-    const row = await post<SessionRow>(`/sessions/${id}/complete`);
-    return this.assembleSession(row, user_id);
+    const row = await post<FullSessionRow>(`/sessions/${id}/complete`);
+    return mapSession(row, user_id);
   }
 
   async deleteSession(id: Uuid): Promise<void> {

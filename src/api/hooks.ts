@@ -169,10 +169,10 @@ export function useDeleteSessionTemplate() {
 
 // --- sessions ---
 
-// Loading every session takes a request per session and per logged exercise
-// (about 800 for 150 sessions), so the list isn't reloaded for each change:
-// what this device changes is patched into it (putSession/patchSession), and
-// a reload every few minutes picks up the rest.
+// The list has every session with all its sets (over 1 MB of JSON for 150
+// sessions), so it isn't reloaded for each change: what this device changes
+// is patched into it (putSession/patchSession), and a reload every few
+// minutes picks up the rest.
 const SESSIONS_FRESH_MS = 5 * 60_000;
 
 export function useSessions() {

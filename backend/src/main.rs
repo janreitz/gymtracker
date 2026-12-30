@@ -14,6 +14,7 @@ use axum::{
 use password_hash::rand_core::RngCore;
 use sha2::Digest;
 use sqlx::error::ErrorKind;
+use std::collections::HashMap;
 use std::fmt::Write;
 
 fn to_hex(bytes: &[u8]) -> String {
@@ -968,10 +969,154 @@ struct SessionResponse {
     max_heart_rate_bpm: Option<i32>,
 }
 
+// A session with everything in it, so that opening the app doesn't take a
+// request per session and per logged exercise.
+#[derive(serde::Serialize)]
+struct FullSessionResponse {
+    #[serde(flatten)]
+    session: SessionResponse,
+    exercises: Vec<FullLoggedExerciseResponse>,
+    // Only filled in for the owner, like GET /sessions/:id/collaborators.
+    collaborators: Vec<CollaboratorResponse>,
+}
+
+#[derive(serde::Serialize)]
+struct FullLoggedExerciseResponse {
+    #[serde(flatten)]
+    exercise: LoggedExerciseResponse,
+    sets: Vec<LoggedSetResponse>,
+}
+
+// Takes three queries however many sessions there are. Doesn't check access:
+// `sessions` must be ones the user may see.
+async fn fill_sessions(
+    pool: &sqlx::PgPool,
+    user_id: uuid::Uuid,
+    sessions: Vec<SessionResponse>,
+) -> Result<Vec<FullSessionResponse>, (StatusCode, String)> {
+    let db_error = |e: sqlx::Error| {
+        println!("DB error filling sessions: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
+    };
+    let ids: Vec<uuid::Uuid> = sessions.iter().map(|s| s.id).collect();
+
+    let mut sets: HashMap<uuid::Uuid, Vec<LoggedSetResponse>> = HashMap::new();
+    for row in sqlx::query!(
+        "SELECT logged_sets.logged_exercise_id, logged_sets.id, logged_sets.position,
+                logged_sets.logged_at, logged_sets.logged_by, logged_sets.performed_by,
+                logged_sets.weight_kg, logged_sets.weight_display_unit, logged_sets.reps,
+                logged_sets.duration_seconds, logged_sets.duration_display_unit,
+                logged_sets.distance_meters, logged_sets.distance_display_unit,
+                logged_sets.notes
+         FROM logged_sets
+         JOIN logged_exercises ON logged_exercises.id = logged_sets.logged_exercise_id
+         WHERE logged_exercises.session_id = ANY($1)
+         ORDER BY logged_sets.position, logged_sets.id",
+        &ids
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(db_error)?
+    {
+        sets.entry(row.logged_exercise_id)
+            .or_default()
+            .push(LoggedSetResponse {
+                id: row.id,
+                position: row.position,
+                logged_at: row.logged_at,
+                logged_by: row.logged_by,
+                performed_by: row.performed_by,
+                weight_kg: row.weight_kg,
+                weight_display_unit: row.weight_display_unit,
+                reps: row.reps,
+                duration_seconds: row.duration_seconds,
+                duration_display_unit: row.duration_display_unit,
+                distance_meters: row.distance_meters,
+                distance_display_unit: row.distance_display_unit,
+                notes: row.notes,
+            });
+    }
+
+    let mut exercises: HashMap<uuid::Uuid, Vec<FullLoggedExerciseResponse>> = HashMap::new();
+    for row in sqlx::query!(
+        "SELECT logged_exercises.id, logged_exercises.session_id AS \"session_id!\",
+                logged_exercises.exercise_id, exercises.name AS exercise_name,
+                logged_exercises.position
+         FROM logged_exercises
+         JOIN exercises ON exercises.id = logged_exercises.exercise_id
+         WHERE logged_exercises.session_id = ANY($1)
+         ORDER BY logged_exercises.position, logged_exercises.id",
+        &ids
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(db_error)?
+    {
+        exercises
+            .entry(row.session_id)
+            .or_default()
+            .push(FullLoggedExerciseResponse {
+                sets: sets.remove(&row.id).unwrap_or_default(),
+                exercise: LoggedExerciseResponse {
+                    id: row.id,
+                    exercise_id: row.exercise_id,
+                    exercise_name: row.exercise_name,
+                    position: row.position,
+                },
+            });
+    }
+
+    let mut collaborators: HashMap<uuid::Uuid, Vec<CollaboratorResponse>> = HashMap::new();
+    for row in sqlx::query!(
+        "SELECT session_collaborators.session_id, users.id AS user_id, users.email,
+                users.display_name, session_collaborators.role, session_collaborators.invited_at
+         FROM session_collaborators
+         JOIN users ON users.id = session_collaborators.user_id
+         JOIN workout_sessions ON workout_sessions.id = session_collaborators.session_id
+         WHERE session_collaborators.session_id = ANY($1) AND workout_sessions.owner_id = $2
+         ORDER BY session_collaborators.invited_at",
+        &ids,
+        user_id
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(db_error)?
+    {
+        collaborators
+            .entry(row.session_id)
+            .or_default()
+            .push(CollaboratorResponse {
+                user_id: row.user_id,
+                email: row.email,
+                display_name: row.display_name,
+                role: row.role,
+                invited_at: row.invited_at,
+            });
+    }
+
+    Ok(sessions
+        .into_iter()
+        .map(|session| FullSessionResponse {
+            exercises: exercises.remove(&session.id).unwrap_or_default(),
+            collaborators: collaborators.remove(&session.id).unwrap_or_default(),
+            session,
+        })
+        .collect())
+}
+
+async fn fill_session(
+    pool: &sqlx::PgPool,
+    user_id: uuid::Uuid,
+    session: SessionResponse,
+) -> Result<Json<FullSessionResponse>, (StatusCode, String)> {
+    let mut filled = fill_sessions(pool, user_id, vec![session]).await?;
+    Ok(Json(filled.remove(0)))
+}
+
 async fn list_sessions(
     State(pool): State<sqlx::PgPool>,
     user: CurrentUser,
-) -> Result<Json<Vec<SessionResponse>>, (StatusCode, String)> {
+) -> Result<Json<Vec<FullSessionResponse>>, (StatusCode, String)> {
     let sessions = sqlx::query_as!(
         SessionResponse,
         "SELECT workout_sessions.id, workout_sessions.template_id, workout_sessions.kind,
@@ -992,7 +1137,7 @@ async fn list_sessions(
         (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
     })?;
 
-    Ok(Json(sessions))
+    Ok(Json(fill_sessions(&pool, user.id, sessions).await?))
 }
 
 #[derive(serde::Deserialize)]
@@ -1005,7 +1150,7 @@ async fn create_session(
     State(pool): State<sqlx::PgPool>,
     user: CurrentUser,
     Json(body): Json<CreateSessionRequest>,
-) -> Result<(StatusCode, Json<SessionResponse>), (StatusCode, String)> {
+) -> Result<(StatusCode, Json<FullSessionResponse>), (StatusCode, String)> {
     if let Some(template_id) = body.template_id {
         require_template_access(&pool, template_id, user.id, AccessLevel::Viewer).await?;
     }
@@ -1078,14 +1223,17 @@ async fn create_session(
         (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
     })?;
 
-    Ok((StatusCode::CREATED, Json(session)))
+    Ok((
+        StatusCode::CREATED,
+        fill_session(&pool, user.id, session).await?,
+    ))
 }
 
 async fn get_session(
     State(pool): State<sqlx::PgPool>,
     user: CurrentUser,
     axum::extract::Path(id): axum::extract::Path<uuid::Uuid>,
-) -> Result<Json<SessionResponse>, (StatusCode, String)> {
+) -> Result<Json<FullSessionResponse>, (StatusCode, String)> {
     require_session_access(&pool, id, user.id, AccessLevel::Viewer).await?;
 
     let session = sqlx::query_as!(
@@ -1103,7 +1251,7 @@ async fn get_session(
     })?
     .ok_or((StatusCode::NOT_FOUND, "session not found".to_string()))?;
 
-    Ok(Json(session))
+    fill_session(&pool, user.id, session).await
 }
 
 #[derive(serde::Deserialize)]
@@ -1124,7 +1272,7 @@ async fn patch_session(
     user: CurrentUser,
     axum::extract::Path(id): axum::extract::Path<uuid::Uuid>,
     Json(body): Json<PatchSessionRequest>,
-) -> Result<Json<SessionResponse>, (StatusCode, String)> {
+) -> Result<Json<FullSessionResponse>, (StatusCode, String)> {
     require_session_access(&pool, id, user.id, AccessLevel::Editor).await?;
 
     let mut tx = pool.begin().await.map_err(|e| {
@@ -1234,7 +1382,7 @@ async fn patch_session(
         (StatusCode::INTERNAL_SERVER_ERROR, "DB error".to_string())
     })?;
 
-    Ok(Json(session))
+    fill_session(&pool, user.id, session).await
 }
 
 async fn delete_session(
@@ -1263,7 +1411,7 @@ async fn complete_session(
     State(pool): State<sqlx::PgPool>,
     user: CurrentUser,
     axum::extract::Path(id): axum::extract::Path<uuid::Uuid>,
-) -> Result<Json<SessionResponse>, (StatusCode, String)> {
+) -> Result<Json<FullSessionResponse>, (StatusCode, String)> {
     require_session_access(&pool, id, user.id, AccessLevel::Editor).await?;
 
     // completed_at lands on the last set actually logged, not on whenever
@@ -1312,7 +1460,7 @@ async fn complete_session(
     })?
     .ok_or((StatusCode::NOT_FOUND, "session not found".to_string()))?;
 
-    Ok(Json(session))
+    fill_session(&pool, user.id, session).await
 }
 
 async fn session_owner_id(

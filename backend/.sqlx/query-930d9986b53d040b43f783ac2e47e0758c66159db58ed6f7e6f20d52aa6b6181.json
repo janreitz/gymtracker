@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT logged_exercises.id, logged_exercises.session_id AS \"session_id!\",\n                logged_exercises.exercise_id, exercises.name AS exercise_name,\n                logged_exercises.position\n         FROM logged_exercises\n         JOIN exercises ON exercises.id = logged_exercises.exercise_id\n         WHERE logged_exercises.session_id = ANY($1)\n         ORDER BY logged_exercises.position, logged_exercises.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "logged_exercises",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "session_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "logged_exercises",
+            "name": "session_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "exercise_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "logged_exercises",
+            "name": "exercise_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "exercise_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "exercises",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "logged_exercises",
+            "name": "position"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "930d9986b53d040b43f783ac2e47e0758c66159db58ed6f7e6f20d52aa6b6181"
+}
